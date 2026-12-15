@@ -57,7 +57,7 @@ struct Input
     void setHand(int hand, float trigger, float grip, bool face, const Input& previous);
     std::array<Rotation, 2> grips{};
     std::array<Point, 2> hands{};
-    std::array<bool,2> positioned{};
+    std::array<bool,2> positioned{}, aimPositioned{};
     bool center = false;
     float frameSeconds = 1.f / 72;
     std::array<bool, 2> tracked{};
@@ -132,6 +132,8 @@ public:
     bool centered = false;
     float centerFeedback = 0;
     Input input;
+    // Gameplay lanes exclude presses carried over from menu actions.
+    std::array<bool, 6> buttons{};
     std::array<float, 2> dial{};
     float time = 0;
     Score score;
@@ -141,7 +143,10 @@ public:
     std::array<Point,2> centers{};
     std::array<float,2> movement{}, contactTime{-10,-10}, hitTime{-10,-10};
     std::array<bool,2> onPath{};
-    bool ready() const;
+    bool handReady(int hand) const;
+    bool ready() const { return handReady(0) && handReady(1); }
+    bool enabled(int row) const;
+    bool waitingForRelease() const { return !armed; }
     float ahead() const { return 1.65f * 100 / settings.speed; }
     std::vector<std::string> choices() const;
     float rowY(int index) const;

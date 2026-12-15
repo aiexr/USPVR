@@ -207,7 +207,7 @@ void Game::tick()
         if (settings.mode == Mode::Arc || settings.mode == Mode::Point)
             trace(h,knobs[h]);
     }
-    session->controls.Update(input.down,knobs);
+    session->controls.Update(buttons,knobs);
     usc.Tick(dt);
     for (int h = 0; h < 2; ++h)
         pulse[h] = std::max(pulse[h],session->pulses[h]);

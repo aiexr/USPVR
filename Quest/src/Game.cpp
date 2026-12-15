@@ -46,10 +46,16 @@ const char* Settings::modeName() const
     return "";
 }
 
-bool Game::ready() const
+bool Game::handReady(int hand) const
 {
-    return input.tracked[0] && input.tracked[1] &&
-           (settings.mode != Mode::Arc || (input.positioned[0] && input.positioned[1]));
+    return input.tracked[hand] &&
+           (settings.mode != Mode::Arc || input.positioned[hand]) &&
+           (settings.mode != Mode::Point || input.aimPositioned[hand]);
+}
+
+bool Game::enabled(int row) const
+{
+    return row != 0 || (page != Page::Ready && page != Page::Paused) || ready();
 }
 
 void Game::recenter()
@@ -137,6 +143,8 @@ float Sweep::at(float time) const
 
 void Input::setAim(int hand, Point origin)
 {
+    // A tracked controller can point away from both gameplay and menu planes.
+    aimPositioned[hand] = true;
     Point d = rotate(grips[hand],{0,0,-1});
     auto project = [&](float z) -> Point {
         float t = (z-origin.z)/d.z;
@@ -178,7 +186,7 @@ std::vector<std::string> Game::choices() const
                 std::string("Laser   ") + settings.modeName(), "Back"};
     }
     case Page::Ready: return {"Start", std::string("Laser mode    ") + settings.modeName(), "Back"};
-    case Page::Paused: return {"Resume", "Restart", "Song select"};
+    case Page::Paused: return {ready() ? "Resume" : "Resume unavailable", "Restart", "Song select"};
     case Page::Results: return {"Retry", "Song select", "Home"};
     default: return {};
     }
@@ -205,9 +213,9 @@ void Game::show(Page next)
     if (next == Page::Playing)
     {
         swipes = {};
-        onPath = {};
-        proximity = {};
         lastPose = input.grips;
+        movement = residual = {};
+        if (page != Page::Paused) buttons = {};
     }
     page = next;
     selected = 0;
@@ -245,6 +253,7 @@ void Game::adjust(int setting, int direction)
 
 void Game::activate()
 {
+    if (!enabled(selected)) return;
     switch (page)
     {
     case Page::Home:
@@ -261,7 +270,7 @@ void Game::activate()
     case Page::Ready:
         if (selected == 2) show(Page::Songs);
         else if (selected == 1) adjust(4,1);
-        else if (ready()) start();
+        else start();
         break;
     case Page::Paused:
         show(std::array{Page::Playing, Page::Ready, Page::Songs}[selected]);
@@ -282,12 +291,36 @@ void Game::suspend()
 void Game::update(const Input& next, float audioSeconds)
 {
     pulse = {};
+    const bool hadLeft = handReady(0), hadRight = handReady(1);
     Input previous = input;
     input = next;
-    bool back = input.back && !previous.back;
-    centerFeedback = std::max(0.f,centerFeedback - input.frameSeconds);
-    centered = input.center && !previous.center && ready() &&
-               (page == Page::Playing || page == Page::Ready || page == Page::Paused);
+    const bool left = handReady(0), right = handReady(1);
+    const bool tracked = left && right;
+    const bool back = input.back && !previous.back;
+    centered = false;
+    centerFeedback = tracked ? std::max(0.f,centerFeedback - input.frameSeconds) : 0.f;
+    if (page == Page::Paused || (page == Page::Playing && (!tracked || back)))
+    {
+        // The next setHand uses input.down for trigger/grip hysteresis. An
+        // unavailable hand's zero or stale press must not change that history.
+        // A real release ends a hold; a later menu press cannot restore it.
+        auto pauseHand = [&](bool available, Input::Lane trigger, Input::Lane grip, Input::Lane face) {
+            for (auto lane : {trigger,grip,face})
+            {
+                if (!available) input.down[lane] = previous.down[lane];
+                else if (!input.down[lane]) buttons[lane] = false;
+            }
+        };
+        pauseHand(left,Input::LeftTrigger,Input::LeftGrip,Input::X);
+        pauseHand(right,Input::RightTrigger,Input::RightGrip,Input::A);
+    }
+    // Freeze before tracking can invalidate calibration or USC can judge this frame.
+    if (page == Page::Playing && !tracked) { suspend(); return; }
+    // Inactive actions can read as released, then reappear held on recovery.
+    if ((page == Page::Paused || page == Page::Ready) && (left != hadLeft || right != hadRight))
+        armed = false;
+    centered = input.center && !previous.center && tracked &&
+               (page == Page::Playing || page == Page::Ready || (page == Page::Paused && armed));
     if (centered)
     {
         recenter();
@@ -298,7 +331,9 @@ void Game::update(const Input& next, float audioSeconds)
     if (page == Page::Playing || page == Page::Ready) track();
     if (page == Page::Playing)
     {
-        if (back || !ready()) { suspend(); return; }
+        if (back) { suspend(); return; }
+        for (size_t i = 0; i < buttons.size(); ++i)
+            buttons[i] = input.down[i] && (buttons[i] || !previous.down[i]);
         time = audioSeconds - settings.offsetMs * 0.001f;
         tick();
         if (time >= (full ? chart.duration : 18.f))
@@ -308,10 +343,21 @@ void Game::update(const Input& next, float audioSeconds)
         }
         return;
     }
-    if (page == Page::Quit || input.center) return;
+    if (page == Page::Quit || (input.center && tracked)) return;
+    // Only the available controller can operate the recovery menu. A missing
+    // hand can still report button and stick actions, including spurious edges.
+    const bool recovering = page == Page::Paused && !tracked;
+    const bool useLeft = !recovering || left;
+    const bool useRight = !recovering || right;
     if (!armed)
     {
-        armed = !input.down[Input::A] && !input.down[Input::RightTrigger] && !input.back;
+        // A lane already down in USC is not a menu press. Keep it held while
+        // arming B; activation below still requires a new edge.
+        auto pending = [&](Input::Lane lane) {
+            return input.down[lane] && !(page == Page::Paused && buttons[lane]);
+        };
+        armed = !(useRight && (input.back || pending(Input::A) || pending(Input::RightTrigger))) &&
+                !(recovering && left && pending(Input::X));
         return;
     }
     if (page == Page::Ready && input.down[Input::X] && !previous.down[Input::X])
@@ -320,14 +366,17 @@ void Game::update(const Input& next, float audioSeconds)
         selected = 0;
         return;
     }
-    if (back)
+    if (useRight && back)
     {
-        if (page == Page::Paused) show(Page::Playing);
+        if (page == Page::Paused)
+        {
+            if (tracked) show(Page::Playing);
+        }
         else if (page == Page::Ready || page == Page::Results) show(Page::Songs);
         else if (page != Page::Home) show(Page::Home);
         return;
     }
-    if (std::abs(input.horizontal) > 0.65f && std::abs(previous.horizontal) <= 0.65f)
+    if (useLeft && std::abs(input.horizontal) > 0.65f && std::abs(previous.horizontal) <= 0.65f)
     {
         int direction = input.horizontal > 0 ? 1 : -1;
         if (page == Page::Settings) adjust(selected,direction);
@@ -335,22 +384,26 @@ void Game::update(const Input& next, float audioSeconds)
         return;
     }
     int count = static_cast<int>(choices().size());
-    if (std::abs(input.scroll) > 0.65f && std::abs(previous.scroll) <= 0.65f)
+    if (useLeft && std::abs(input.scroll) > 0.65f && std::abs(previous.scroll) <= 0.65f)
     {
-        selected = (selected + count + (input.scroll > 0 ? -1 : 1)) % count;
+        const int direction = input.scroll > 0 ? -1 : 1;
+        do selected = (selected + count + direction) % count;
+        while (!enabled(selected));
         ray = false;
         lastStickCursor = input.cursor;
     }
-    if (!input.pointing) ray = false;
+    const bool pointing = useRight && input.pointing;
+    if (!pointing) ray = false;
     else if (std::hypot(input.cursor.x - lastStickCursor.x, input.cursor.y - lastStickCursor.y) > 0.08f)
         ray = true;
     int hover = -1;
     for (int i = 0; i < count; ++i)
-        if (input.pointing && std::abs(input.cursor.x-rowX()) <= rowWidth()/2 &&
+        if (pointing && std::abs(input.cursor.x-rowX()) <= rowWidth()/2 &&
             std::abs(input.cursor.y - rowY(i)) <= 0.073f) hover = i;
     if (ray && hover >= 0) selected = hover;
     bool trigger = input.down[Input::RightTrigger] && !previous.down[Input::RightTrigger];
     if (trigger && hover >= 0) selected = hover;
-    if ((trigger && hover >= 0) || (input.down[Input::A] && !previous.down[Input::A])) activate();
+    if ((trigger && hover >= 0) || (useRight && input.down[Input::A] && !previous.down[Input::A]) ||
+        (recovering && left && input.down[Input::X] && !previous.down[Input::X])) activate();
 }
 }

@@ -19,7 +19,7 @@ static Input rest()
 {
     Input i;
     i.tracked = {true,true};
-    i.positioned = {true,true};
+    i.positioned = i.aimPositioned = {true,true};
     i.hands = {Point{-0.22f,-0.25f,-0.42f},Point{0.22f,-0.25f,-0.42f}};
     return i;
 }
@@ -78,6 +78,46 @@ static void perfectRun(const Chart& chart, bool full, int hz, Mode mode = Mode::
             in.aim[s.hand] = {LaneRadius*x,StrikeY,StrikeZ};
             in.grips[s.hand] = roll(x*28 + std::copysign(2.f,x));
         }
+        // Afterglow's four analog holds start at 10, 11, 12 and 13 seconds.
+        // Press firmly, then maintain pressure between the release and press thresholds.
+        const bool analog = hz == 90 && t >= 10 && t < 14;
+        auto sampleHold = [&] {
+            const float pressure = frame % hz == 0 ? 0.8f : 0.45f;
+            in.setHand(0,t >= 12 && t < 13 ? pressure : 0,t < 11 ? pressure : 0,false,game.input);
+            in.setHand(1,t >= 13 ? pressure : 0,t >= 11 && t < 12 ? pressure : 0,false,game.input);
+        };
+        if (analog) sampleHold();
+        if ((analog && frame % hz == hz/2) || (hz == 90 && (t == 15.5f || (full && t == 18.5f))))
+        {
+            const int combo = game.score.combo;
+            const float pausedAt = game.time;
+            const int hand = t == 10.5f || t == 12.5f ? 0 : 1;
+            const auto held = game.buttons;
+            for (int i = 0; i < 3; ++i)
+            {
+                Input lost = in;
+                if (mode == Mode::Arc) lost.positioned[hand] = false;
+                else if (mode == Mode::Point) lost.aimPositioned[hand] = false;
+                else lost.tracked[hand] = false;
+                lost.setHand(hand,0,0,false,game.input);
+                game.update(lost,60);
+            }
+            if (analog) sampleHold();
+            const auto center = game.centers[hand];
+            in.hands[hand].x += 0.08f;
+            in.back = t == 13.5f;
+            game.update(in,0);
+            game.update(in,0);
+            require(game.page == Page::Paused,"reacquiring a held note or laser cannot resume, even with B held");
+            in.back = false;
+            game.update(in,0);
+            in.back = true;
+            game.update(in,0);
+            require(game.page == Page::Playing && game.time == pausedAt && game.score.combo == combo &&
+                    game.buttons == held,"fresh B resumes the same replay without releasing the held lane");
+            require(game.centers[hand].x == center.x && !game.centered,"recovered pose does not overwrite calibration");
+            in.hands[hand].x -= 0.08f;
+        }
         game.update(in,t);
         gate |= game.effects.gate > 0;
         crusher |= game.effects.crush > 0;
@@ -124,6 +164,150 @@ static void startFull(Game& game, Mode mode)
     step(game);
     step(game);
     require(game.page == Page::Playing && game.full,"full mix");
+}
+
+static void trackingRecovery(const Chart& chart, bool full, Mode mode)
+{
+    Game game(chart);
+    game.settings.mode = mode;
+    step(game);
+    if (full) step(game,-1);
+    step(game);
+    step(game);
+    // Stop inside the hit windows of the right trigger and A (also menu controls).
+    for (int frame = 0; frame <= 650; ++frame)
+    {
+        const float t = frame/100.f;
+        Input in = rest();
+        for (const auto& note : chart.notes)
+            if (note.start == t) in.down[note.lane] = true;
+        game.update(in,t);
+        if (frame != 298 && frame != 648) continue;
+        const auto lane = frame == 298 ? Input::RightTrigger : Input::A;
+        const auto saved = game.score;
+        require(saved.combo > 0 && saved.points > 0,"earned combo before interruption");
+        auto frozen = [&] {
+            require(game.page == Page::Paused && game.time == t && game.full == full &&
+                    game.score.points == saved.points && game.score.combo == saved.combo &&
+                    game.score.miss == 0 && game.score.gauge == saved.gauge && !game.centered &&
+                    !game.pulse[0] && !game.pulse[1],"tracking pause freezes progress and feedback");
+        };
+        Input lost = rest();
+        if (frame == 298) lost.tracked[0] = false;
+        else if (mode == Mode::Arc) lost.positioned[1] = false;
+        else if (mode == Mode::Point) lost.aimPositioned[1] = false;
+        else lost.tracked[1] = false;
+        game.update(lost,60);
+        frozen();
+        require(!game.enabled(0) && game.enabled(1) && game.enabled(2),"only Resume disabled");
+        lost.pointing = true;
+        lost.cursor = {0,game.rowY(0),PanelZ};
+        for (int action = 0; action < 4; ++action)
+        {
+            game.update(lost,60);
+            Input press = lost;
+            press.down[Input::A] = action == 0;
+            press.down[Input::RightTrigger] = action == 1;
+            press.back = action == 2;
+            press.center = action == 3;
+            game.update(press,60);
+            frozen();
+            game.update(lost,60);
+            // A disconnected controller may report a new press as it reconnects.
+            press.tracked = press.positioned = press.aimPositioned = {true,true};
+            game.update(press,60);
+            game.update(press,60);
+            frozen();
+            require(game.waitingForRelease(),"held controls must be released after reacquisition");
+            game.update(lost,60);
+        }
+        game.update(rest(),60);
+        frozen();
+        require(game.enabled(0) && !game.waitingForRelease(),"ready for deliberate resume");
+        in.pointing = lane == Input::RightTrigger;
+        in.cursor = lost.cursor;
+        in.down[lane] = true;
+        game.update(in,60);
+        require(game.page == Page::Playing && game.time == t,"fresh selection resumes without ticking");
+        game.update(in,t+0.005f);
+        require(game.score.points == saved.points && game.score.combo == saved.combo && !game.pulse[1],
+                "held Resume control does not hit the impending note");
+    }
+    require(game.score.perfect == 10 && game.score.combo == 10 && !game.score.miss,
+            "fresh presses after both interruptions continue the combo");
+}
+
+static void analogRelease(const Chart& chart, bool full)
+{
+    Game game(chart);
+    step(game);
+    if (full) step(game,-1);
+    step(game);
+    step(game);
+    auto sample = [&](float pressure, bool tracked, bool back = false) {
+        Input in = rest();
+        in.tracked[1] = tracked;
+        in.back = back;
+        in.setHand(1,pressure,pressure,false,game.input);
+        game.update(in,0.5f);
+    };
+    sample(0.8f,true);
+    sample(0.45f,true);
+    sample(0,false);
+    sample(0.34f,true);
+    sample(0.9f,false); // Stale pressure must not turn the released lanes back on.
+    sample(0.45f,true);
+    require(game.page == Page::Paused && !game.waitingForRelease(),
+            "a real release followed by partial pressure is not a trigger press");
+    sample(0.45f,true,true);
+    require(game.page == Page::Playing && !game.buttons[Input::RightTrigger] && !game.buttons[Input::RightGrip],
+            "released analog holds stay released on B resume");
+    sample(0.6f,true);
+    require(game.buttons[Input::RightTrigger] && game.buttons[Input::RightGrip],
+            "fresh analog presses work after a genuine release");
+}
+
+static void trackingExits(const Chart& chart, bool full, Mode mode)
+{
+    for (int missing : {0,1})
+    for (int row : {1,2})
+    {
+        Game game(chart);
+        game.settings.mode = mode;
+        step(game);
+        if (full) step(game,-1);
+        step(game);
+        step(game);
+        Input in = rest();
+        if (mode == Mode::Arc) in.positioned[missing] = false;
+        else if (mode == Mode::Point) in.aimPositioned[missing] = false;
+        else in.tracked[missing] = false;
+        in.down[Input::X] = missing == 0;
+        in.back = in.down[Input::A] = in.down[Input::RightTrigger] = missing == 1;
+        in.center = true;
+        game.update(in,60);
+        game.update(in,60);
+        require(game.page == Page::Paused && !game.centered,"stale actions cannot activate on loss");
+        in.pointing = true;
+        if (missing == 0)
+        {
+            in.cursor = {0,game.rowY(row),PanelZ};
+            game.update(in,60);
+            in.down[Input::RightTrigger] = true;
+            in.horizontal = 1; // A late stick sample must not consume the trigger edge.
+        }
+        else
+        {
+            in.cursor = {0,game.rowY(3-row),PanelZ}; // Stale pointer over the other exit.
+            in.scroll = row == 1 ? -1 : 1;
+            game.update(in,60);
+            in.scroll = 0;
+            in.down[Input::X] = true;
+        }
+        game.update(in,60);
+        require(game.page == (row == 1 ? Page::Ready : Page::Songs) && game.full == full,
+                "remaining hand can choose either exit despite stuck controls on the missing hand");
+    }
 }
 
 static void pointHeightTests(const Chart& chart)
@@ -456,6 +640,15 @@ int main()
 {
     std::ifstream song("Afterglow.ksh");
     auto chart = parseChart(std::string(std::istreambuf_iterator<char>(song),{}));
+    trackingRecovery(chart,false,Mode::Wrist);
+    for (Mode mode : {Mode::Wrist,Mode::Dial,Mode::Arc,Mode::Point})
+        trackingRecovery(chart,true,mode);
+    for (bool full : {false,true})
+    {
+        analogRelease(chart,full);
+        for (Mode mode : {Mode::Wrist,Mode::Dial,Mode::Arc,Mode::Point})
+            trackingExits(chart,full,mode);
+    }
     turnAssistTests(chart);
     std::cout << chart.notes.size() << " notes " << chart.sweeps.size() << " segments\n";
     require(chart.duration == 50 && chart.notes.front().start == 2,"song and count-in");

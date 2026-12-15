@@ -130,13 +130,16 @@ struct Controls
             XrSpaceLocation grip{XR_TYPE_SPACE_LOCATION}, ray{XR_TYPE_SPACE_LOCATION};
             XR(xrLocateSpace(hands[h],local,time,&grip));
             XR(xrLocateSpace(pointer[h],local,time,&ray));
-            input.positioned[h] = grip.locationFlags & XR_SPACE_LOCATION_POSITION_VALID_BIT;
+            // OpenXR can keep reporting valid, inferred poses after tracking stops.
+            constexpr auto position = XR_SPACE_LOCATION_POSITION_VALID_BIT | XR_SPACE_LOCATION_POSITION_TRACKED_BIT;
+            constexpr auto orientation = XR_SPACE_LOCATION_ORIENTATION_VALID_BIT | XR_SPACE_LOCATION_ORIENTATION_TRACKED_BIT;
+            input.positioned[h] = (grip.locationFlags & position) == position;
             if (input.positioned[h]) input.hands[h] = rotate(inv,relative(grip.pose.position,origin.position));
             // The aim axis follows the forearm more closely than the grip axis.
-            input.tracked[h] = ray.locationFlags & XR_SPACE_LOCATION_ORIENTATION_VALID_BIT;
+            input.tracked[h] = (ray.locationFlags & orientation) == orientation;
             if (!input.tracked[h]) continue;
             input.grips[h] = inv * rotation(ray.pose.orientation);
-            if (ray.locationFlags & XR_SPACE_LOCATION_POSITION_VALID_BIT)
+            if ((ray.locationFlags & position) == position)
                 input.setAim(h,rotate(inv,relative(ray.pose.position,origin.position)));
         }
         return input;
@@ -160,7 +163,7 @@ class App
 
     void pause()
     {
-        audio.pause();
+        if (game.page == Page::Playing) audio.pause();
         game.suspend();
     }
 
@@ -213,6 +216,7 @@ class App
         lastFrame = time;
         auto page = game.page;
         game.update(next,page == Page::Playing ? audio.seconds() : 0);
+        if (page == Page::Playing && game.page != Page::Playing) audio.pause();
         if (game.centered) LOG("Hands centered, mode %s at %.3f",game.settings.modeName(),game.time);
         audio.effects.set(game.effects);
         for (int h = 0; h < 2; ++h)
@@ -229,7 +233,6 @@ class App
             LOG("USC score %d, crit %d near %d error %d",game.score.points,game.score.perfect,game.score.good,game.score.miss);
         LOG("Page %d -> %d, song %.3f, combo %d",int(page),int(game.page),game.time,game.score.combo);
         if (game.page == Page::Playing) audio.play(page != Page::Paused);
-        if (page == Page::Playing) audio.pause();
         if (game.page == Page::Results || page == Page::Settings || page == Page::Ready || page == Page::Paused) save();
         if (game.page == Page::Quit) exit = true;
     }

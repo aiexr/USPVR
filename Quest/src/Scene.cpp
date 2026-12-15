@@ -199,7 +199,28 @@ void Scene::menu(const Game& game)
         break;
     }
     case Page::Paused:
-        menuText(0,0.32f,0.04f,std::string(game.settings.modeName()) + "    /    Combo " + std::to_string(score.combo),cyan);
+        if (!game.ready())
+        {
+            menuText(0,0.412f,0.036f,"Tracking lost. Bring both controllers into view.",gold);
+            menuText(0,-0.39f,0.033f,"Resume and centering need both controllers",ice);
+        }
+        else
+        {
+            const char* tip = "Click either stick to center hands";
+            if (game.waitingForRelease())
+            {
+                if (game.input.back) tip = "Release B, then press B to resume";
+                else if (game.input.center) tip = "Release the stick click or Y to continue";
+                else if (game.input.down[Input::A] && !game.buttons[Input::A]) tip = "Release A to continue";
+                else if (game.input.down[Input::RightTrigger] && !game.buttons[Input::RightTrigger])
+                    tip = "Release the right trigger to continue";
+            }
+            else if (game.centerFeedback > 0) tip = "Hands centered";
+            else if (game.buttons[Input::RightTrigger] || game.buttons[Input::A])
+                tip = "Press B to resume without releasing notes";
+            menuText(0,-0.39f,0.033f,tip,gold);
+        }
+        menuText(0,0.305f,0.038f,std::string(game.settings.modeName()) + "    /    Combo " + std::to_string(score.combo),cyan);
         break;
     case Page::Settings:
         menuText(0,0.405f,0.034f,"Move the left stick sideways to adjust",muted);
@@ -213,9 +234,7 @@ void Scene::menu(const Game& game)
         break;
     default: break;
     }
-    if (page == Page::Paused)
-        menuText(0,-0.39f,0.033f,game.centerFeedback > 0 ? "Hands centered" : "Click either stick to center hands",gold);
-    if (page == Page::Paused || page == Page::Ready)
+    if ((page == Page::Paused && game.handReady(0)) || page == Page::Ready)
         menuText(0,page == Page::Paused ? -0.50f : -0.59f,0.032f,
                  "Stick left / right     Note speed " + std::to_string(game.settings.speed) + "%",muted);
 
@@ -226,9 +245,10 @@ void Scene::menu(const Game& game)
     int i = 0;
     for (const auto& label : game.choices())
     {
-        const bool focus = game.selected == i;
+        const bool enabled = game.enabled(i);
+        const bool focus = enabled && game.selected == i;
         const float y = game.rowY(i++);
-        const unsigned foreground = focus ? ink : ice;
+        const unsigned foreground = !enabled ? muted : focus ? ink : ice;
         rect(x,y,2*w,2*h,focus ? ice : panel);
         if (focus)
         {
@@ -251,12 +271,16 @@ void Scene::menu(const Game& game)
             menuText(x+w-inset,y,size,row.substr(value),focus ? ink : cyan,w-inset-0.18f,1.f);
         }
     }
-    if (page != Page::Ready)
-        menuText(0,-0.616f,0.032f,page == Page::Paused ?
-                 "Aim + right trigger     /     Stick + A     /     B   Resume" :
+    if (page == Page::Paused && !game.ready())
+    {
+        if (game.handReady(0)) menuText(0,-0.616f,0.032f,"Left stick to move     /     X to select",muted);
+        if (game.handReady(1)) menuText(0,-0.616f,0.032f,"Aim and pull the right trigger to select",muted);
+    }
+    else if (page != Page::Ready)
+        menuText(0,-0.616f,0.032f,page == Page::Paused ? "Aim + right trigger     /     Stick + A     /     B   Resume" :
                  page == Page::Home ? "Aim + right trigger     /     Stick + A" :
                  "Aim + right trigger     /     Stick + A     /     B   Back",muted);
-    if (game.input.pointing)
+    if (game.input.pointing && (page != Page::Paused || game.handReady(1)))
     {
         auto p = game.input.cursor;
         ring(p,0.025f,0.007f,ink,255);
@@ -316,7 +340,7 @@ void Scene::highway(const Game& game)
         bool fx = lane >= 4;
         float x = fx ? (lane == 4 ? -0.17f : 0.17f) : (lane-1.5f)*0.17f;
         float width = fx ? 0.316f : 0.148f;
-        if (game.input.down[lane]) strip(x,x,width,-0.042f*unit,0.005f*unit,fx ? gold : cyan);
+        if (game.buttons[lane]) strip(x,x,width,-0.042f*unit,0.005f*unit,fx ? gold : cyan);
         for (auto& note : game.chart.notes)
         {
             if (note.lane != lane || note.end < game.time || (!game.full && note.start >= 18) || note.start > game.time+ahead) continue;
@@ -343,7 +367,7 @@ void Scene::highway(const Game& game)
     float scale = depth/PanelZ;
     float labelY = arc ? line.y-0.12f*scale : -0.54f;
     for (int i = 0; i < 4; ++i)
-        text((i-1.5f)*pitch,labelY,0.039f*scale,labels[i],game.input.down[i] ? cyan : ice,depth);
+        text((i-1.5f)*pitch,labelY,0.039f*scale,labels[i],game.buttons[i] ? cyan : ice,depth);
     text(-pitch,labelY-0.10f*scale,0.032f*scale,"X   FX",gold,depth);
     text(pitch,labelY-0.10f*scale,0.032f*scale,"A   FX",gold,depth);
     text(-0.47f,0.52f,0.04f,std::to_string(game.score.points),ice);

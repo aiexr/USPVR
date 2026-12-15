@@ -84,6 +84,10 @@ In Arc and Point, a nearby ribbon glows. Your marker snaps onto it with a short 
 
 **Click either thumbstick** to recenter both hands during play, in the preview or while paused. Y also works. A short pulse and "Hands centered" confirm the reset. The song keeps playing. If you center manually in the preview, Start preserves that position.
 
+If controller tracking drops, the song pauses with your score and combo intact. Bring both controllers back into view before resuming or recentering. Select **Resume** or press **B**. If you're holding a long note, keep holding it and press **B** after tracking returns. If B was already down, release it first.
+
+With just one controller tracked, you can still choose **Restart** or **Song select**. Use the right pointer and trigger, or the left stick and **X**.
+
 Flick the left stick sideways on **Get ready** or **Paused** to adjust note speed from 50% to 250%. The audio and judgment windows stay fixed.
 
 **Settings** also controls wrist range, dead zone, timing offset and laser mode. Positive timing offsets compensate for late hits.

@@ -31,6 +31,8 @@ ctest --test-dir Quest/build/host --output-on-failure
 
 The host tests cover menu inputs, hand mapping, calibration, speed changes, synchronized Arc geometry, magnetic capture and release, directional swipes, independent aim rays, USC scoring and DSP output, simulated plays at 72/90/120 Hz, pause, tracking loss and retry. On the headset, check both eyes, actual audio timing, left and right rolls, losing and regaining focus, and the feel of the 3D paths. Filter Android logs by the `USC-VR` tag for session, mode and result events.
 
+On Quest, interrupt each controller in turn during Practice and during a Full mix laser. Check that the song stops once, the pause panel explains recovery, and you can still reach Restart and Song select with either remaining controller. Keep a button held on the missing controller while testing both exits. Restore tracking with a menu control held and check that it cannot activate on its own. In both charts, interrupt the right-trigger hold at 13.5 seconds and the A hold at 15.5 seconds. Keep each note held and press B after recovery. Listen for a single continuation at the same beat and check for unchanged combo, no stray hits and no change of hand center. Repeat after a second interruption.
+
 ## Original port references
 
 - **USC:** KSH parsing, laser interpolation, judgments, scoring, and real-time effects.
