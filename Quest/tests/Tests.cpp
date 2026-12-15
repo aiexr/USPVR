@@ -126,8 +126,112 @@ static void startFull(Game& game, Mode mode)
     require(game.page == Page::Playing && game.full,"full mix");
 }
 
+static void pointHeightTests(const Chart& chart)
+{
+    Game menu(chart);
+    aim(menu,2);
+    aim(menu,1);
+    aim(menu,2);
+    const int range = menu.settings.range, deadZone = menu.settings.deadZone;
+    for (int i = 0; i < 3; ++i) aim(menu,4);
+    require(menu.settings.mode == Mode::Point && menu.settings.strikeY() == StrikeY,
+            "Point starts at the original strike height");
+    const auto rows = menu.choices();
+    require(rows[1].find("Laser Height") != std::string::npos && rows[2] == "Reset Height",
+            "Point exposes height adjustment and reset");
+
+    auto flick = [&](int direction)
+    {
+        Input in = rest();
+        menu.update(in,0);
+        in.horizontal = direction;
+        menu.update(in,0);
+        menu.update(in,0);
+    };
+    aim(menu,1);
+    require(menu.settings.laserHeightCm() == 5,"pointer raises Point height by five centimeters");
+    for (int expected : {10,15,15})
+    {
+        flick(1);
+        require(menu.settings.laserHeightCm() == expected,"one step per flick and upper height clamp");
+    }
+    for (int expected : {10,5,0,-5,-10,-15,-15})
+    {
+        flick(-1);
+        require(menu.settings.laserHeightCm() == expected,"five centimeter steps and lower height clamp");
+    }
+    require(menu.settings.range == range && menu.settings.deadZone == deadZone,
+            "Point adjustments preserve wrist settings");
+
+    Game reference(Chart{});
+    reference.centers = menu.centers = rest().hands;
+    for (Mode mode : {Mode::Wrist,Mode::Dial,Mode::Arc})
+    {
+        aim(menu,4);
+        reference.settings.mode = mode;
+        require(menu.settings.mode == mode && menu.settings.strikeY() == StrikeY,
+                "Point height does not change other modes' strike height");
+        const TrackLayout actual(menu), original(reference);
+        for (float t : {0.f,0.5f,1.f})
+        {
+            const Point a = actual.deck(0.17f,t), b = original.deck(0.17f,t);
+            require(a.x == b.x && a.y == b.y && a.z == b.z,
+                    "Point height leaves other modes' deck geometry unchanged");
+        }
+        const auto choices = menu.choices();
+        require(choices[1].find("Wrist range") != std::string::npos &&
+                choices[2].find("Dead zone") != std::string::npos,
+                "other modes retain wrist controls");
+    }
+    aim(menu,4);
+    require(menu.settings.mode == Mode::Point && menu.settings.laserHeightCm() == -15,
+            "returning to Point preserves its selected height");
+    aim(menu,2);
+    require(menu.settings.laserHeightCm() == 0 && menu.settings.strikeY() == StrikeY,
+            "reset restores the original Point height");
+    require(menu.settings.range == range && menu.settings.deadZone == deadZone,
+            "height reset preserves wrist settings");
+
+    for (int cm = -15; cm <= 15; cm += 5)
+    {
+        Game point(chart);
+        point.settings.mode = Mode::Point;
+        for (int i = 0; i < std::abs(cm)/5; ++i)
+            point.settings.adjustLaserHeight(cm < 0 ? -1 : 1);
+        const float expectedY = StrikeY + cm/100.f;
+        require(std::abs(point.settings.strikeY()-expectedY) < 0.00001f,
+                "Point converts the selected height to world coordinates");
+        startFull(point,Mode::Point);
+        Input in = rest();
+        for (int i = 0; i < 18*72; ++i) point.update(in,i/72.f);
+
+        // Approach from the original line so a fixed-height target captures too early.
+        const float side = cm > 0 ? -1.f : 1.f;
+        in.setAim(0,{0,expectedY+side*0.12f,-0.4f});
+        point.update(in,18.f);
+        require(!point.onPath[0] && point.proximity[0] > 0,
+                "adjusted Point target glows before capture");
+        in.setAim(0,{0,expectedY,-0.4f});
+        point.update(in,18.014f);
+        require(point.onPath[0] && !point.onPath[1] && point.pulse[0] > 0,
+                "Point captures at the selected height");
+        in.setAim(0,{0,expectedY+side*0.12f,-0.4f});
+        point.update(in,18.028f);
+        require(point.onPath[0],"adjusted Point target retains its wider release range");
+        in.setAim(0,{0,expectedY+side*0.16f,-0.4f});
+        point.update(in,18.042f);
+        require(!point.onPath[0],"Point releases beyond the adjusted target");
+        in.center = true;
+        in.setAim(0,{0,expectedY,-0.4f});
+        point.update(in,18.056f);
+        require(point.centered && point.onPath[0] && point.settings.laserHeightCm() == cm,
+                "recentering preserves Point height and targeting");
+    }
+}
+
 static void traceTests(const Chart& chart)
 {
+    pointHeightTests(chart);
     Game game(chart);
     startFull(game,Mode::Arc);
     game.centers[1].z -= 0.18f;
@@ -185,7 +289,8 @@ static void traceTests(const Chart& chart)
     require(point.onPath[0] && !point.onPath[1],"aim hits matching ribbon");
 }
 
-static void swipeTest(const Chart& chart,int hz,int h,float time,float direction,bool expected)
+static void swipeTest(const Chart& chart,int hz,int h,float time,float direction,bool expected,
+                      float gap = 0.44f)
 {
     Game game(chart);
     startFull(game,Mode::Arc);
@@ -201,7 +306,7 @@ static void swipeTest(const Chart& chart,int hz,int h,float time,float direction
     for (int i=0; i<hz*time-frames-1; ++i) game.update(in,i/float(hz));
     for (int i=frames; i>=0; --i)
     {
-        float x = sweep->at(time) - sign*(0.44f+direction*0.12f*i/frames);
+        float x = sweep->at(time) - sign*(gap+direction*0.12f*i/frames);
         in.hands[h] = rest().hands[h];
         in.hands[h].x += reach*x;
         in.hands[h].y += heightAt(x);
@@ -212,10 +317,146 @@ static void swipeTest(const Chart& chart,int hz,int h,float time,float direction
     require(!game.onPath[h],"swipe expires");
 }
 
+static float laserAt(const Chart& chart, int hand, float time)
+{
+    const auto it = std::find_if(chart.sweeps.begin(),chart.sweeps.end(),[&](const Sweep& s) {
+        return s.hand == hand && time >= s.start && time < s.end;
+    });
+    require(it != chart.sweeps.end(),"expected an active test ribbon");
+    return it->at(time);
+}
+
+static int assistRun(const Chart& chart, Mode mode, int cm)
+{
+    Game game(chart);
+    for (int i = 0; i < std::abs(cm)/5; ++i)
+        game.settings.adjustLaserHeight(cm < 0 ? -1 : 1);
+    startFull(game,mode);
+    Input in = rest();
+    in.frameSeconds = 0.01f;
+    in.hands[0].y -= 0.2f;
+    for (int i = 0; i < 1800; ++i) game.update(in,i/100.f);
+
+    // Afterglow's first ribbon reverses at 19 s. Keep the measured pose
+    // separate from the chart target and sample at a fixed 100 Hz.
+    int frame = 0;
+    auto follow = [&](int through, float gap)
+    {
+        while (frame <= through)
+        {
+            const float t = 18.f + frame++/100.f;
+            const float target = laserAt(chart,0,t);
+            const float x = target-gap;
+            if (mode == Mode::Arc)
+            {
+                in.hands[0].x = game.centers[0].x + reach*x;
+                in.hands[0].y = game.centers[0].y + heightAt(target);
+            }
+            else in.aim[0] = {LaneRadius*x,StrikeY+cm/100.f,StrikeZ};
+            game.update(in,t);
+        }
+    };
+    follow(0,0.31f);
+    require(!game.onPath[0] && game.proximity[0] > 0,"ordinary near miss glows without snapping");
+    follow(1,0.28f);
+    require(game.onPath[0] && game.pulse[0] > 0 &&
+            std::abs(game.lasers[0]-laserAt(chart,0,game.time)) < 0.02f,
+            "stronger capture snaps to the current ribbon immediately");
+    follow(75,0.37f);
+    require(game.onPath[0] && game.score.perfect > 0 && game.score.points > 0,
+            "assisted laser contact earns real scoring judgments");
+    const int beforeTurn = game.score.perfect;
+    follow(89,0.95f);
+    require(!game.onPath[0] && game.proximity[0] == 0,"moving away cancels contact and glow");
+    follow(90,0.305f);
+    require(!game.onPath[0],"no early bonus at the 100 ms boundary");
+    follow(91,0.305f);
+    require(game.onPath[0],"early turn margin begins inside 100 ms");
+    follow(94,0.95f);
+    follow(95,0.34f);
+    require(game.onPath[0],"early reversal captures outside the ordinary radius");
+    follow(100,0.43f);
+    require(game.onPath[0],"turn forgiveness retains a nearby hand through the node");
+    follow(101,0.50f);
+    require(!game.onPath[0],"deliberate disengagement overrides turn forgiveness");
+    follow(104,0.41f);
+    require(!game.onPath[0] && game.proximity[0] > 0,"near miss cannot acquire beyond turn radius");
+    follow(105,0.34f);
+    require(game.onPath[0],"late reversal receives the same capture margin");
+    follow(109,0.95f);
+    follow(110,0.305f);
+    require(!game.onPath[0],"no late bonus at the 100 ms boundary");
+    follow(111,0.28f);
+    follow(150,0.37f);
+    require(game.onPath[0] && game.score.perfect > beforeTurn,
+            "reacquired laser earns judgments after the turn");
+    const int points = game.score.points;
+    const int misses = game.score.miss;
+    follow(195,0.95f);
+    require(!game.onPath[0] && game.score.miss > misses,
+            "pulling away stops assisted scoring and incurs misses");
+    return points;
+}
+
+static void turnAssistTests(const Chart& chart)
+{
+    assistRun(chart,Mode::Arc,0);
+    const int baseline = assistRun(chart,Mode::Point,0);
+    for (int cm : {-15,-10,-5,5,10,15})
+        require(assistRun(chart,Mode::Point,cm) == baseline,
+                "assisted Point scoring is independent of laser height");
+
+    // A separate chart keeps the parsed playback and targeting geometry in sync.
+    // Its second measure contains 125 ms reversals, a gap and a hand change.
+    std::string source = "title=Turns\nt=120\no=0\n--\n1000|00|--\n--\n";
+    for (const char* lasers : {"P-","U-","P-","U-","P-","--","P-","UU",
+                               "-P","--","--","--","--","--","--","--"})
+        source += std::string("0000|00|") + lasers + "\n";
+    source += "--\n";
+    for (int i = 0; i < 23; ++i) source += "0000|00|--\n--\n";
+    const auto turns = parseChart(source);
+    Game game(turns);
+    startFull(game,Mode::Point);
+    Input in = rest();
+    in.frameSeconds = 0.005f;
+    for (int i = 0; i < 400; ++i) game.update(in,i/200.f);
+    int frame = 400;
+    auto probe = [&](int through, int hand, float gap)
+    {
+        while (frame < through)
+        {
+            in.aim = {};
+            game.update(in,frame++/200.f);
+        }
+        const float t = frame++/200.f;
+        in.aim = {};
+        in.aim[hand] = {LaneRadius*(laserAt(turns,hand,t)-gap),StrikeY,StrikeZ};
+        game.update(in,t);
+        return game.onPath[hand];
+    };
+    require(probe(420,0,0.36f),"capture before the first rapid reversal");
+    for (int i = 421; i <= 424; ++i)
+        require(probe(i,0,0.43f),"retain continuous contact approaching the rapid reversal");
+    require(!probe(425,0,0.49f),"rapid reversal cannot retain a distant hand");
+    require(probe(444,0,0.35f),"nearest upcoming reversal supplies the margin");
+    require(probe(456,0,0.35f),"nearest preceding reversal supplies the margin");
+    require(!probe(462,0,0.36f),"overlapping reversal windows do not stack");
+    require(probe(475,0,0.39f),"rapid reversal retains its own capture window");
+    require(!probe(552,0,0.34f),"a disconnected earlier segment grants no bonus");
+    require(!probe(572,0,0.34f),"an upcoming opposite-hand turn grants no bonus");
+    require(!probe(578,1,0.34f),"a preceding opposite-hand turn grants no bonus");
+
+    // At 2.29 s the matching swipe alone reaches about 0.558. Adding the
+    // nearby reversal bonus would incorrectly capture the 0.59 near miss.
+    swipeTest(turns,100,0,2.29f,1,true,0.53f);
+    swipeTest(turns,100,0,2.29f,1,false,0.59f);
+}
+
 int main()
 {
     std::ifstream song("Afterglow.ksh");
     auto chart = parseChart(std::string(std::istreambuf_iterator<char>(song),{}));
+    turnAssistTests(chart);
     std::cout << chart.notes.size() << " notes " << chart.sweeps.size() << " segments\n";
     require(chart.duration == 50 && chart.notes.front().start == 2,"song and count-in");
     for (int lane = 0; lane < 6; ++lane)

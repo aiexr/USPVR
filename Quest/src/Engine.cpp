@@ -119,7 +119,7 @@ void Game::trace(int h, float& knob)
     const bool arc = settings.mode == Mode::Arc;
     const auto aim = input.aim[h];
     const float x = arc ? (input.hands[h].x-centers[h].x)/reach : aim.x/LaneRadius;
-    const float y = arc ? input.hands[h].y-centers[h].y : aim.y-StrikeY;
+    const float y = arc ? input.hands[h].y-centers[h].y : aim.y-settings.strikeY();
     const bool valid = arc ? std::abs(x) <= 1.f+0.04f/reach : aim.z == StrikeZ && std::abs(x) <= 1.25f;
     usc.laserInReach[h] = false;
     proximity[h] = 0;
@@ -130,24 +130,53 @@ void Game::trace(int h, float& knob)
     if (!valid || std::abs(y-(arc ? heightAt(dial[h]) : 0)) > (arc ? 0.08f : 0.15f)) knob = 0;
     if (!valid || !full) return;
 
-    for (const auto& sweep : chart.sweeps)
+    const Sweep* previous = nullptr;
+    for (auto it = chart.sweeps.begin(); it != chart.sweeps.end(); ++it)
     {
-        if (sweep.hand != h || time < sweep.start || time >= sweep.end) continue;
+        const auto& sweep = *it;
+        if (sweep.hand != h) continue;
+        if (time < sweep.start) break;
+        if (time >= sweep.end)
+        {
+            previous = &sweep;
+            continue;
+        }
         const float target = sweep.at(time);
-        // A slightly wider release radius prevents flicker near the edge.
-        float radius = onPath[h] ? 0.35f : 0.26f;
+        // Allow a short, symmetric timing margin around connected reversals.
+        // Never carry assistance across a gap or between hands.
+        constexpr float turnWindow = 0.10f;
+        auto reverses = [](const Sweep& a, const Sweep& b)
+        {
+            return a.end == b.start && a.to == b.from &&
+                   (a.to-a.from)*(b.to-b.from) < 0;
+        };
+        float turnDistance = turnWindow;
+        if (previous && time-sweep.start < turnWindow && reverses(*previous,sweep))
+            turnDistance = time-sweep.start;
+        if (sweep.end-time < turnDistance)
+        {
+            for (auto next = it+1; next != chart.sweeps.end() && next->start <= sweep.end; ++next)
+            {
+                if (next->hand != h) continue;
+                if (reverses(sweep,*next)) turnDistance = sweep.end-time;
+                break;
+            }
+        }
+        float bonus = 0.10f*(1-turnDistance/turnWindow);
         float height = arc ? 0.060f : 0.11f;
         if (onPath[h]) height *= 1.25f;
         if (arc && knob)
         {
-            // Up to 4 cm of extra reach on fast, matching swipes only.
+            // A matching fast swipe can extend reach by up to 4 cm without
+            // stacking with turn forgiveness or moving the measured hand.
             float speed = reach*(sweep.to-sweep.from)/(sweep.end-sweep.start);
             if (speed*knob >= 0.16f)
             {
-                radius += std::min(0.04f,0.18f*std::abs(speed))/reach;
+                bonus = std::max(bonus,std::min(0.04f,0.18f*std::abs(speed))/reach);
                 height = 0.085f;
             }
         }
+        const float radius = (onPath[h] ? 0.38f : 0.30f) + bonus;
         float distance = std::max(std::abs(x-target)/radius,
                                   std::abs(y-(arc ? heightAt(target) : 0))/height);
         proximity[h] = std::clamp(1.8f-distance,0.f,1.f);

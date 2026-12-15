@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <memory>
 
@@ -80,6 +81,23 @@ struct Settings
     Mode mode = Mode::Wrist;
     const char* modeName() const;
     std::array<int, 2> best{};
+
+    static constexpr int LaserHeightStepCm = 5;
+    static constexpr int LaserHeightLimitCm = 15;
+    int laserHeightCm() const { return heightCm; }
+    void adjustLaserHeight(int direction)
+    {
+        heightCm = std::clamp(heightCm + direction*LaserHeightStepCm,
+                              -LaserHeightLimitCm,LaserHeightLimitCm);
+    }
+    void resetLaserHeight() { heightCm = 0; }
+    float strikeY() const
+    {
+        return mode == Mode::Point ? StrikeY + heightCm*0.01f : StrikeY;
+    }
+
+private:
+    int heightCm = 0;
 };
 enum class Rating { None, Perfect, Good, Miss };
 struct Score

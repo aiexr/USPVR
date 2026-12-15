@@ -1,6 +1,7 @@
 #include "Scene.hpp"
 #include <algorithm>
 #include <cmath>
+#include <string_view>
 
 namespace vr
 {
@@ -20,13 +21,11 @@ void Scene::rect(float x, float y, float w, float h, unsigned color)
     quad({l,t,PanelZ}, {r,t,PanelZ}, {r,b,PanelZ}, {l,b,PanelZ}, color);
 }
 
-void Scene::text(float x, float y, float size, const std::string& line, unsigned color, float depth)
+static void drawRun(Scene& scene, float x, float y, float size, std::string_view line,
+                    unsigned color, float depth)
 {
     const float unit = size/49;
     const float skew = size > 0.055f ? 0.16f : 0;
-    auto width = [&](int index) { return (advance[index]+2)*unit; };
-    for (unsigned char c : line)
-        if (c >= 32 && c < 128) x -= width(c-32)*0.5f;
     for (unsigned char c : line)
     {
         if (c < 32 || c >= 128) continue;
@@ -40,13 +39,21 @@ void Scene::text(float x, float y, float size, const std::string& line, unsigned
                 bool right = corner == 1 || corner == 2;
                 bool low = corner >= 2;
                 float py = low ? bottom : top;
-                vertices.push_back({{(right ? r : l)+(py-y)*skew,py,depth},
+                scene.vertices.push_back({{(right ? r : l)+(py-y)*skew,py,depth},
                     uint8_t(color>>16),uint8_t(color>>8),uint8_t(color),255,
                     u+(right ? 94/1536.f : 0),v+(low ? 94/576.f : 0)});
             }
         }
-        x += width(id);
+        x += (scene.advance[id]+2)*unit;
     }
+}
+
+void Scene::text(float x, float y, float size, const std::string& line, unsigned color, float depth)
+{
+    const float unit = size/49;
+    for (unsigned char c : line)
+        if (c >= 32 && c < 128) x -= (advance[c-32]+2)*unit*0.5f;
+    drawRun(*this,x,y,size,line,color,depth);
 }
 
 void Scene::ring(Point p, float radius, float width, unsigned color, uint8_t alpha)
@@ -100,6 +107,17 @@ void Scene::backdrop(const Game& game)
 void Scene::menu(const Game& game)
 {
     const auto page = game.page;
+    // Lay out menu text by glyph advances, not the number of padding spaces.
+    auto menuText = [&](float x, float y, float size, std::string_view line, unsigned color,
+                        float width = 1.60f, float align = 0.5f)
+    {
+        float units = 0;
+        for (unsigned char c : line)
+            if (c >= 32 && c < 128) units += advance[c-32]+2;
+        if (!units) return;
+        size = std::min(size,49*width/units);
+        drawRun(*this,x-align*units*(size/49),y,size,line,color,PanelZ);
+    };
     quad({-0.93f,0.70f,PanelZ},{0.93f,0.70f,PanelZ},{0.93f,-0.70f,PanelZ},
          {-0.93f,-0.70f,PanelZ},ink,229);
     rect(-0.46f,0.70f,0.94f,0.006f,cyan);
@@ -136,19 +154,19 @@ void Scene::menu(const Game& game)
         break;
     }
     case Page::Songs:
-        text(0,0.34f,0.042f,"120 BPM    /    6 buttons",cyan);
-        text(0,0.205f,0.033f,"Practice the buttons or play with both lasers",muted);
+        menuText(0,0.34f,0.042f,"120 BPM    /    6 buttons",cyan);
+        menuText(0,0.205f,0.035f,"Practice the buttons or play with both lasers",muted);
         if (game.selected < 2)
-            text(0,-0.46f,0.038f,"Best   " + std::to_string(game.settings.best[game.selected]),gold);
+            menuText(0,-0.46f,0.038f,"Best   " + std::to_string(game.settings.best[game.selected]),gold);
         break;
     case Page::Help:
-        text(0,0.34f,0.039f,"Press on the line. Hold long notes.",ice);
-        text(0,0.20f,0.039f,"L Grip     L Trigger     R Trigger     R Grip",ice);
-        text(0,0.065f,0.041f,"Gold FX      X left      A right",gold);
-        text(0,-0.085f,0.035f,"Roll, trace or aim to follow each laser",muted);
+        menuText(0,0.34f,0.039f,"Press on the line. Hold long notes.",ice);
+        menuText(0,0.20f,0.039f,"L Grip     L Trigger     R Trigger     R Grip",ice);
+        menuText(0,0.065f,0.041f,"Gold FX      X left      A right",gold);
+        menuText(0,-0.085f,0.035f,"Roll, trace or aim to follow each laser",muted);
         text(-0.32f,-0.19f,0.037f,"Left laser",cyan);
         text(0.32f,-0.19f,0.037f,"Right laser",pink);
-        text(0,-0.305f,0.034f,"Click either stick to center hands     /     B   Pause",ice);
+        menuText(0,-0.305f,0.034f,"Click either stick to center hands     /     B   Pause",ice);
         break;
     case Page::Ready:
     {
@@ -156,7 +174,7 @@ void Scene::menu(const Game& game)
                           game.settings.mode == Mode::Point ? "Aim both pointers at the lasers on the white line" :
                           game.settings.mode == Mode::Dial ? "Turn in the direction of the laser" :
                           "Roll each wrist to match its laser position";
-        text(0,0.377f,0.035f,game.full ? tip : "Buttons only    /    Four beats to count in",ice);
+        menuText(0,0.377f,0.035f,game.full ? tip : "Buttons only    /    Four beats to count in",ice);
         for (int h = 0; h < 2; ++h)
         {
             float x = h ? 0.36f : -0.36f;
@@ -164,45 +182,80 @@ void Scene::menu(const Game& game)
             rect(x,0.25f,0.006f,0.052f,muted);
             rect(x+game.dial[h]*0.29f,0.25f,0.039f,0.059f,handColor[h]);
         }
-        text(0,0.114f,0.032f,game.centerFeedback > 0 ? "Hands centered" :
-             game.ready() ? "X   Mode      Click either stick to center      A   Start" :
-             "Bring both controllers into view",gold);
+        const bool ready = game.ready();
+        const char* status = !ready ? "Bring both controllers into view to start" :
+                             game.centerFeedback > 0 ? "Hands centered" :
+                             "Click either stick to center hands";
+        const char* action;
+        if (game.selected == 2)
+            action = "A or B   Back to song select";
+        else if (game.selected == 1)
+            action = "A or X   Change laser mode     /     B   Back";
+        else
+            action = ready ? "A   Start     /     X   Mode     /     B   Back" :
+                             "X   Mode     /     B   Back";
+        menuText(0,0.145f,0.032f,status,gold);
+        menuText(0,0.049f,0.032f,action,ice);
         break;
     }
     case Page::Paused:
-        text(0,0.32f,0.04f,std::string(game.settings.modeName()) + "    /    Combo " + std::to_string(score.combo),cyan);
+        menuText(0,0.32f,0.04f,std::string(game.settings.modeName()) + "    /    Combo " + std::to_string(score.combo),cyan);
         break;
     case Page::Settings:
-        text(0,0.405f,0.032f,"Move the left stick sideways to adjust",muted);
+        menuText(0,0.405f,0.034f,"Move the left stick sideways to adjust",muted);
         break;
     case Page::Results:
-        text(0,0.32f,0.061f,score.grade+"     "+std::to_string(score.points)+(score.clear ? "     Clear" : "     Failed"),gold);
-        text(0,0.17f,0.038f,"Critical " + std::to_string(score.perfect) + "    Near " +
-             std::to_string(score.good) + "    Error " + std::to_string(score.miss),ice);
-        text(0,0.065f,0.036f,"Max combo " + std::to_string(score.maxCombo) + "     Gauge " +
-             std::to_string(int(score.gauge*100))+"%",cyan);
+        menuText(0,0.32f,0.061f,score.grade+"     "+std::to_string(score.points)+(score.clear ? "     Clear" : "     Failed"),gold);
+        menuText(0,0.17f,0.038f,"Critical " + std::to_string(score.perfect) + "    Near " +
+                 std::to_string(score.good) + "    Error " + std::to_string(score.miss),ice);
+        menuText(0,0.065f,0.036f,"Max combo " + std::to_string(score.maxCombo) + "     Gauge " +
+                 std::to_string(int(score.gauge*100))+"%",cyan);
         break;
     default: break;
     }
     if (page == Page::Paused)
-        text(0,-0.412f,0.032f,game.centerFeedback > 0 ? "Hands centered" : "Click either stick to center hands",gold);
+        menuText(0,-0.39f,0.033f,game.centerFeedback > 0 ? "Hands centered" : "Click either stick to center hands",gold);
     if (page == Page::Paused || page == Page::Ready)
-        text(0,-0.566f,0.031f,"Stick left / right     Note speed " + std::to_string(game.settings.speed) + "%", muted);
+        menuText(0,page == Page::Paused ? -0.50f : -0.59f,0.032f,
+                 "Stick left / right     Note speed " + std::to_string(game.settings.speed) + "%",muted);
+
+    const float x = game.rowX(), w = game.rowWidth()/2;
+    const float h = page == Page::Settings ? 0.065f : 0.073f;
+    const float size = page == Page::Settings ? 0.044f : 0.048f;
+    constexpr float inset = 0.10f;
     int i = 0;
     for (const auto& label : game.choices())
     {
-        bool focus = game.selected == i;
-        float y = game.rowY(i++), x = game.rowX(), w = game.rowWidth()/2;
-        float h = page == Page::Settings ? 0.065f : 0.073f;
-        if (focus) quad({x-w-0.024f,y-h-0.01f,PanelZ},{x+w-0.012f,y-h-0.01f,PanelZ},
-                        {x+w+0.028f,y+h+0.01f,PanelZ},{x-w+0.012f,y+h+0.01f,PanelZ},cyan,42);
-        quad({x-w-0.016f,y-h,PanelZ},{x+w-0.016f,y-h,PanelZ},{x+w+0.016f,y+h,PanelZ},
-             {x-w+0.016f,y+h,PanelZ},focus ? cyan : panel);
-        text(x,y,0.044f,label,focus ? ink : ice);
-        if (focus) text(x+w-0.07f,y,0.032f,">",ink);
+        const bool focus = game.selected == i;
+        const float y = game.rowY(i++);
+        const unsigned foreground = focus ? ink : ice;
+        rect(x,y,2*w,2*h,focus ? ice : panel);
+        if (focus)
+        {
+            // A solid chevron leaves the label stationary and clear of the pointer margin.
+            const float a = x-w+0.027f;
+            quad({a,y+0.032f,PanelZ},{a+0.018f,y+0.032f,PanelZ},
+                 {a+0.046f,y,PanelZ},{a+0.028f,y,PanelZ},ink);
+            quad({a+0.028f,y,PanelZ},{a+0.046f,y,PanelZ},
+                 {a+0.018f,y-0.032f,PanelZ},{a,y-0.032f,PanelZ},ink);
+        }
+        // Game::choices separates values with padding, optionally around a slash.
+        const std::string_view row(label);
+        const auto split = row.find("  ");
+        const auto value = row.find_first_not_of(" /",split);
+        if (value == std::string_view::npos)
+            menuText(x,y,size,row,foreground,2*(w-inset));
+        else
+        {
+            menuText(x-w+inset,y,size,row.substr(0,split),foreground,w-inset+0.06f,0.f);
+            menuText(x+w-inset,y,size,row.substr(value),focus ? ink : cyan,w-inset-0.18f,1.f);
+        }
     }
     if (page != Page::Ready)
-        text(0,-0.616f,0.031f,"Aim + right trigger     /     Stick + A     /     B   Back",muted);
+        menuText(0,-0.616f,0.032f,page == Page::Paused ?
+                 "Aim + right trigger     /     Stick + A     /     B   Resume" :
+                 page == Page::Home ? "Aim + right trigger     /     Stick + A" :
+                 "Aim + right trigger     /     Stick + A     /     B   Back",muted);
     if (game.input.pointing)
     {
         auto p = game.input.cursor;
@@ -357,8 +410,8 @@ void Scene::trails(const Game& game, const TrackLayout& layout)
                      offset(far,-w*2.3f,0),handColor[h],uint8_t(48*glow));
             quad(offset(near,-w*1.7f,0),offset(near,w*1.7f,0),offset(far,w*1.7f,0),
                  offset(far,-w*1.7f,0),handColor[h],uint8_t(37+95*glow));
-            quad(offset(near,-w,0),offset(near,w,0),offset(far,w,0),offset(far,-w,0),
-                 h ? 0x872752 : 0x08789c,210);
+            quad(offset(near,-w,0),offset(near,w,0),offset(far,w,0),
+                 offset(far,-w,0),h ? 0x872752 : 0x08789c,210);
             for (float sign : {-1.f,1.f})
                 quad(offset(near,sign*w,0),offset(near,0,w*0.45f),
                      offset(far,0,w*0.45f),offset(far,sign*w,0),handColor[h],sign < 0 ? 210 : 110);

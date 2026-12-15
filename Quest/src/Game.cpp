@@ -168,10 +168,15 @@ std::vector<std::string> Game::choices() const
     case Page::Songs: return {"Practice     /     18 sec", "Full mix     /     50 sec", "Back"};
     case Page::Help: return {"Back"};
     case Page::Settings:
+    {
+        const bool point = settings.mode == Mode::Point;
         return {"Note speed     " + std::to_string(settings.speed) + "%",
-                "Wrist range     " + std::to_string(settings.range) + " deg",
-                "Dead zone     " + std::to_string(settings.deadZone) + " deg",
-                "Timing     " + std::to_string(settings.offsetMs) + " ms", std::string("Laser   ") + settings.modeName(), "Back"};
+                point ? "Laser Height     " + std::to_string(settings.laserHeightCm()) + " cm" :
+                        "Wrist range     " + std::to_string(settings.range) + " deg",
+                point ? "Reset Height" : "Dead zone     " + std::to_string(settings.deadZone) + " deg",
+                "Timing     " + std::to_string(settings.offsetMs) + " ms",
+                std::string("Laser   ") + settings.modeName(), "Back"};
+    }
     case Page::Ready: return {"Start", std::string("Laser mode    ") + settings.modeName(), "Back"};
     case Page::Paused: return {"Resume", "Restart", "Song select"};
     case Page::Results: return {"Retry", "Song select", "Home"};
@@ -222,8 +227,14 @@ void Game::adjust(int setting, int direction)
     switch (setting)
     {
     case 0: cycle(settings.speed,10,50,250); break;
-    case 1: cycle(settings.range,5,20,60); break;
-    case 2: cycle(settings.deadZone,1,0,8); break;
+    case 1:
+        if (settings.mode == Mode::Point) settings.adjustLaserHeight(direction);
+        else cycle(settings.range,5,20,60);
+        break;
+    case 2:
+        if (settings.mode == Mode::Point) settings.resetLaserHeight();
+        else cycle(settings.deadZone,1,0,8);
+        break;
     case 3: cycle(settings.offsetMs,10,-150,150); break;
     case 4:
         settings.mode = Mode((int(settings.mode)+direction+ModeCount)%ModeCount);
