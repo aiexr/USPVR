@@ -1,0 +1,228 @@
+#include "Game.hpp"
+#include "stdafx.h"
+#include <Scoring.hpp>
+#include <Gauge.hpp>
+#include <stdexcept>
+
+namespace vr
+{
+// USC's reader expects CRLF. Practice is its own map so USC computes the
+// gauge and maximum score from exactly the eight playable measures.
+static std::shared_ptr<Beatmap> readMap(const std::string& source, int bars)
+{
+    std::istringstream input(source);
+    std::string row;
+    Buffer bytes;
+    int separators = 0;
+    while (std::getline(input,row))
+    {
+        if (!row.empty() && row.back() == '\r') row.pop_back();
+        bytes.insert(bytes.end(),row.begin(),row.end());
+        bytes.push_back('\r');
+        bytes.push_back('\n');
+        if (row == "--" && ++separators == bars+1) break;
+    }
+    auto map = std::make_shared<Beatmap>();
+    MemoryReader reader(bytes);
+    if (separators != bars+1 || !map->Load(reader) || !map->HasObjectState())
+        throw std::runtime_error("Invalid Afterglow chart");
+    return map;
+}
+
+Chart parseChart(const std::string& source)
+{
+    Chart chart;
+    chart.practice = readMap(source,9);
+    chart.full = readMap(source,25);
+    chart.duration = 25 * 4 * Beat;
+    for (const auto& state : chart.full->GetObjectStates())
+    {
+        const MultiObjectState* obj = *state;
+        float start = obj->time / 1000.f;
+        if (obj->type == ObjectType::Single)
+            chart.notes.push_back({obj->button.index,start,start});
+        else if (obj->type == ObjectType::Hold)
+            chart.notes.push_back({obj->hold.index,start,start + obj->hold.duration / 1000.f});
+        else if (obj->type == ObjectType::Laser)
+        {
+            const auto& laser = obj->laser;
+            chart.sweeps.push_back({laser.index,start,start + laser.duration / 1000.f,
+                                    laser.points[0]*2-1,laser.points[1]*2-1});
+        }
+    }
+    return chart;
+}
+
+class Session
+{
+public:
+    BeatmapPlayback playback;
+    ::Input controls;
+    Scoring scoring;
+    std::array<float,2> pulses{};
+
+    void buttonHit(::Input::Button button, ScoreHitRating rating, ObjectState*, MapTime)
+    {
+        if (rating != ScoreHitRating::Perfect && rating != ScoreHitRating::Good) return;
+        const int lane = static_cast<int>(button);
+        const int hand = lane < 4 ? lane / 2 : lane - 4;
+        if (hand < 2) pulses[hand] = lane < 4 ? 0.32f : 0.62f;
+    }
+
+    void hold(::Input::Button button, ObjectState*)
+    {
+        const int lane = static_cast<int>(button);
+        if (lane < 6) pulses[lane < 4 ? lane / 2 : lane - 4] = 0.48f;
+    }
+
+    Session(const Beatmap& map, int length) : playback(map)
+    {
+        if (!playback.Reset(-200)) throw std::runtime_error("USC playback failed");
+        playback.hittableObjectEnter = scoring.hitWindow.miss;
+        playback.hittableObjectLeave = scoring.hitWindow.good;
+        scoring.SetPlayback(playback);
+        scoring.SetInput(&controls);
+        scoring.SetEndTime(length);
+        scoring.Reset();
+        scoring.OnButtonHit.Add(this,&Session::buttonHit);
+        scoring.OnObjectHold.Add(this,&Session::hold);
+    }
+};
+
+Game::Game(Chart song) : chart(std::move(song)) {}
+Game::~Game() = default;
+
+void Game::start()
+{
+    if (!manualCenter) recenter();
+    else
+    {
+        // Drop preview motion while preserving the manually chosen neutral pose.
+        lastPose = input.grips;
+        dial = movement = residual = {};
+    }
+    contactTime = hitTime = {-10,-10};
+    lasers = {};
+    onPath = {};
+    score = {};
+    effects = {};
+    time = 0;
+    session = std::make_unique<Session>(full ? *chart.full : *chart.practice, full ? 50000 : 18000);
+    if (settings.mode != Mode::Dial) session->scoring.laserDistanceLeniency = 0.115f;
+    score.total = session->scoring.mapTotals.maxScore / 2;
+    show(Page::Playing);
+}
+
+void Game::trace(int h, float& knob)
+{
+    auto& usc = session->scoring;
+    const bool arc = settings.mode == Mode::Arc;
+    const auto aim = input.aim[h];
+    const float x = arc ? (input.hands[h].x-centers[h].x)/reach : aim.x/LaneRadius;
+    const float y = arc ? input.hands[h].y-centers[h].y : aim.y-StrikeY;
+    const bool valid = arc ? std::abs(x) <= 1.f+0.04f/reach : aim.z == StrikeZ && std::abs(x) <= 1.25f;
+    usc.laserInReach[h] = false;
+    proximity[h] = 0;
+
+    // USC judges slams in its own early/late window, including before the
+    // segment begins. Only send gestures near the play surface.
+    if (arc) knob = swipes[h].direction;
+    if (!valid || std::abs(y-(arc ? heightAt(dial[h]) : 0)) > (arc ? 0.08f : 0.15f)) knob = 0;
+    if (!valid || !full) return;
+
+    for (const auto& sweep : chart.sweeps)
+    {
+        if (sweep.hand != h || time < sweep.start || time >= sweep.end) continue;
+        const float target = sweep.at(time);
+        // A slightly wider release radius prevents flicker near the edge.
+        float radius = onPath[h] ? 0.35f : 0.26f;
+        float height = arc ? 0.060f : 0.11f;
+        if (onPath[h]) height *= 1.25f;
+        if (arc && knob)
+        {
+            // Up to 4 cm of extra reach on fast, matching swipes only.
+            float speed = reach*(sweep.to-sweep.from)/(sweep.end-sweep.start);
+            if (speed*knob >= 0.16f)
+            {
+                radius += std::min(0.04f,0.18f*std::abs(speed))/reach;
+                height = 0.085f;
+            }
+        }
+        float distance = std::max(std::abs(x-target)/radius,
+                                  std::abs(y-(arc ? heightAt(target) : 0))/height);
+        proximity[h] = std::clamp(1.8f-distance,0.f,1.f);
+        if (distance <= 1)
+        {
+            // Keep the measured pose independent. Only the contact marker and
+            // the position passed to USC lock to the chart while in range.
+            usc.absolutePosition[h] = 0.5f*(target+1);
+            usc.laserInReach[h] = true;
+        }
+        break;
+    }
+}
+
+void Game::tick()
+{
+    auto& playback = session->playback;
+    auto& usc = session->scoring;
+    const MapTime now = std::lround(time * 1000);
+    float dt = std::max(0,now - playback.GetLastTime()) / 1000.f;
+    session->pulses = {};
+    playback.Update(now);
+    usc.absoluteLasers = settings.mode != Mode::Dial;
+    auto knobs = movement;
+    for (int h = 0; h < 2; ++h)
+    {
+        usc.absolutePosition[h] = 0.5f*(dial[h]+1);
+        if (settings.mode == Mode::Arc || settings.mode == Mode::Point)
+            trace(h,knobs[h]);
+    }
+    session->controls.Update(input.down,knobs);
+    usc.Tick(dt);
+    for (int h = 0; h < 2; ++h)
+        pulse[h] = std::max(pulse[h],session->pulses[h]);
+    for (int h = 0; h < 2; ++h)
+    {
+        lasers[h] = usc.laserPositions[h]*2-1;
+        bool held = usc.IsLaserHeld(h);
+        if (pulse[h]) hitTime[h] = time;
+        if (held)
+        {
+            if (!onPath[h]) pulse[h] = 0.25f;
+            contactTime[h] = time;
+        }
+        onPath[h] = held;
+    }
+    effects = {};
+    effects.laser = usc.GetLaserActive() ? usc.GetLaserOutput() : 0;
+    if (usc.GetFXActive())
+    {
+        for (const auto& state : playback.GetBeatmap().GetObjectStates())
+        {
+            const MultiObjectState* obj = *state;
+            if (obj->type != ObjectType::Hold || obj->hold.index < 4 ||
+                now < obj->time || now >= obj->time + obj->hold.duration ||
+                !usc.IsObjectHeld(obj->hold.index)) continue;
+            if (obj->hold.effectType == EffectType::Gate) effects.gate = obj->hold.effectParams[0];
+            if (obj->hold.effectType == EffectType::Bitcrush) effects.crush = obj->hold.effectParams[0];
+        }
+    }
+    if (score.miss != int(usc.GetMisses()) || score.good != int(usc.GetGoods()) ||
+        score.perfect != int(usc.GetPerfects()))
+    {
+        score.lastTime = time;
+        score.last = score.miss != int(usc.GetMisses()) ? Rating::Miss :
+                     score.good != int(usc.GetGoods()) ? Rating::Good : Rating::Perfect;
+    }
+    score.perfect = usc.GetPerfects();
+    score.good = usc.GetGoods();
+    score.miss = usc.GetMisses();
+    score.combo = usc.currentComboCounter;
+    score.maxCombo = usc.maxComboCounter;
+    score.points = usc.CalculateCurrentScore();
+    score.gauge = usc.GetTopGauge()->GetValue();
+    score.clear = usc.GetTopGauge()->GetClearState();
+    score.grade = ToDisplayString(ToGradeMarkExt(score.points));
+}
+}

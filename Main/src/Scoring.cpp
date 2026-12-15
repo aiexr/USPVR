@@ -1,18 +1,27 @@
 #include "stdafx.h"
 #include "Scoring.hpp"
 #include <math.h>
+#ifndef USC_HEADLESS
 #include <Application.hpp>
 #include "GameConfig.hpp"
+#endif
+
 #include "Gauge.hpp"
 
 Scoring::Scoring()
 {
+#ifndef USC_HEADLESS
     g_application->autoplayInfo = &autoplayInfo;
+#endif
+
 }
 
 Scoring::~Scoring()
 {
+#ifndef USC_HEADLESS
     g_application->autoplayInfo = nullptr;
+#endif
+
 	m_CleanupInput();
 	m_CleanupHitStats();
 	m_CleanupTicks();
@@ -152,6 +161,11 @@ void Scoring::Reset(const MapTimeRange& range)
 	// Clear hit statistics
 	hitStats.clear();
 
+#ifdef USC_HEADLESS
+	// The host supplies an already offset playback clock.
+	m_inputOffset = m_laserOffset = 0;
+	m_bounceGuard = 10;
+#else
 	// Get input offset
 	m_inputOffset = g_gameConfig.GetInt(GameConfigKeys::InputOffset);
 	m_laserOffset = g_gameConfig.GetInt(GameConfigKeys::LaserOffset);
@@ -161,6 +175,7 @@ void Scoring::Reset(const MapTimeRange& range)
 
 	// Get bounce guard duration
 	m_bounceGuard = g_gameConfig.GetInt(GameConfigKeys::InputBounceGuard);
+#endif
 	// Set laser assist level
 	// TODO: Move to more obvious location as constants
 	m_assistLevel = 1.05f;
@@ -814,6 +829,7 @@ void Scoring::m_OnObjectLeaved(ObjectState* obj)
 	m_ReleaseHoldObject(obj);
 }
 
+#ifndef USC_HEADLESS
 void Scoring::RenderDebugHUD(float deltaTime, Vector2& textPos)
 {
 	auto RenderText = [&](const String& text, const Vector2& pos, const Color& color = {1.0f, 1.0f, 0.5f, 1.0f})
@@ -839,6 +855,7 @@ void Scoring::RenderDebugHUD(float deltaTime, Vector2& textPos)
 		), textPos).y;
 	}
 }
+#endif
 
 void Scoring::m_UpdateTicks()
 {
@@ -1064,7 +1081,7 @@ void Scoring::m_UpdateTicks()
 					{
 						// Snap to first laser tick
 						/// TODO: Find better solution
-						if (tick->HasFlag(TickFlags::Start))
+						if (!absoluteLasers && tick->HasFlag(TickFlags::Start))
 						{
 							laserPositions[laserObject->index] = laserTargetPositions[laserObject->index];
 							m_autoLaserTime[laserObject->index] = m_assistTime;
@@ -1073,7 +1090,7 @@ void Scoring::m_UpdateTicks()
 						// Check laser input
 						uint8 index = laserObject->index;
 						float laserDelta = fabs(laserPositions[index] - laserTargetPositions[index]);
-						if (autoplayInfo.autoplay || laserDelta <= laserDistanceLeniency)
+						if (autoplayInfo.autoplay || (laserInReach[index] && laserDelta <= laserDistanceLeniency))
 						{
 							m_TickHit(tick, buttonCode);
 							HitStat* stat = new HitStat(tick->object);
@@ -1601,7 +1618,13 @@ void Scoring::m_UpdateLasers(float deltaTime)
 		m_laserInput[i] = (autoplayInfo.autoplay || m_replay != nullptr) ? 0.0f : m_input->GetInputLaserDir(i);
 		float inputDir = Math::Sign(m_laserInput[i]);
 
-		if (currentSegment)
+		if (absoluteLasers)
+		{
+			laserPositions[i] = absolutePosition[i];
+			m_autoLaserTime[i] = 0;
+			timeSinceLaserUsed[i] = currentSegment ? 0.0f : timeSinceLaserUsed[i] + deltaTime;
+		}
+		else if (currentSegment)
 		{
 			// Update laser gameplay
 			float positionDelta = laserTargetPositions[i] - laserPositions[i];
@@ -1688,7 +1711,7 @@ void Scoring::m_UpdateLasers(float deltaTime)
 		// Clamp cursor between 0 and 1
 		laserPositions[i] = Math::Clamp(laserPositions[i], 0.0f, 1.0f);
 		m_autoLaserTime[i] -= deltaTime;
-		if (fabsf(laserPositions[i] - laserTargetPositions[i]) < laserDistanceLeniency && currentSegment)
+		if (laserInReach[i] && fabsf(laserPositions[i] - laserTargetPositions[i]) < laserDistanceLeniency && currentSegment)
 		{
 			m_SetHoldObject(*currentSegment->GetRoot(), 6 + i);
 		}
@@ -1822,6 +1845,9 @@ uint32 Scoring::CalculateCurrentDisplayScore(const Replay* replay) const
 
 uint32 Scoring::CalculateCurrentDisplayScore(uint32 currHit, uint32 currMaxHit) const
 {
+#ifdef USC_HEADLESS
+	return CalculateScore(currHit);
+#else
 	switch (g_gameConfig.GetEnum<Enum_ScoreDisplayModes>(GameConfigKeys::ScoreDisplayMode))
 	{
 	case ScoreDisplayModes::Average:
@@ -1834,6 +1860,7 @@ uint32 Scoring::CalculateCurrentDisplayScore(uint32 currHit, uint32 currMaxHit) 
 	default:
 		return CalculateScore(currHit);
 	}
+#endif
 }
 
 uint32 Scoring::CalculateCurrentMaxPossibleScore() const

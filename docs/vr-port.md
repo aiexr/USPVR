@@ -2,13 +2,36 @@
 
 Base: [Drewol/unnamed-sdvx-clone](https://github.com/Drewol/unnamed-sdvx-clone), commit `6c3a33f9c66460f13934df034dca7ae3f9a130f9` on upstream `develop`. The original README and full source history are preserved in Git.
 
-## First playable slice
+## Standalone Quest build
 
-- Feed six independent digital inputs and two analog twist lanes into the judgment engine. Measure each controller's rotation relative to a calibrated neutral orientation using quaternions, and track its signed twist around a configurable local axis.
-- Drive judgments from the audio playback clock, not the headset frame rate. Keep chart parsing, simulation, controller input, audio effects, and rendering separate so the same timestamped input can be replayed without a headset.
-- Use a simple stereo note highway and raycast menus for the first OpenXR build. Follow with configurable placement, distinct haptics, and end-to-end latency calibration. Treat standalone headsets and multiplayer as follow-up work.
+Run from the repo root on macOS with a JDK (tested with 21), Android platform 36, Build Tools 35.0.0, Android CMake 3.22.1 and NDK 28.2.13676358. The SDK defaults to `~/Library/Android/sdk`. Set `ANDROID_HOME` or `ANDROID_NDK_HOME` to override its location or NDK. The first build fetches the Khronos OpenXR 1.1.49 AAR from Maven Central and verifies its SHA-256.
 
-## References to inspect before implementation
+```sh
+./Quest/build-apk.sh
+```
+
+The output is `Quest/build/USC-VR.apk`, package `dev.uscvr.rhythm`. The build targets arm64, Android API 34 with minimum 32, and [Meta's supported Khronos loader path](https://developers.meta.com/vr/documentation/native/android/mobile-openxr/). The local test build uses the Android debug key, falling back to a generated test key in the ignored build directory. Keep the same key for in-place updates.
+
+[SideQuest Desktop](https://sidequestvr.com/setup-howto) can install a local APK. A public listing requires separate distribution and review. This repo contains no release key or published app link. The APK includes USC's MIT notice, OpenXR and Android notices, and the license for the glyphs baked from the repository's Noto Sans font. The music is synthesized locally from `Quest/src/Music.cpp`. No desktop skin, commercial recordings, external song packs or third-party game branding are packaged.
+
+## Engine and platform boundary
+
+- `Quest/usc/CMakeLists.txt` compiles selected USC sources with `USC_HEADLESS` and `USC_UTF8_CHARTS_ONLY`. The desktop app retains its normal config, SDL input, replay files, legacy encoding support and SoundTouch pitch shifting.
+- `Quest/src/Engine.cpp` loads the bundled UTF-8 KSH through USC's memory reader. Practice gets a separate measure range for correct totals. The renderer consumes note and laser geometry from the parsed map. Both modes run BeatmapPlayback, Scoring and GaugeNormal. Wrist, Arc and Point skip the initial automatic snap. Arc and Point acquire nearby laser targets and release them at a slightly wider distance. Fast Arc swipes use measured hand velocity and chart direction. Point projects both aim rays onto the strike line plane. Dial uses the original relative encoder logic.
+- `Quest/src/Audio.cpp` derives song time from the playback cursor and AAudio timestamps. The callback uses the gate, bitcrusher, peaking filter and limiter from USC. `Quest/src/Effects.cpp` handles the DSPs used by Afterglow. Other chart effects, disk song imports, desktop skins, replay files, multiplayer and a PCVR launcher are outside the current build.
+- `Quest/src/Android.cpp` handles the OpenXR session, controller actions, haptics and local settings. `Scene.cpp` and `Renderer.cpp` draw the world-space menus, note highway and controller effects. The hands are controller poses. The app does not request camera or hand-tracking permissions.
+
+## Checks
+
+```sh
+cmake -S Quest -B Quest/build/host
+cmake --build Quest/build/host -j4
+ctest --test-dir Quest/build/host --output-on-failure
+```
+
+The host tests cover menu inputs, hand mapping, calibration, speed changes, synchronized Arc geometry, magnetic capture and release, directional swipes, independent aim rays, USC scoring and DSP output, simulated plays at 72/90/120 Hz, pause, tracking loss and retry. On the headset, check both eyes, actual audio timing, left and right rolls, losing and regaining focus, and the feel of the 3D paths. Filter Android logs by the `USC-VR` tag for session, mode and result events.
+
+## Original port references
 
 - **USC:** KSH parsing, laser interpolation, judgments, scoring, and real-time effects.
 - **Dialfall:** commits `3739bfa2` and `1643e7e2` are local references for audio-clocked input, shared judgments, and hold/tick/slam scoring. No Dialfall changes were merged into this repo.

@@ -1,0 +1,28 @@
+cmake_minimum_required(VERSION 3.18)
+project(uscvr LANGUAGES C CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+add_subdirectory(usc)
+add_library(rhythm STATIC src/Game.cpp src/Engine.cpp src/Effects.cpp src/Scene.cpp src/Music.cpp)
+target_include_directories(rhythm PUBLIC src)
+target_link_libraries(rhythm PRIVATE usc-core)
+set_target_properties(usc-core rhythm PROPERTIES CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
+target_compile_options(rhythm PRIVATE -Wall -Wextra)
+if(ANDROID)
+    set(glue "${ANDROID_NDK}/sources/android/native_app_glue")
+    add_library(openxr_loader SHARED IMPORTED)
+    set_target_properties(openxr_loader PROPERTIES
+        IMPORTED_LOCATION "${XR_DIR}/jni/${ANDROID_ABI}/libopenxr_loader.so"
+        INTERFACE_INCLUDE_DIRECTORIES "${XR_DIR}/prefab/modules/headers/include")
+    add_library(uscvr SHARED src/Android.cpp src/Renderer.cpp src/Audio.cpp
+        "${glue}/android_native_app_glue.c")
+    target_include_directories(uscvr PRIVATE "${glue}")
+    target_compile_options(uscvr PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
+    target_link_libraries(uscvr PRIVATE rhythm openxr_loader android log EGL GLESv3 aaudio)
+else()
+    enable_testing()
+    add_executable(quest-tests tests/Tests.cpp)
+    target_link_libraries(quest-tests PRIVATE rhythm)
+    add_test(NAME quest-tests COMMAND quest-tests WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
+endif()

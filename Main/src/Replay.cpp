@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "Replay.hpp"
+#ifndef USC_HEADLESS
 #include "Scoring.hpp"
 #include "Application.hpp"
 #include "GameConfig.hpp"
@@ -192,6 +193,7 @@ bool Replay::StaticSerialize(BinaryStream& stream, Replay*& obj)
 
 	return stream.IsOk();
 }
+#endif
 
 void Replay::UpdateToTime(MapTime lastTime)
 {
@@ -293,6 +295,7 @@ bool ReplayScoreInfo::MatchesScore(const ScoreIndex* s)
 	return true;
 }
 
+#ifndef USC_HEADLESS
 ChartIndex* Replay::FindChart(MapDatabase** databaseHandle) const
 {
 	MapDatabase* database = nullptr;
@@ -328,3 +331,4 @@ ChartIndex* Replay::FindChart(MapDatabase** databaseHandle) const
 
 	return chart;
 }
+#endif

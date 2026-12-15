@@ -29,6 +29,29 @@ public:
 		Back,
 		Length)
 
+	// Button delegates
+	Delegate<Button, int32> OnButtonPressed;
+	Delegate<Button, int32> OnButtonReleased;
+
+#ifdef USC_HEADLESS
+	// External input sources supply one frame of lane states and knob deltas.
+	void Update(const std::array<bool, 6>& buttons, const std::array<float, 2>& knobs)
+	{
+		m_knobs = knobs;
+		for (size_t i = 0; i < buttons.size(); ++i)
+		{
+			if (m_buttons[i] == buttons[i]) continue;
+			m_buttons[i] = buttons[i];
+			(buttons[i] ? OnButtonPressed : OnButtonReleased).Call(static_cast<Button>(i), 0);
+		}
+	}
+	bool GetButton(Button button) const { return m_buttons.at(static_cast<size_t>(button)); }
+	float GetInputLaserDir(uint32 index) const { return m_knobs.at(index); }
+
+private:
+	std::array<bool, 6> m_buttons{};
+	std::array<float, 2> m_knobs{};
+#else
 	~Input();
 	void Init(Graphics::Window& wnd);
 	void Cleanup();
@@ -72,10 +95,6 @@ public:
 	static double EstimatePprFromSens(double sens);
 	[[nodiscard]]
 	static double CalculateSensFromPpr(double ppr);
-
-	// Button delegates
-	Delegate<Button, int32> OnButtonPressed;
-	Delegate<Button, int32> OnButtonReleased;
 
 private:
 	void m_InitKeyboardMapping();
@@ -126,4 +145,5 @@ private:
 	Ref<Gamepad> m_gamepad;
 
 	Graphics::Window* m_window = nullptr;
+#endif
 };

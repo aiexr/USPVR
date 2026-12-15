@@ -205,6 +205,7 @@ bool KShootMap::Init(BinaryStream& input, bool metadataOnly)
 		settings.FindOrAdd(k) = v;
 	}
 
+#ifndef USC_UTF8_CHARTS_ONLY
 	if (chartEncoding == StringEncoding::Unknown)
 	{
 		chartEncoding = StringEncodingDetector::Detect(input, 0, input.Tell());
@@ -225,6 +226,7 @@ bool KShootMap::Init(BinaryStream& input, bool metadataOnly)
 			}
 		}
 	}
+#endif
 
 	if(metadataOnly)
 		return true;

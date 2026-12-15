@@ -1,0 +1,41 @@
+#pragma once
+#include "Game.hpp"
+#include <cstdint>
+
+namespace vr
+{
+struct Vertex
+{
+    Point position;
+    uint8_t r, g, b, a;
+    float u = -1, v = -1;
+};
+
+struct TrackLayout
+{
+    explicit TrackLayout(const Game& game);
+    Point deck(float x, float seconds) const;
+    Point arc(Point center, float x, float seconds) const;
+
+private:
+    float ahead, y = StrikeY, z = StrikeZ;
+};
+
+class Scene
+{
+public:
+    std::vector<Vertex> vertices;
+    std::array<uint8_t,96> advance{};
+    void draw(const Game& game, Point head = {}, Rotation facing = {});
+private:
+    void quad(Point a, Point b, Point c, Point d, unsigned color, uint8_t alpha = 255);
+    void ring(Point center, float radius, float width, unsigned color, uint8_t alpha);
+    void backdrop(const Game& game);
+    void trails(const Game& game, const TrackLayout& layout);
+    void hands(const Game& game, Point head, Rotation facing);
+    void rect(float x, float y, float w, float h, unsigned color);
+    void text(float x, float y, float size, const std::string& line, unsigned color, float depth = PanelZ);
+    void highway(const Game& game);
+    void menu(const Game& game);
+};
+}

@@ -1,6 +1,8 @@
 #include "stdafx.h"
 #include "HitStat.hpp"
+#ifndef USC_HEADLESS
 #include "GameConfig.hpp"
+#endif
 
 const HitWindow HitWindow::NORMAL = HitWindow(46, 150);
 
@@ -16,6 +18,7 @@ bool HitStat::operator<(const HitStat& other)
 	return time < other.time;
 }
 
+#ifndef USC_HEADLESS
 HitWindow HitWindow::FromConfig()
 {
 	HitWindow hitWindow = HitWindow(
@@ -60,3 +63,4 @@ void HitWindow::ToLuaTable(lua_State* L) const
 	pushIntToTable("miss", miss);
 	pushIntToTable("slam", slam);
 }
+#endif

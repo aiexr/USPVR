@@ -1,6 +1,8 @@
 #include "stdafx.h"
 #include "Gauge.hpp"
+#ifndef USC_HEADLESS
 #include "GameConfig.hpp"
+#endif
 
 void Gauge::InitSamples(MapTime length)
 {
@@ -45,9 +47,13 @@ bool GaugeNormal::Init(MapTotals mapTotals, uint16 total, MapTime length)
 	}
 	else
 	{
+#ifdef USC_HEADLESS
+		constexpr MapTime drainNormal = 180, drainHalf = 300;
+#else
 		MapTime drainNormal, drainHalf;
 		drainNormal = g_gameConfig.GetInt(GameConfigKeys::GaugeDrainNormal);
 		drainHalf = g_gameConfig.GetInt(GameConfigKeys::GaugeDrainHalf);
+#endif
 
 		double secondsOver = ((double)length / 1000.0) - (double)drainNormal;
 		secondsOver = Math::Max(0.0, secondsOver);

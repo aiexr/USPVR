@@ -2,7 +2,10 @@
 #include <Beatmap/BeatmapPlayback.hpp>
 #include "HitStat.hpp"
 #include "Input.hpp"
+#ifndef USC_HEADLESS
 #include "Game.hpp"
+#endif
+
 #include "Replay.hpp"
 
 #define AUTOPLAY_BUTTON_HIT_DURATION (4 / 60.f)
@@ -271,6 +274,11 @@ public:
 	Vector<HitStat*> hitStats;
 
 	struct AutoplayInfo autoplayInfo;
+
+	// Absolute controls supply normalized positions instead of encoder deltas.
+	bool absoluteLasers = false;
+	float absolutePosition[2] = { 0.5f, 0.5f };
+	bool laserInReach[2] = { true, true };
 
 	float laserDistanceLeniency = 1.0f / 12.0f;
 

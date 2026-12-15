@@ -1,0 +1,158 @@
+#pragma once
+
+#include <array>
+#include <memory>
+
+#include <string>
+#include <vector>
+
+class Beatmap;
+
+namespace vr
+{
+constexpr int SampleRate = 48000;
+constexpr float Beat = 0.5f;
+constexpr float PanelZ = -1.65f;
+constexpr float StrikeY = -0.34f, StrikeZ = -1.33f, LaneRadius = 0.34f;
+
+struct Rotation
+{
+    float x = 0, y = 0, z = 0, w = 1;
+};
+struct Point
+{
+    float x = 0, y = 0, z = 0;
+};
+Rotation inverse(Rotation q);
+Rotation operator*(Rotation a, Rotation b);
+Point rotate(Rotation q, Point p);
+float twist(Rotation neutral, Rotation grip, int range, int deadZone);
+
+struct Note
+{
+    int lane;
+    float start, end;
+};
+struct Sweep
+{
+    int hand;
+    float start, end, from, to;
+    float at(float time) const;
+};
+struct Chart
+{
+    std::shared_ptr<Beatmap> practice, full;
+    float duration = 0;
+    std::vector<Note> notes;
+    std::vector<Sweep> sweeps;
+};
+Chart parseChart(const std::string& ksh);
+std::vector<float> synthesize(float duration);
+
+struct Input
+{
+    enum Lane { LeftGrip, LeftTrigger, RightTrigger, RightGrip, X, A };
+    std::array<bool, 6> down{};
+    void setHand(int hand, float trigger, float grip, bool face, const Input& previous);
+    std::array<Rotation, 2> grips{};
+    std::array<Point, 2> hands{};
+    std::array<bool,2> positioned{};
+    bool center = false;
+    float frameSeconds = 1.f / 72;
+    std::array<bool, 2> tracked{};
+    bool back = false;
+    float scroll = 0, horizontal = 0;
+    bool pointing = false;
+    Point cursor;
+    // Each aim ray intersects the vertical plane through the strike line.
+    std::array<Point,2> aim{};
+    void setAim(int hand, Point origin);
+};
+
+enum class Page { Home, Songs, Help, Settings, Ready, Playing, Paused, Results, Quit };
+enum class Mode { Wrist, Dial, Arc, Point };
+constexpr int ModeCount = int(Mode::Point)+1;
+constexpr float reach = 0.155f;
+inline float heightAt(float x) { return 0.12f*x*x; }
+struct Settings
+{
+    int range = 30, deadZone = 2, offsetMs = 0, speed = 100;
+    Mode mode = Mode::Wrist;
+    const char* modeName() const;
+    std::array<int, 2> best{};
+};
+enum class Rating { None, Perfect, Good, Miss };
+struct Score
+{
+    int perfect = 0, good = 0, miss = 0, combo = 0, maxCombo = 0;
+    int points = 0, total = 0;
+    float gauge = 0;
+    bool clear = false;
+    std::string grade;
+    Rating last = Rating::None;
+    float lastTime = -1;
+};
+
+struct Effects
+{
+    int gate = 0, crush = 0;
+    float laser = 0;
+};
+
+class Session;
+class Game
+{
+public:
+    explicit Game(Chart song);
+    ~Game();
+    Chart chart;
+    Settings settings;
+    Page page = Page::Home;
+    int selected = 0;
+    bool full = false;
+    bool ray = false;
+    bool centered = false;
+    float centerFeedback = 0;
+    Input input;
+    std::array<float, 2> dial{};
+    float time = 0;
+    Score score;
+    Effects effects;
+    std::array<float,2> pulse{};
+    std::array<float,2> lasers{}, proximity{};
+    std::array<Point,2> centers{};
+    std::array<float,2> movement{}, contactTime{-10,-10}, hitTime{-10,-10};
+    std::array<bool,2> onPath{};
+    bool ready() const;
+    float ahead() const { return 1.65f * 100 / settings.speed; }
+    std::vector<std::string> choices() const;
+    float rowY(int index) const;
+    float rowX() const { return page == Page::Home ? 0.415f : 0.f; }
+    float rowWidth() const { return page == Page::Home ? 0.72f : 1.10f; }
+    void update(const Input& next, float audioSeconds);
+    void suspend();
+
+private:
+    struct Swipe
+    {
+        float lastX = 0, velocity = 0, travel = 0, grace = 0, direction = 0;
+        bool sampled = false;
+        void update(float x, float dt);
+    };
+    std::array<Swipe,2> swipes{};
+    std::array<Rotation, 2> neutral{}, lastPose{};
+    std::array<float,2> residual{};
+    bool calibrated = false, manualCenter = false;
+    void recenter();
+    void track();
+    Point lastStickCursor;
+    bool armed = false;
+    void show(Page next);
+    void activate();
+    void adjust(int setting, int direction);
+    void start();
+    void tick();
+    void trace(int hand, float& knob);
+    std::unique_ptr<Session> session;
+};
+}

@@ -1,7 +1,9 @@
 #include "stdafx.h"
 #include "DSP.hpp"
+#ifndef USC_HEADLESS
 #include "AudioOutput.hpp"
 #include "Audio_Impl.hpp"
+#endif
 
 void BQF::SetLowPass(float q, float freq, float sampleRate)
 {
@@ -266,8 +268,9 @@ void GateDSP::Process(float *out, uint32 numSamples)
 	if (m_length < 2)
 		return;
 
-	const uint32 startSample = GetStartSample();
-	const uint32 currentSample = GetCurrentSample();
+	// A standalone gate can process a buffer starting at its first sample.
+	const uint32 startSample = m_audioBase ? GetStartSample() : 0;
+	const uint32 currentSample = m_audioBase ? GetCurrentSample() : 0;
 
 	for (uint32 i = 0; i < numSamples; i++)
 	{
@@ -733,6 +736,7 @@ void SidechainDSP::Process(float *out, uint32 numSamples)
 	}
 }
 
+#ifndef USC_HEADLESS
 #include "SoundTouch.h"
 using namespace soundtouch;
 
@@ -787,3 +791,4 @@ void PitchShiftDSP::Process(float *out, uint32 numSamples)
 		m_impl->Init(m_sampleRate);
 	m_impl->Process(out, numSamples);
 }
+#endif

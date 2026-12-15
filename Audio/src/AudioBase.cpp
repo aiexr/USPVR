@@ -1,7 +1,9 @@
 #include "stdafx.h"
 #include "AudioBase.hpp"
+#ifndef USC_HEADLESS
 #include "Audio.hpp"
 #include "Audio_Impl.hpp"
+#endif
 
 uint32 DSP::GetStartSample() const
 {
@@ -46,6 +48,7 @@ AudioBase::~AudioBase()
 	assert(!audio);
 	assert(DSPs.empty());
 }
+#ifndef USC_HEADLESS
 uint32 AudioBase::GetAudioSampleRate() const
 {
 	return audio->GetSampleRate();
@@ -96,3 +99,4 @@ void AudioBase::Deregister()
 	}
 	DSPs.clear();
 }
+#endif
