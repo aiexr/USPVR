@@ -168,6 +168,11 @@ private:
     bool calibrated = false, manualCenter = false;
     void recenter();
     void track();
+    enum class Stick { Idle, Up, Down, Left, Right, Blocked };
+    Stick stick = Stick::Idle;
+    float repeatIn = 0;
+    void resetStick();
+    Stick stickStep();
     Point lastStickCursor;
     bool armed = false;
     void show(Page next);

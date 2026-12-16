@@ -43,10 +43,12 @@ In the headset's app library, open **Unknown Sources** and select **USC VR**. Ha
 | Menu action | Control |
 | --- | --- |
 | Point and select | Aim with the right controller and pull the right trigger |
-| Move through choices | Move the left stick up or down |
+| Move through choices | Flick the left stick up or down for one row, or hold to scroll |
 | Select the highlighted choice | Press A |
 | Go back | Press B |
 | Pause during a song | Press B |
+
+Reverse the stick to change direction immediately. Let it return to center after opening a menu. Going back highlights the item you came from.
 
 ### 4. Start with Practice
 

@@ -203,6 +203,51 @@ float Game::rowY(int index) const
     return top - index * (page == Page::Settings ? 0.152f : 0.175f);
 }
 
+static constexpr float stickPress = 0.65f, stickRelease = 0.35f;
+
+void Game::resetStick()
+{
+    // Never carry a held direction through a page change, click or focus loss.
+    stick = std::max(std::abs(input.scroll),std::abs(input.horizontal)) <= stickRelease ?
+            Stick::Idle : Stick::Blocked;
+}
+
+Game::Stick Game::stickStep()
+{
+    const float x = input.horizontal, y = input.scroll;
+    if (std::max(std::abs(x),std::abs(y)) <= stickRelease)
+    {
+        stick = Stick::Idle;
+        return Stick::Idle;
+    }
+    if (stick == Stick::Blocked) return Stick::Idle;
+
+    // Lock a diagonal to one axis. Opposite flicks need no intervening neutral frame.
+    const bool vertical = stick == Stick::Idle ? std::abs(y) >= std::abs(x) :
+                          stick == Stick::Up || stick == Stick::Down;
+    const float value = vertical ? y : x;
+    // Rolling off the active axis pauses it; only a centered stick unlocks
+    // the other axis. A reversal on this axis still takes effect immediately.
+    if (std::abs(value) <= stickRelease) return Stick::Idle;
+    const Stick direction = vertical ? (value > 0 ? Stick::Up : Stick::Down) :
+                                       (value > 0 ? Stick::Right : Stick::Left);
+    if (stick != direction)
+    {
+        if (std::abs(value) <= stickPress) return Stick::Idle;
+        stick = direction;
+        repeatIn = 0.38f;
+        return direction;
+    }
+    // Horizontal adjustments are single-shot. Keep fractional time across
+    // frames, but never queue a burst of steps after a stalled frame.
+    if (!vertical) return Stick::Idle;
+    constexpr float interval = 0.13f;
+    repeatIn -= std::clamp(input.frameSeconds,0.f,interval);
+    if (repeatIn > 0) return Stick::Idle;
+    repeatIn += interval;
+    return direction;
+}
+
 void Game::show(Page next)
 {
     if (next == Page::Ready || next == Page::Settings)
@@ -217,8 +262,16 @@ void Game::show(Page next)
         movement = residual = {};
         if (page != Page::Paused) buttons = {};
     }
-    page = next;
+    // Return to the entry that opened the submenu, not its Back row.
     selected = 0;
+    if (next == Page::Home)
+    {
+        if (page == Page::Help) selected = 1;
+        if (page == Page::Settings) selected = 2;
+    }
+    else if (next == Page::Songs) selected = full ? 1 : 0;
+    page = next;
+    resetStick();
     ray = false;
     lastStickCursor = input.cursor;
     armed = false;
@@ -254,6 +307,9 @@ void Game::adjust(int setting, int direction)
 void Game::activate()
 {
     if (!enabled(selected)) return;
+    // Settings and mode changes stay on this page. Require release there too,
+    // so overlapping trigger and A presses cannot commit the same row twice.
+    armed = false;
     switch (page)
     {
     case Page::Home:
@@ -285,6 +341,7 @@ void Game::activate()
 void Game::suspend()
 {
     if (page == Page::Playing) show(Page::Paused);
+    else stick = Stick::Blocked;
     armed = false;
 }
 
@@ -318,7 +375,10 @@ void Game::update(const Input& next, float audioSeconds)
     if (page == Page::Playing && !tracked) { suspend(); return; }
     // Inactive actions can read as released, then reappear held on recovery.
     if ((page == Page::Paused || page == Page::Ready) && (left != hadLeft || right != hadRight))
+    {
+        resetStick();
         armed = false;
+    }
     centered = input.center && !previous.center && tracked &&
                (page == Page::Playing || page == Page::Ready || (page == Page::Paused && armed));
     if (centered)
@@ -343,12 +403,20 @@ void Game::update(const Input& next, float audioSeconds)
         }
         return;
     }
-    if (page == Page::Quit || (input.center && tracked)) return;
+    if (page == Page::Quit) return;
+    if (input.center && tracked)
+    {
+        resetStick();
+        return;
+    }
     // Only the available controller can operate the recovery menu. A missing
     // hand can still report button and stick actions, including spurious edges.
     const bool recovering = page == Page::Paused && !tracked;
     const bool useLeft = !recovering || left;
     const bool useRight = !recovering || right;
+    // A fresh flick can begin on the same frame the confirm button is
+    // released. Only button actions and pointer hover wait for the next frame.
+    const bool buttonsReady = armed;
     if (!armed)
     {
         // A lane already down in USC is not a menu press. Keep it held while
@@ -358,15 +426,22 @@ void Game::update(const Input& next, float audioSeconds)
         };
         armed = !(useRight && (input.back || pending(Input::A) || pending(Input::RightTrigger))) &&
                 !(recovering && left && pending(Input::X));
-        return;
+        if (!armed)
+        {
+            resetStick();
+            return;
+        }
     }
-    if (page == Page::Ready && input.down[Input::X] && !previous.down[Input::X])
+    if (buttonsReady && page == Page::Ready && input.down[Input::X] && !previous.down[Input::X])
     {
         adjust(4,1);
         selected = 0;
+        resetStick();
+        ray = false;
+        lastStickCursor = input.cursor;
         return;
     }
-    if (useRight && back)
+    if (buttonsReady && useRight && back)
     {
         if (page == Page::Paused)
         {
@@ -376,34 +451,54 @@ void Game::update(const Input& next, float audioSeconds)
         else if (page != Page::Home) show(Page::Home);
         return;
     }
-    if (useLeft && std::abs(input.horizontal) > 0.65f && std::abs(previous.horizontal) <= 0.65f)
+    // Confirm the visible row before applying a repeat or a new hover. An
+    // explicit trigger click still targets the pointer, even during a hold.
+    const bool confirm = (useRight && input.down[Input::A] && !previous.down[Input::A]) ||
+                         (recovering && left && input.down[Input::X] && !previous.down[Input::X]);
+    const bool pointing = useRight && input.pointing;
+    const bool trigger = pointing && input.down[Input::RightTrigger] && !previous.down[Input::RightTrigger];
+    auto pointAtRow = [&] {
+        if (std::abs(input.cursor.x-rowX()) > rowWidth()/2) return false;
+        const int count = static_cast<int>(choices().size());
+        for (int i = 0; i < count; ++i)
+        {
+            if (std::abs(input.cursor.y-rowY(i)) > 0.073f) continue;
+            selected = i;
+            return true;
+        }
+        return false;
+    };
+    if (buttonsReady && (confirm || trigger))
     {
-        int direction = input.horizontal > 0 ? 1 : -1;
-        if (page == Page::Settings) adjust(selected,direction);
-        else if (page == Page::Ready || page == Page::Paused) adjust(0,direction);
+        resetStick();
+        if ((trigger && pointAtRow()) || confirm) activate();
         return;
     }
-    int count = static_cast<int>(choices().size());
-    if (useLeft && std::abs(input.scroll) > 0.65f && std::abs(previous.scroll) <= 0.65f)
+
+    const Stick step = useLeft ? stickStep() : Stick::Idle;
+    if (useLeft && stick != Stick::Idle)
     {
-        const int direction = input.scroll > 0 ? -1 : 1;
-        do selected = (selected + count + direction) % count;
-        while (!enabled(selected));
         ray = false;
         lastStickCursor = input.cursor;
+        if (step == Stick::Up || step == Stick::Down)
+        {
+            const int count = static_cast<int>(choices().size());
+            const int direction = step == Stick::Up ? -1 : 1;
+            do selected = (selected + count + direction) % count;
+            while (!enabled(selected));
+        }
+        else if (step == Stick::Left || step == Stick::Right)
+        {
+            const int direction = step == Stick::Right ? 1 : -1;
+            if (page == Page::Settings) adjust(selected,direction);
+            else if (page == Page::Ready || page == Page::Paused) adjust(0,direction);
+        }
+        return;
     }
-    const bool pointing = useRight && input.pointing;
-    if (!pointing) ray = false;
-    else if (std::hypot(input.cursor.x - lastStickCursor.x, input.cursor.y - lastStickCursor.y) > 0.08f)
+    if (!buttonsReady) return;
+    if (!pointing) { ray = false; return; }
+    if (!ray && std::hypot(input.cursor.x-lastStickCursor.x,input.cursor.y-lastStickCursor.y) > 0.08f)
         ray = true;
-    int hover = -1;
-    for (int i = 0; i < count; ++i)
-        if (pointing && std::abs(input.cursor.x-rowX()) <= rowWidth()/2 &&
-            std::abs(input.cursor.y - rowY(i)) <= 0.073f) hover = i;
-    if (ray && hover >= 0) selected = hover;
-    bool trigger = input.down[Input::RightTrigger] && !previous.down[Input::RightTrigger];
-    if (trigger && hover >= 0) selected = hover;
-    if ((trigger && hover >= 0) || (useRight && input.down[Input::A] && !previous.down[Input::A]) ||
-        (recovering && left && input.down[Input::X] && !previous.down[Input::X])) activate();
+    if (ray) pointAtRow();
 }
 }

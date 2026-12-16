@@ -44,6 +44,149 @@ static void aim(Game& game, int row)
     game.update(in,0);
 }
 
+static void stickNavigation(int hz)
+{
+    Game game(Chart{});
+    Input in = rest();
+    in.frameSeconds = 1.f/hz;
+    auto move = [&](float y, float x = 0) {
+        in.scroll = y;
+        in.horizontal = x;
+        game.update(in,0);
+    };
+    move(0);
+    move(-0.64f);
+    require(game.selected == 0,"subthreshold stick cannot move focus");
+    for (float y : {-0.7f,-0.62f,-0.72f,-0.46f,-0.9f}) move(y);
+    require(game.selected == 1,"threshold noise counts as one flick");
+    move(1);
+    require(game.selected == 0,"vertical reversal is immediate without a neutral frame");
+    move(1);
+    move(-1);
+    require(game.selected == 1,"rapid reversal resets the repeat delay");
+    in.pointing = true;
+    in.cursor = {game.rowX(),game.rowY(0),PanelZ};
+    int steps = 0;
+    for (int frame = 1; frame <= hz; ++frame)
+    {
+        const int before = game.selected;
+        move(-1);
+        if (before == game.selected) continue;
+        require(game.selected == (before+1)%4,"each repeat wraps by one despite pointer motion");
+        const float elapsed = frame/float(hz);
+        require(std::abs(elapsed-(0.38f+steps*0.13f)) <= 1.01f/hz,"time-based hold delay and cadence");
+        ++steps;
+    }
+    require(steps == 5 && game.selected == 2,"one second hold is refresh-rate independent");
+    in.down[Input::A] = true;
+    in.frameSeconds = 1.f;
+    move(-1);
+    require(game.page == Page::Settings && game.selected == 0,"confirm takes precedence over a due repeat");
+    in.down[Input::A] = false;
+    in.frameSeconds = 1.f/hz;
+    for (int i = 0; i < hz; ++i) move(-1);
+    require(game.selected == 0,"held stick cannot scroll into the next page");
+    in.pointing = false;
+    move(0);
+    const int speed = game.settings.speed;
+    const int range = game.settings.range;
+    move(-0.76f,0.67f);
+    move(-0.67f,0.76f);
+    move(-0.2f,0.9f);
+    for (int i = 0; i < hz; ++i) move(0,1);
+    require(game.selected == 1 && game.settings.speed == speed && game.settings.range == range,
+            "rolling vertical navigation into a horizontal hold cannot edit the new row");
+    move(0.8f,0.5f);
+    require(game.selected == 0,"vertical reversal still works with the other axis deflected");
+    move(0);
+    move(-0.45f,0.85f);
+    move(-0.85f,0.2f);
+    for (int i = 0; i < hz; ++i) move(-1);
+    require(game.selected == 0 && game.settings.speed == speed+10,
+            "a horizontal edit after release cannot become vertical scrolling");
+    move(-0.5f,-0.8f);
+    require(game.selected == 0 && game.settings.speed == speed,
+            "horizontal reversal still works with the other axis deflected");
+    move(0);
+    move(-1);
+    require(game.selected == 1,"centering unlocks deliberate navigation after an edit");
+    move(0);
+    for (int i = 0; i < hz; ++i) move(0,1);
+    require(game.settings.range == range+5,"holding sideways changes a setting only once");
+    move(0,-1);
+    require(game.settings.range == range,"direct horizontal reversal adjusts once");
+    move(0);
+    move(-1);
+    in.frameSeconds = 2;
+    move(-1);
+    in.frameSeconds = 1.f/hz;
+    move(-1);
+    require(game.selected == 2 || game.selected == 3,"a stall cannot queue a burst of steps");
+    move(0);
+    step(game,0,true);
+    require(game.page == Page::Home && game.selected == 2,"B restores Settings focus");
+    step(game,1);
+    step(game);
+    step(game);
+    require(game.page == Page::Home && game.selected == 1,"Help Back restores How to play");
+    move(-1);
+    require(game.selected == 2,"a fresh flick on A release moves immediately on the parent menu");
+    step(game);
+    move(-1);
+    require(game.page == Page::Settings && game.selected == 1,
+            "a fresh flick on A release moves immediately in the submenu");
+    step(game);
+    move(0,-1);
+    require(game.selected == 1 && game.settings.range == range,
+            "a fresh sideways flick on A release edits the same setting once");
+    game.suspend();
+    for (int i = 0; i < hz; ++i) move(-1);
+    require(game.selected == 1,"resuming focus ignores stale stick input until centered");
+    move(0);
+    move(-1);
+    require(game.selected == 2,"navigation resumes after centering");
+}
+
+static void menuFocus(const Chart& chart)
+{
+    Game game(chart);
+    aim(game,2);
+    Input press = rest();
+    press.pointing = true;
+    press.cursor = {0,game.rowY(0),PanelZ};
+    game.update(press,0);
+    const int speed = game.settings.speed;
+    press.down[Input::RightTrigger] = true;
+    game.update(press,0);
+    press.down[Input::A] = true;
+    game.update(press,0);
+    require(game.settings.speed == speed+10,"overlapping trigger and A commit once");
+    aim(game,5);
+    require(game.page == Page::Home && game.selected == 2,"pointer Back restores Settings focus");
+    aim(game,0);
+    step(game,-1);
+    step(game);
+    step(game,0,true);
+    require(game.page == Page::Songs && game.selected == 1,"B restores Full mix");
+    step(game);
+    aim(game,2);
+    require(game.page == Page::Songs && game.selected == 1,"Ready Back restores Full mix");
+    step(game);
+    step(game);
+    game.suspend();
+    aim(game,2);
+    require(game.page == Page::Songs && game.selected == 1,"pause returns to the current chart");
+    step(game);
+    step(game);
+    for (int frame = 0; frame <= 72*chart.duration; ++frame) game.update(rest(),frame/72.f);
+    require(game.page == Page::Results,"completed run opens results");
+    step(game,-1);
+    step(game);
+    require(game.page == Page::Songs && game.selected == 1,"results return to the current chart");
+    step(game,0,true);
+    require(game.page == Page::Home && game.selected == 0,"song list returns to Play");
+}
+
 static Rotation roll(float degrees)
 {
     float angle = degrees * 3.14159265f / 360;
@@ -640,6 +783,8 @@ int main()
 {
     std::ifstream song("Afterglow.ksh");
     auto chart = parseChart(std::string(std::istreambuf_iterator<char>(song),{}));
+    for (int hz : {72,90,120}) stickNavigation(hz);
+    menuFocus(chart);
     trackingRecovery(chart,false,Mode::Wrist);
     for (Mode mode : {Mode::Wrist,Mode::Dial,Mode::Arc,Mode::Point})
         trackingRecovery(chart,true,mode);

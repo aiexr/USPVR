@@ -278,7 +278,7 @@ void Scene::menu(const Game& game)
     }
     else if (page != Page::Ready)
         menuText(0,-0.616f,0.032f,page == Page::Paused ? "Aim + right trigger     /     Stick + A     /     B   Resume" :
-                 page == Page::Home ? "Aim + right trigger     /     Stick + A" :
+                 page == Page::Home ? "Flick or hold left stick     /     A selects     /     Aim + right trigger" :
                  "Aim + right trigger     /     Stick + A     /     B   Back",muted);
     if (game.input.pointing && (page != Page::Paused || game.handReady(1)))
     {
