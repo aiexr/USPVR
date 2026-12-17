@@ -82,6 +82,8 @@ From the Practice results, choose **Song select → Full mix** for the 50-second
 
 In Arc and Point, a nearby ribbon glows. Your marker snaps onto it with a short pulse. Pull away to release it.
 
+To change where you aim, choose **Settings**, set **Laser** to **Point**, then flick the left stick sideways on **Laser Height**. The white line and ribbons move together in 5 cm steps, up to 15 cm above or below the default. **Reset Height** restores the original position.
+
 ## Recenter and adjust comfort
 
 **Click either thumbstick** to recenter both hands during play, in the preview or while paused. Y also works. A short pulse and "Hands centered" confirm the reset. The song keeps playing. If you center manually in the preview, Start preserves that position.

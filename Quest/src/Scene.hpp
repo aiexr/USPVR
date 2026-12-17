@@ -18,7 +18,7 @@ struct TrackLayout
     Point arc(Point center, float x, float seconds) const;
 
 private:
-    float ahead, y = StrikeY, z = StrikeZ;
+    float ahead, y, z = StrikeZ;
 };
 
 class Scene

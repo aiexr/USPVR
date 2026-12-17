@@ -453,6 +453,31 @@ static void trackingExits(const Chart& chart, bool full, Mode mode)
     }
 }
 
+// Measure the opaque pointer rings on the aim plane, excluding the deck
+// rails that extend into the distance and the translucent ribbon glow.
+static void checkPointMarkers(const Scene& scene, Point left, Point right)
+{
+    for (int h = 0; h < 2; ++h)
+    {
+        float minX = 1, maxX = -1, minY = 1, maxY = -1;
+        for (size_t i = 0; i < scene.vertices.size(); i += 6)
+        {
+            const auto& v = scene.vertices[i];
+            if (v.a != 255 || v.r != (h ? 255 : 84) || v.position.z != StrikeZ ||
+                scene.vertices[i+2].position.z != StrikeZ) continue;
+            minX = std::min(minX,v.position.x);
+            maxX = std::max(maxX,v.position.x);
+            minY = std::min(minY,v.position.y);
+            maxY = std::max(maxY,v.position.y);
+        }
+        const Point expected = h ? right : left;
+        require(minX < maxX && minY < maxY &&
+                std::abs((minX+maxX)*0.5f-expected.x) < 0.00001f &&
+                std::abs((minY+maxY)*0.5f-expected.y) < 0.00001f,
+                "Point ring follows the measured ray when free and the scored ribbon when captured");
+    }
+}
+
 static void pointHeightTests(const Chart& chart)
 {
     Game menu(chart);
@@ -513,9 +538,11 @@ static void pointHeightTests(const Chart& chart)
     aim(menu,4);
     require(menu.settings.mode == Mode::Point && menu.settings.laserHeightCm() == -15,
             "returning to Point preserves its selected height");
+    require(std::abs(TrackLayout(menu).deck(0,0).y-(StrikeY-0.15f)) < 0.00001f,
+            "menu adjustment lowers the Point deck");
     aim(menu,2);
-    require(menu.settings.laserHeightCm() == 0 && menu.settings.strikeY() == StrikeY,
-            "reset restores the original Point height");
+    require(menu.settings.laserHeightCm() == 0 && menu.settings.strikeY() == StrikeY &&
+            TrackLayout(menu).deck(0,0).y == StrikeY,"reset restores the original Point deck");
     require(menu.settings.range == range && menu.settings.deadZone == deadZone,
             "height reset preserves wrist settings");
 
@@ -529,7 +556,12 @@ static void pointHeightTests(const Chart& chart)
         require(std::abs(point.settings.strikeY()-expectedY) < 0.00001f,
                 "Point converts the selected height to world coordinates");
         startFull(point,Mode::Point);
+        const auto line = TrackLayout(point).deck(0,0);
+        require(std::abs(line.y-expectedY) < 0.00001f && line.z == StrikeZ,
+                "Point deck intersects the scored height without shifting the aim plane");
+        Scene scene;
         Input in = rest();
+        in.setAim(1,{0.22f,expectedY+0.06f,-0.4f});
         for (int i = 0; i < 18*72; ++i) point.update(in,i/72.f);
 
         // Approach from the original line so a fixed-height target captures too early.
@@ -538,6 +570,8 @@ static void pointHeightTests(const Chart& chart)
         point.update(in,18.f);
         require(!point.onPath[0] && point.proximity[0] > 0,
                 "adjusted Point target glows before capture");
+        scene.draw(point);
+        checkPointMarkers(scene,in.aim[0],in.aim[1]);
         in.setAim(0,{0,expectedY,-0.4f});
         point.update(in,18.014f);
         require(point.onPath[0] && !point.onPath[1] && point.pulse[0] > 0,
@@ -545,14 +579,20 @@ static void pointHeightTests(const Chart& chart)
         in.setAim(0,{0,expectedY+side*0.12f,-0.4f});
         point.update(in,18.028f);
         require(point.onPath[0],"adjusted Point target retains its wider release range");
+        scene.draw(point);
+        checkPointMarkers(scene,{LaneRadius*point.lasers[0],expectedY,StrikeZ},in.aim[1]);
         in.setAim(0,{0,expectedY+side*0.16f,-0.4f});
         point.update(in,18.042f);
         require(!point.onPath[0],"Point releases beyond the adjusted target");
+        scene.draw(point);
+        checkPointMarkers(scene,in.aim[0],in.aim[1]);
         in.center = true;
         in.setAim(0,{0,expectedY,-0.4f});
         point.update(in,18.056f);
         require(point.centered && point.onPath[0] && point.settings.laserHeightCm() == cm,
                 "recentering preserves Point height and targeting");
+        scene.draw(point);
+        checkPointMarkers(scene,{LaneRadius*point.lasers[0],expectedY,StrikeZ},in.aim[1]);
     }
 }
 

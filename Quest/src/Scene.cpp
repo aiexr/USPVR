@@ -289,7 +289,7 @@ void Scene::menu(const Game& game)
     }
 }
 
-TrackLayout::TrackLayout(const Game& game) : ahead(game.ahead())
+TrackLayout::TrackLayout(const Game& game) : ahead(game.ahead()), y(game.settings.strikeY())
 {
     if (game.settings.mode != Mode::Arc) return;
     // A single strike line for both hands, stationary between recenters.
@@ -365,7 +365,9 @@ void Scene::highway(const Game& game)
     float pitch = arc ? 0.17f : 0.21f;
     float depth = arc ? line.z : PanelZ;
     float scale = depth/PanelZ;
-    float labelY = arc ? line.y-0.12f*scale : -0.54f;
+    // Labels sit behind the strike line. Match its apparent vertical shift
+    // so lowering the Point deck cannot put a ribbon across the lane names.
+    float labelY = arc ? line.y-0.12f*scale : -0.54f + (line.y-StrikeY)*PanelZ/StrikeZ;
     for (int i = 0; i < 4; ++i)
         text((i-1.5f)*pitch,labelY,0.039f*scale,labels[i],game.buttons[i] ? cyan : ice,depth);
     text(-pitch,labelY-0.10f*scale,0.032f*scale,"X   FX",gold,depth);
@@ -466,7 +468,7 @@ void Scene::hands(const Game& game, Point head, Rotation facing)
             auto target = game.input.aim[h];
             if (target.z == StrikeZ)
             {
-                if (active) target = {LaneRadius*game.lasers[h],StrikeY,StrikeZ};
+                if (active) target = {LaneRadius*game.lasers[h],game.settings.strikeY(),StrikeZ};
                 target.x = std::clamp(target.x,-0.67f,0.67f);
                 target.y = std::clamp(target.y,-0.69f,0.22f);
                 if (game.input.positioned[h])
