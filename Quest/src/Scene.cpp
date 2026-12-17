@@ -104,15 +104,22 @@ void Scene::backdrop(const Game& game)
         }
 }
 
+static unsigned chartColor(bool full) { return full ? pink : cyan; }
+static const char* chartControls(bool full) { return full ? "Buttons + two lasers" : "Buttons only"; }
+
 static unsigned menuHighlight(const Game& game)
 {
     // Keep the selected row light enough for dark text even on the first
-    // frame. Cyan marks focus; a warmer tint acknowledges an in-place edit.
+    // frame. Keep each chart's tint after the initial focus animation.
+    const bool chart = (game.page == Page::Songs && game.selected < 2) ||
+                       (game.page == Page::Ready && game.selected == 0);
     const bool pressed = game.activationFeedback > 0;
     const float t = pressed ? game.activationFeedback : game.focusFeedback;
-    if (t == 0) return ice;
-    const float amount = t*t*(3-2*t) * (pressed ? 0.65f : 0.48f);
-    const unsigned accent = pressed ? gold : cyan;
+    if (!chart && t == 0) return ice;
+    const float ease = t*t*(3-2*t);
+    const float amount = chart ? 0.20f + 0.28f*ease : ease*(pressed ? 0.65f : 0.48f);
+    const bool full = game.page == Page::Songs ? game.selected == 1 : game.full;
+    const unsigned accent = chart ? chartColor(full) : pressed ? gold : cyan;
     auto channel = [&](int shift) {
         const float base = (ice >> shift) & 255;
         return unsigned(base + (((accent >> shift) & 255)-base)*amount + 0.5f) << shift;
@@ -141,7 +148,8 @@ void Scene::menu(const Game& game)
     const char* headings[] = {"", "Afterglow", "How to play", "Settings", "Get ready",
                               "", "Paused", "Results", ""};
     if (page != Page::Home)
-        text(0,0.534f,0.079f,headings[int(page)],ice);
+        text(0,page == Page::Ready ? 0.58f : 0.534f,0.079f,headings[int(page)],ice);
+    auto duration = [&](bool full) { return std::to_string(std::lround(game.chart.length(full))) + " sec"; };
     const auto& score = game.score;
     switch (page)
     {
@@ -170,10 +178,13 @@ void Scene::menu(const Game& game)
         break;
     }
     case Page::Songs:
-        menuText(0,0.34f,0.042f,"120 BPM    /    6 buttons",cyan);
-        menuText(0,0.205f,0.035f,"Practice the buttons or play with both lasers",muted);
+        menuText(0,0.386f,0.035f,"120 BPM    /    Times include the four-beat count-in",muted);
         if (game.selected < 2)
-            menuText(0,-0.46f,0.038f,"Best   " + std::to_string(game.settings.best[game.selected]),gold);
+        {
+            const bool full = game.selected == 1;
+            menuText(0,-0.46f,0.039f,std::string(Chart::name(full)) + " best    " +
+                     std::to_string(game.settings.best[full]),chartColor(full));
+        }
         break;
     case Page::Help:
         menuText(0,0.34f,0.039f,"Press on the line. Hold long notes.",ice);
@@ -190,7 +201,9 @@ void Scene::menu(const Game& game)
                           game.settings.mode == Mode::Point ? "Aim both pointers at the lasers on the white line" :
                           game.settings.mode == Mode::Dial ? "Turn in the direction of the laser" :
                           "Roll each wrist to match its laser position";
-        menuText(0,0.377f,0.035f,game.full ? tip : "Buttons only    /    Four beats to count in",ice);
+        menuText(0,0.46f,0.046f,std::string(Chart::name(game.full)) + "    /    " + duration(game.full) +
+                 "    /    " + chartControls(game.full),chartColor(game.full));
+        menuText(0,0.36f,0.035f,game.full ? tip : "Count four beats, then press notes on the white line",ice);
         for (int h = 0; h < 2; ++h)
         {
             float x = h ? 0.36f : -0.36f;
@@ -255,15 +268,15 @@ void Scene::menu(const Game& game)
                  "Stick left / right     Note speed " + std::to_string(game.settings.speed) + "%",muted);
 
     const float x = game.rowX(), w = game.rowWidth()/2;
-    const float h = page == Page::Settings ? 0.065f : 0.073f;
     const float size = page == Page::Settings ? 0.044f : 0.048f;
     constexpr float inset = 0.10f;
-    int i = 0;
-    for (const auto& label : game.choices())
+    const auto choices = game.choices();
+    for (int i = 0; i < int(choices.size()); ++i)
     {
+        const auto& label = choices[i];
         const bool enabled = game.enabled(i);
         const bool focus = enabled && game.selected == i;
-        const float y = game.rowY(i++);
+        const float y = game.rowY(i), h = game.rowHalfHeight(i);
         const unsigned foreground = !enabled ? muted : focus ? ink : ice;
         rect(x,y,2*w,2*h,focus ? menuHighlight(game) : panel);
         if (focus)
@@ -274,6 +287,17 @@ void Scene::menu(const Game& game)
                  {a+0.046f,y,PanelZ},{a+0.028f,y,PanelZ},ink);
             quad({a+0.028f,y,PanelZ},{a+0.046f,y,PanelZ},
                  {a+0.018f,y-0.032f,PanelZ},{a,y-0.032f,PanelZ},ink);
+        }
+        if (page == Page::Songs && i < 2)
+        {
+            const bool full = i == 1;
+            const unsigned accent = chartColor(full);
+            rect(x-w+0.007f,y,0.014f,2*h,accent);
+            menuText(x-w+inset,y+0.038f,0.054f,label,foreground,0.75f,0.f);
+            menuText(x-w+inset,y-0.044f,0.035f,chartControls(full),
+                     focus ? ink : muted,0.75f,0.f);
+            menuText(x+w-inset,y,0.047f,duration(full),focus ? ink : accent,0.30f,1.f);
+            continue;
         }
         // Game::choices separates values with padding, optionally around a slash.
         const std::string_view row(label);
@@ -359,7 +383,7 @@ void Scene::highway(const Game& game)
         if (game.buttons[lane]) strip(x,x,width,-0.042f*unit,0.005f*unit,fx ? gold : cyan);
         for (auto& note : game.chart.notes)
         {
-            if (note.lane != lane || note.end < game.time || (!game.full && note.start >= 18) || note.start > game.time+ahead) continue;
+            if (note.lane != lane || note.end < game.time || (!game.full && note.start >= Chart::PracticeDuration) || note.start > game.time+ahead) continue;
             float t = std::max(0.f, note.start-game.time);
             if (note.end > note.start)
                 strip(x,x,width*0.72f,t,std::min(ahead,note.end-game.time),fx ? 0xad642b : 0x618ac4);
@@ -392,7 +416,7 @@ void Scene::highway(const Game& game)
     text(0,0.51f,0.065f,std::to_string(game.score.combo),ice);
     text(0,0.435f,0.021f,"COMBO",muted);
     text(0.48f,0.52f,0.035f,"Gauge " + std::to_string(int(game.score.gauge*100)) + "%",game.score.clear ? cyan : gold);
-    float progress = std::clamp(game.time / (game.full ? game.chart.duration : 18.f),0.f,1.f);
+    float progress = std::clamp(game.time / game.chart.length(game.full),0.f,1.f);
     rect(0.48f,0.456f,0.30f,0.012f,panel);
     rect(0.33f+0.15f*game.score.gauge,0.456f,0.30f*game.score.gauge,0.012f,game.score.clear ? cyan : gold);
     rect(0.54f,0.456f,0.004f,0.025f,ice);

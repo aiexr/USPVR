@@ -53,7 +53,7 @@ Reverse the stick to change direction immediately. Let it return to center after
 ### 4. Start with Practice
 
 1. Choose **Play → Practice** for an 18-second button-only run, including the count-in. There are no lasers in Practice.
-2. On **Get ready**, rest both hands comfortably and select **Start**.
+2. On **Get ready**, check for **Practice / 18 sec / Buttons only**. Rest both hands comfortably and select **Start Practice**.
 3. Wait for the four-beat count-in, then press each note's control as the note reaches the white line.
 
 The four main lanes are arranged from left to right. Gold notes use the FX buttons.
@@ -69,7 +69,7 @@ Hold long notes through the end. The normal gauge clears at 70%.
 From the Practice results, choose **Song select → Full mix** for the 50-second *Afterglow* chart. From the home menu, choose **Play → Full mix**.
 
 1. On **Get ready**, press X to change laser modes. The preview bars show your left controller in cyan and your right in pink.
-2. Try the movements described below. Rest your hands comfortably and select **Start**.
+2. Try the movements described below. Check for **Full mix / 50 sec / Buttons + two lasers**, rest your hands comfortably and select **Start Full mix**.
 3. Play the opening buttons after the four-beat count-in. The first lasers arrive at **18 seconds**. Follow cyan with your left hand and pink with your right.
 4. At **34 seconds**, watch for buttons and lasers together. Keep tracing while you hit the notes.
 

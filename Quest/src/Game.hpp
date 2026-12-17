@@ -42,8 +42,13 @@ struct Sweep
 };
 struct Chart
 {
+    // Both Afterglow cuts include the opening measure of count-in.
+    static constexpr int PracticeBars = 9, FullBars = 25;
+    static constexpr float PracticeDuration = PracticeBars * 4 * Beat;
     std::shared_ptr<Beatmap> practice, full;
-    float duration = 0;
+    float duration = FullBars * 4 * Beat;
+    float length(bool fullMix) const { return fullMix ? duration : PracticeDuration; }
+    static const char* name(bool fullMix) { return fullMix ? "Full mix" : "Practice"; }
     std::vector<Note> notes;
     std::vector<Sweep> sweeps;
 };
@@ -152,8 +157,9 @@ public:
     float ahead() const { return 1.65f * 100 / settings.speed; }
     std::vector<std::string> choices() const;
     float rowY(int index) const;
+    float rowHalfHeight(int index) const;
     float rowX() const { return page == Page::Home ? 0.415f : 0.f; }
-    float rowWidth() const { return page == Page::Home ? 0.72f : 1.10f; }
+    float rowWidth() const { return page == Page::Home ? 0.72f : page == Page::Songs ? 1.32f : 1.10f; }
     void update(const Input& next, float audioSeconds);
     void suspend();
 

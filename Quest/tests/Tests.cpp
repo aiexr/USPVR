@@ -236,6 +236,56 @@ static void menuFeedback(int hz)
     require(draw(2) == focused,"new selection cancels the old confirmation");
 }
 
+static void songCards(const Chart& chart)
+{
+    Game game(chart);
+    game.settings.best = {123456,987654};
+    Scene scene;
+    scene.advance.fill(36);
+    // Recover visible glyphs from the atlas, ignoring spaces (no geometry).
+    auto visibleText = [&] {
+        scene.draw(game);
+        std::string text;
+        for (size_t i = 0; i < scene.vertices.size(); i += 6)
+        {
+            const auto& v = scene.vertices[i];
+            if (v.u >= 0) text += char(32 + int(v.u*16) + 16*int(v.v*6));
+        }
+        return text;
+    };
+    step(game);
+    game.update(rest(),0);
+    auto text = visibleText();
+    require(text.find("Afterglow") != std::string::npos &&
+            text.find("PracticeButtonsonly18sec") != std::string::npos &&
+            text.find("FullmixButtons+twolasers50sec") != std::string::npos &&
+            text.find("Practicebest123456") != std::string::npos,"compare both cuts before choosing");
+    step(game,-1);
+    require(visibleText().find("Fullmixbest987654") != std::string::npos && !game.full,
+            "highlight previews the right best before committing a chart");
+    step(game,-1);
+    require(visibleText().find("best") == std::string::npos,"Back shows no stale chart score");
+    for (int row : {1,0})
+    {
+        game.update(rest(),0);
+        Input in = rest();
+        in.pointing = true;
+        // Click near the lower corner, outside the old single-line target.
+        in.cursor = {0.60f,game.rowY(row)-0.09f,PanelZ};
+        game.update(in,0);
+        require(game.selected == row,"pointer highlights the full visible card");
+        in.down[Input::RightTrigger] = true;
+        game.update(in,0);
+        require(game.page == Page::Ready && game.full == (row == 1),"card opens the matching chart");
+        text = visibleText();
+        require(text.find(row ? "Fullmix/50sec/Buttons+twolasers" : "Practice/18sec/Buttonsonly") != std::string::npos &&
+                text.find(row ? "StartFullmix" : "StartPractice") != std::string::npos,
+                "ready summary and Start identify the committed chart");
+        step(game,0,true);
+        require(game.page == Page::Songs && game.selected == row,"Back retains the chosen card");
+    }
+}
+
 static void menuFocus(const Chart& chart)
 {
     Game game(chart);
@@ -917,6 +967,7 @@ int main()
         stickNavigation(hz);
         menuFeedback(hz);
     }
+    songCards(chart);
     menuFocus(chart);
     trackingRecovery(chart,false,Mode::Wrist);
     for (Mode mode : {Mode::Wrist,Mode::Dial,Mode::Arc,Mode::Point})
@@ -929,7 +980,8 @@ int main()
     }
     turnAssistTests(chart);
     std::cout << chart.notes.size() << " notes " << chart.sweeps.size() << " segments\n";
-    require(chart.duration == 50 && chart.notes.front().start == 2,"song and count-in");
+    require(chart.length(false) == 18 && chart.length(true) == 50 && chart.notes.front().start == 2 &&
+            chart.sweeps.front().start == chart.length(false),"both lengths include the count-in; Practice ends before lasers");
     for (int lane = 0; lane < 6; ++lane)
         require(std::any_of(chart.notes.begin(),chart.notes.end(),[&](Note n) {
             return n.lane == lane && n.end > n.start;

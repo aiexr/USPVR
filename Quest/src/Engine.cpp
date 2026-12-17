@@ -32,9 +32,8 @@ static std::shared_ptr<Beatmap> readMap(const std::string& source, int bars)
 Chart parseChart(const std::string& source)
 {
     Chart chart;
-    chart.practice = readMap(source,9);
-    chart.full = readMap(source,25);
-    chart.duration = 25 * 4 * Beat;
+    chart.practice = readMap(source,Chart::PracticeBars);
+    chart.full = readMap(source,Chart::FullBars);
     for (const auto& state : chart.full->GetObjectStates())
     {
         const MultiObjectState* obj = *state;
@@ -107,7 +106,7 @@ void Game::start()
     score = {};
     effects = {};
     time = 0;
-    session = std::make_unique<Session>(full ? *chart.full : *chart.practice, full ? 50000 : 18000);
+    session = std::make_unique<Session>(full ? *chart.full : *chart.practice, std::lround(chart.length(full)*1000));
     if (settings.mode != Mode::Dial) session->scoring.laserDistanceLeniency = 0.115f;
     score.total = session->scoring.mapTotals.maxScore / 2;
     show(Page::Playing);

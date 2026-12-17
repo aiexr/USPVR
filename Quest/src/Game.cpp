@@ -173,7 +173,7 @@ std::vector<std::string> Game::choices() const
     switch (page)
     {
     case Page::Home: return {"Play", "How to play", "Settings", "Quit"};
-    case Page::Songs: return {"Practice     /     18 sec", "Full mix     /     50 sec", "Back"};
+    case Page::Songs: return {Chart::name(false), Chart::name(true), "Back"};
     case Page::Help: return {"Back"};
     case Page::Settings:
     {
@@ -185,7 +185,8 @@ std::vector<std::string> Game::choices() const
                 "Timing     " + std::to_string(settings.offsetMs) + " ms",
                 std::string("Laser   ") + settings.modeName(), "Back"};
     }
-    case Page::Ready: return {"Start", std::string("Laser mode    ") + settings.modeName(), "Back"};
+    case Page::Ready: return {std::string("Start ") + Chart::name(full),
+                              std::string(full ? "Laser mode    " : "Laser preview    ") + settings.modeName(), "Back"};
     case Page::Paused: return {ready() ? "Resume" : "Resume unavailable", "Restart", "Song select"};
     case Page::Results: return {"Retry", "Song select", "Home"};
     default: return {};
@@ -199,8 +200,14 @@ float Game::rowY(int index) const
     if (page == Page::Help) top = -0.46f;
     if (page == Page::Ready) top = -0.095f;
     if (page == Page::Results) top = -0.08f;
-    if (page == Page::Songs) top = 0.05f;
+    if (page == Page::Songs) return 0.19f - index*0.235f;
     return top - index * (page == Page::Settings ? 0.152f : 0.175f);
+}
+
+float Game::rowHalfHeight(int index) const
+{
+    if (page == Page::Songs && index < 2) return 0.10f;
+    return page == Page::Settings ? 0.065f : 0.073f;
 }
 
 static constexpr float stickPress = 0.65f, stickRelease = 0.35f;
@@ -414,7 +421,7 @@ void Game::update(const Input& next, float audioSeconds)
             buttons[i] = input.down[i] && (buttons[i] || !previous.down[i]);
         time = audioSeconds - settings.offsetMs * 0.001f;
         tick();
-        if (time >= (full ? chart.duration : 18.f))
+        if (time >= chart.length(full))
         {
             settings.best[full] = std::max(settings.best[full], score.points);
             show(Page::Results);
@@ -485,7 +492,7 @@ void Game::update(const Input& next, float audioSeconds)
         const int count = static_cast<int>(choices().size());
         for (int i = 0; i < count; ++i)
         {
-            if (std::abs(input.cursor.y-rowY(i)) > 0.073f) continue;
+            if (std::abs(input.cursor.y-rowY(i)) > rowHalfHeight(i)) continue;
             selectRow(i);
             return true;
         }
