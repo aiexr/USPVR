@@ -147,6 +147,95 @@ static void stickNavigation(int hz)
     require(game.selected == 2,"navigation resumes after centering");
 }
 
+static void menuFeedback(int hz)
+{
+    Game game(Chart{});
+    Scene scene;
+    scene.advance.fill(36);
+    Input in = rest();
+    in.frameSeconds = 1.f/hz;
+    auto advance = [&](int frames) {
+        for (int i = 0; i < frames; ++i) game.update(in,0);
+    };
+    // Inspect the rendered row backgrounds, not the animation clock. The
+    // chevron and text must always belong to the current selection.
+    auto draw = [&](int row) {
+        scene.draw(game);
+        unsigned color = 0;
+        int highlights = 0;
+        for (size_t i = 0; i < scene.vertices.size(); i += 6)
+        {
+            const auto& a = scene.vertices[i];
+            const auto& b = scene.vertices[i+2];
+            if (a.u >= 0 || a.position.z != PanelZ ||
+                std::abs(b.position.x-a.position.x-game.rowWidth()) > 0.00001f ||
+                a.r < 128 || a.g < 128) continue;
+            ++highlights;
+            require(std::abs((a.position.y+b.position.y)/2-game.rowY(row)) < 0.00001f,
+                    "highlight follows the latest selection without trailing rows");
+            color = (a.r << 16) | (a.g << 8) | a.b;
+        }
+        require(highlights == 1,"one high contrast menu selection");
+        return color;
+    };
+    advance(hz/3);
+    const auto settled = draw(0);
+    in.scroll = -1;
+    advance(1);
+    const auto focused = draw(1);
+    require(focused != settled && draw(1) == focused,"immediate focus is stable across repeated draws");
+    in.scroll = 1;
+    advance(1);
+    draw(0);
+    in.scroll = 0;
+    in.pointing = true;
+    in.cursor = {game.rowX(),game.rowY(2),PanelZ};
+    advance(1);
+    require(draw(2) == focused,"pointer takes focus during a rapid reversal");
+    std::vector<Point> glyphs;
+    for (const auto& v : scene.vertices) if (v.u >= 0) glyphs.push_back(v.position);
+    advance(hz/14);
+    const auto halfway = draw(2);
+    require(halfway != focused && halfway != settled,"focus eases over multiple frames");
+    advance(hz/3);
+    require(draw(2) == settled,"stationary hover settles without pulsing");
+    size_t glyph = 0;
+    for (const auto& v : scene.vertices)
+    {
+        if (v.u < 0) continue;
+        const auto p = glyphs.at(glyph++);
+        require(p.x == v.position.x && p.y == v.position.y && p.z == v.position.z,
+                "menu text stays fixed in both axes and depth");
+    }
+    require(glyph == glyphs.size(),"all menu glyphs remain visible");
+
+    in.down[Input::RightTrigger] = true;
+    advance(1);
+    require(game.page == Page::Settings && draw(0) == focused,"page activation shows destination immediately");
+    in = rest();
+    in.frameSeconds = 1.f/hz;
+    advance(1);
+    const int speed = game.settings.speed;
+    in.down[Input::A] = true;
+    advance(1);
+    const auto confirmed = draw(0);
+    require(confirmed != focused && confirmed != settled && game.settings.speed == speed+10,
+            "A confirms an edit before the focus animation finishes");
+    advance(hz/3);
+    require(draw(0) == settled && game.settings.speed == speed+10,"held A cannot repeat feedback or edit");
+    in.down[Input::A] = false;
+    in.pointing = true;
+    in.cursor = {0,game.rowY(1),PanelZ};
+    advance(1);
+    in.down[Input::RightTrigger] = true;
+    advance(1);
+    require(draw(1) == confirmed,"trigger acknowledges the clicked row immediately");
+    in.down[Input::RightTrigger] = false;
+    in.scroll = -1;
+    advance(1);
+    require(draw(2) == focused,"new selection cancels the old confirmation");
+}
+
 static void menuFocus(const Chart& chart)
 {
     Game game(chart);
@@ -823,7 +912,11 @@ int main()
 {
     std::ifstream song("Afterglow.ksh");
     auto chart = parseChart(std::string(std::istreambuf_iterator<char>(song),{}));
-    for (int hz : {72,90,120}) stickNavigation(hz);
+    for (int hz : {72,90,120})
+    {
+        stickNavigation(hz);
+        menuFeedback(hz);
+    }
     menuFocus(chart);
     trackingRecovery(chart,false,Mode::Wrist);
     for (Mode mode : {Mode::Wrist,Mode::Dial,Mode::Arc,Mode::Point})

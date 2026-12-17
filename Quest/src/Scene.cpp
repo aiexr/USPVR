@@ -104,6 +104,22 @@ void Scene::backdrop(const Game& game)
         }
 }
 
+static unsigned menuHighlight(const Game& game)
+{
+    // Keep the selected row light enough for dark text even on the first
+    // frame. Cyan marks focus; a warmer tint acknowledges an in-place edit.
+    const bool pressed = game.activationFeedback > 0;
+    const float t = pressed ? game.activationFeedback : game.focusFeedback;
+    if (t == 0) return ice;
+    const float amount = t*t*(3-2*t) * (pressed ? 0.65f : 0.48f);
+    const unsigned accent = pressed ? gold : cyan;
+    auto channel = [&](int shift) {
+        const float base = (ice >> shift) & 255;
+        return unsigned(base + (((accent >> shift) & 255)-base)*amount + 0.5f) << shift;
+    };
+    return channel(16) | channel(8) | channel(0);
+}
+
 void Scene::menu(const Game& game)
 {
     const auto page = game.page;
@@ -249,7 +265,7 @@ void Scene::menu(const Game& game)
         const bool focus = enabled && game.selected == i;
         const float y = game.rowY(i++);
         const unsigned foreground = !enabled ? muted : focus ? ink : ice;
-        rect(x,y,2*w,2*h,focus ? ice : panel);
+        rect(x,y,2*w,2*h,focus ? menuHighlight(game) : panel);
         if (focus)
         {
             // A solid chevron leaves the label stationary and clear of the pointer margin.

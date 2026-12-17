@@ -127,6 +127,8 @@ public:
     Settings settings;
     Page page = Page::Home;
     int selected = 0;
+    // Normalized, one-shot menu accents. Neither controls input or song time.
+    float focusFeedback = 1, activationFeedback = 0;
     bool full = false;
     bool ray = false;
     bool centered = false;
@@ -176,6 +178,7 @@ private:
     Point lastStickCursor;
     bool armed = false;
     void show(Page next);
+    void selectRow(int row);
     void activate();
     void adjust(int setting, int direction);
     void start();

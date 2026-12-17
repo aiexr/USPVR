@@ -248,6 +248,14 @@ Game::Stick Game::stickStep()
     return direction;
 }
 
+void Game::selectRow(int row)
+{
+    if (selected == row) return;
+    selected = row;
+    focusFeedback = 1;
+    activationFeedback = 0;
+}
+
 void Game::show(Page next)
 {
     if (next == Page::Ready || next == Page::Settings)
@@ -271,6 +279,8 @@ void Game::show(Page next)
     }
     else if (next == Page::Songs) selected = full ? 1 : 0;
     page = next;
+    focusFeedback = page == Page::Playing || page == Page::Quit ? 0.f : 1.f;
+    activationFeedback = 0;
     resetStick();
     ray = false;
     lastStickCursor = input.cursor;
@@ -301,6 +311,14 @@ void Game::adjust(int setting, int direction)
         settings.mode = Mode((int(settings.mode)+direction+ModeCount)%ModeCount);
         calibrated = manualCenter = false;
         break;
+    default: return; // Back has no sideways adjustment.
+    }
+    // Page changes give immediate feedback by showing the destination.
+    // Only acknowledge edits on the row that actually received them.
+    if (page == Page::Settings || (page == Page::Ready && setting == 4 && selected == 1))
+    {
+        focusFeedback = 0;
+        activationFeedback = 1;
     }
 }
 
@@ -404,6 +422,11 @@ void Game::update(const Input& next, float audioSeconds)
         return;
     }
     if (page == Page::Quit) return;
+    // Advance once per input frame, even while a button is held. Drawing the
+    // same frame for either eye must not advance or retrigger the animation.
+    const float dt = std::max(0.f,input.frameSeconds);
+    focusFeedback = std::max(0.f,focusFeedback - dt/0.14f);
+    activationFeedback = std::max(0.f,activationFeedback - dt/0.18f);
     if (input.center && tracked)
     {
         resetStick();
@@ -434,8 +457,8 @@ void Game::update(const Input& next, float audioSeconds)
     }
     if (buttonsReady && page == Page::Ready && input.down[Input::X] && !previous.down[Input::X])
     {
+        selectRow(0);
         adjust(4,1);
-        selected = 0;
         resetStick();
         ray = false;
         lastStickCursor = input.cursor;
@@ -463,7 +486,7 @@ void Game::update(const Input& next, float audioSeconds)
         for (int i = 0; i < count; ++i)
         {
             if (std::abs(input.cursor.y-rowY(i)) > 0.073f) continue;
-            selected = i;
+            selectRow(i);
             return true;
         }
         return false;
@@ -484,8 +507,10 @@ void Game::update(const Input& next, float audioSeconds)
         {
             const int count = static_cast<int>(choices().size());
             const int direction = step == Stick::Up ? -1 : 1;
-            do selected = (selected + count + direction) % count;
-            while (!enabled(selected));
+            int row = selected;
+            do row = (row + count + direction) % count;
+            while (!enabled(row));
+            selectRow(row);
         }
         else if (step == Stick::Left || step == Stick::Right)
         {
