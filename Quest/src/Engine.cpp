@@ -107,7 +107,7 @@ void Game::start()
     effects = {};
     time = 0;
     session = std::make_unique<Session>(full ? *chart.full : *chart.practice, std::lround(chart.length(full)*1000));
-    if (settings.mode != Mode::Dial) session->scoring.laserDistanceLeniency = 0.115f;
+    if (!settings.relativeLasers()) session->scoring.laserDistanceLeniency = 0.115f;
     score.total = session->scoring.mapTotals.maxScore / 2;
     show(Page::Playing);
 }
@@ -198,7 +198,7 @@ void Game::tick()
     float dt = std::max(0,now - playback.GetLastTime()) / 1000.f;
     session->pulses = {};
     playback.Update(now);
-    usc.absoluteLasers = settings.mode != Mode::Dial;
+    usc.absoluteLasers = !settings.relativeLasers();
     auto knobs = movement;
     for (int h = 0; h < 2; ++h)
     {

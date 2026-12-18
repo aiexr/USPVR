@@ -308,7 +308,7 @@ static void menuFocus(const Chart& chart)
     step(game,0,true);
     require(game.page == Page::Songs && game.selected == 1,"B restores Full mix");
     step(game);
-    aim(game,2);
+    aim(game,3);
     require(game.page == Page::Songs && game.selected == 1,"Ready Back restores Full mix");
     step(game);
     step(game);
@@ -332,6 +332,89 @@ static Rotation roll(float degrees)
     return {0,0,-std::sin(angle),std::cos(angle)};
 }
 
+static Rotation yaw(float degrees)
+{
+    const float angle = degrees*3.14159265f/360;
+    return {0,-std::sin(angle),0,std::cos(angle)};
+}
+
+static void rehearsalTests(const Chart& chart)
+{
+    Game game(chart);
+    game.settings.best = {123456,987654};
+    step(game);
+    step(game,-1);
+    step(game);
+    aim(game,2);
+    require(game.page == Page::Rehearsal && game.full,"rehearsal enters from Ready without starting Full mix");
+    Input in = rest();
+    in.frameSeconds = 1.f/100;
+    auto advance = [&](int frames) { while (frames--) game.update(in,60); };
+    advance(1);
+    for (Mode mode : {Mode::Dial,Mode::Arc,Mode::Point,Mode::Knob})
+    {
+        in.down[Input::X] = true;
+        advance(1);
+        require(game.settings.mode == mode && game.rehearsalTime == 0,"X restarts the pattern in the next mode");
+        advance(3);
+        require(game.settings.mode == mode && game.rehearsalTime > 0,"held X does not cycle again");
+        in.down[Input::X] = false;
+        advance(1);
+    }
+    in.grips = {yaw(178),yaw(-178)};
+    in.center = true;
+    advance(1);
+    require(game.centered && !game.dial[0] && !game.dial[1],"stick click centers rehearsal");
+    in.center = false;
+    in.grips = {yaw(-178),yaw(178)};
+    advance(1);
+    require(game.movement[0] > 0.05f && game.movement[0] < 0.07f &&
+            game.movement[1] < -0.05f && game.movement[1] > -0.07f,"independent tabletop turns cross the angle seam");
+    in.grips = {yaw(178),yaw(-178)};
+    advance(1);
+    require(game.movement[0] < 0 && game.movement[1] > 0,"both tabletop knobs reverse immediately");
+    in.down[Input::A] = true;
+    advance(1);
+    require(game.rehearsalTime == 0,"immediate mid-pattern repeat");
+    advance(150);
+    auto target = game.rehearsalTargets();
+    require(target[0] < -0.69f && target[1] == 0 && game.dial[0] == 0,
+            "left target moves independently of stationary hands and held A");
+    in.down[Input::A] = false;
+    in.grips[0] = yaw(158);
+    advance(1);
+    require(game.dial[0] < -0.6f && game.dial[1] == 0,"left twist drives only the left marker");
+    const auto held = game.dial;
+    const float elapsed = game.rehearsalTime;
+    in.tracked[1] = false;
+    in.grips[0] = yaw(170);
+    advance(20);
+    require(game.rehearsalTime == elapsed,"lost tracking freezes the pattern");
+    in.tracked[1] = true;
+    advance(1);
+    require(game.dial == held,"recovery ignores unobserved movement");
+    advance(199);
+    target = game.rehearsalTargets();
+    require(target[1] > 0.69f && std::abs(target[0]) < 0.001f,"right hand gets its own turn");
+    advance(150);
+    for (int sign : {-1,1,-1,1,-1})
+    {
+        target = game.rehearsalTargets();
+        require(sign*target[0] > 0.54f && sign*target[1] < -0.54f,"opposing targets reverse every beat");
+        advance(50);
+    }
+    advance(200);
+    require(game.page == Page::Rehearsal && game.rehearsalTime == Game::RehearsalDuration &&
+            game.time == 0 && game.score.total == 0 && game.score.miss == 0 && game.score.points == 0 &&
+            game.settings.best == std::array<int,2>{123456,987654},"missed targets never enter song scoring");
+    in.down[Input::A] = true;
+    advance(1);
+    require(game.rehearsalTime == 0,"repeat after completion");
+    step(game,0,true);
+    require(game.page == Page::Ready && game.full && game.settings.mode == Mode::Knob,
+            "return retains chart and rehearsed mode");
+}
+
 static void perfectRun(const Chart& chart, bool full, int hz, Mode mode = Mode::Wrist)
 {
     Game game(chart);
@@ -341,6 +424,19 @@ static void perfectRun(const Chart& chart, bool full, int hz, Mode mode = Mode::
     step(game);
     if (full) step(game,-1);
     step(game);
+    if (mode == Mode::Knob)
+    {
+        step(game,-1);
+        step(game,-1);
+        step(game);
+        require(game.page == Page::Rehearsal,"stick and A enter rehearsal on either chart");
+        auto turn = rest();
+        turn.grips[1] = yaw(20);
+        game.update(rest(),0);
+        game.update(turn,0);
+        require(game.dial[1] > 0.6f && game.dial[0] == 0,"right rehearsal marker responds independently");
+        step(game,0,true);
+    }
     step(game);
     require(game.page == Page::Playing && game.full == full,"menu start");
     Scene scene;
@@ -355,6 +451,11 @@ static void perfectRun(const Chart& chart, bool full, int hz, Mode mode = Mode::
         {
             if (t < s.start || t > s.end) continue;
             float x = s.at(t);
+            if (mode == Mode::Knob)
+            {
+                in.grips[s.hand] = yaw(x*28 + std::copysign(2.f,x));
+                continue;
+            }
             in.hands[s.hand].x = rest().hands[s.hand].x + reach*x;
             in.hands[s.hand].y = rest().hands[s.hand].y + heightAt(x);
             in.aim[s.hand] = {LaneRadius*x,StrikeY,StrikeZ};
@@ -656,7 +757,7 @@ static void pointHeightTests(const Chart& chart)
 
     Game reference(Chart{});
     reference.centers = menu.centers = rest().hands;
-    for (Mode mode : {Mode::Wrist,Mode::Dial,Mode::Arc})
+    for (Mode mode : {Mode::Knob,Mode::Wrist,Mode::Dial,Mode::Arc})
     {
         aim(menu,4);
         reference.settings.mode = mode;
@@ -670,9 +771,9 @@ static void pointHeightTests(const Chart& chart)
                     "Point height leaves other modes' deck geometry unchanged");
         }
         const auto choices = menu.choices();
-        require(choices[1].find("Wrist range") != std::string::npos &&
+        require(choices[1].find(mode == Mode::Knob ? "Knob range" : "Wrist range") != std::string::npos &&
                 choices[2].find("Dead zone") != std::string::npos,
-                "other modes retain wrist controls");
+                "non-Point modes retain range and dead zone controls");
     }
     aim(menu,4);
     require(menu.settings.mode == Mode::Point && menu.settings.laserHeightCm() == -15,
@@ -969,6 +1070,7 @@ int main()
     }
     songCards(chart);
     menuFocus(chart);
+    rehearsalTests(chart);
     trackingRecovery(chart,false,Mode::Wrist);
     for (Mode mode : {Mode::Wrist,Mode::Dial,Mode::Arc,Mode::Point})
         trackingRecovery(chart,true,mode);
@@ -1165,5 +1267,7 @@ int main()
         perfectRun(chart,true,hz);
         perfectRun(chart,true,hz,Mode::Arc);
         perfectRun(chart,true,hz,Mode::Dial);
+        perfectRun(chart,false,hz,Mode::Knob);
+        perfectRun(chart,true,hz,Mode::Knob);
     }
 }

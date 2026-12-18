@@ -27,6 +27,14 @@ static float rollDelta(Rotation neutral, Rotation grip)
     return std::remainder(std::atan2(-q.z, q.w) * 114.59156f, 360.f);
 }
 
+static float knobDelta(Rotation previous, Rotation current)
+{
+    // Stage up, not the controller's tilted local axis. Clockwise viewed
+    // from above is rightward. Take the short turn across the angle seam.
+    const auto delta = current * inverse(previous);
+    return std::remainder(std::atan2(-delta.y,delta.w)*114.59156f,360.f);
+}
+
 float twist(Rotation neutral, Rotation grip, int range, int deadZone)
 {
     float degrees = rollDelta(neutral,grip);
@@ -42,6 +50,20 @@ const char* Settings::modeName() const
     case Mode::Dial: return "Dial";
     case Mode::Arc: return "Arc";
     case Mode::Point: return "Point";
+    case Mode::Knob: return "Knob";
+    }
+    return "";
+}
+
+const char* Settings::modeTip() const
+{
+    switch (mode)
+    {
+    case Mode::Wrist: return "Roll each wrist to match the laser position.";
+    case Mode::Dial: return "Roll each wrist in the laser's direction.";
+    case Mode::Arc: return "Trace up and sideways. Swipe fast turns.";
+    case Mode::Point: return "Aim both rays at the white line.";
+    case Mode::Knob: return "Twist like tabletop knobs. Clockwise moves right.";
     }
     return "";
 }
@@ -106,11 +128,11 @@ void Game::track()
         const float old = dial[h];
         if (settings.mode == Mode::Arc && page == Page::Playing)
             swipes[h].update(input.hands[h].x,input.frameSeconds);
-        if (settings.mode == Mode::Dial)
+        if (settings.relativeLasers())
         {
-            // Integrate incremental roll. Let sustained small movements through
-            // while rejecting alternating tracking noise and large pose jumps.
-            float change = rollDelta(lastPose[h],input.grips[h]);
+            // Both encoders share sensitivity, jitter rejection and jump limits.
+            const float change = settings.mode == Mode::Knob ? knobDelta(lastPose[h],input.grips[h]) :
+                                                               rollDelta(lastPose[h],input.grips[h]);
             if (std::abs(change) < 45) residual[h] += change;
             const float band = settings.deadZone * 0.14f;
             float held = std::clamp(residual[h],-band,band);
@@ -180,13 +202,15 @@ std::vector<std::string> Game::choices() const
         const bool point = settings.mode == Mode::Point;
         return {"Note speed     " + std::to_string(settings.speed) + "%",
                 point ? "Laser Height     " + std::to_string(settings.laserHeightCm()) + " cm" :
-                        "Wrist range     " + std::to_string(settings.range) + " deg",
+                        std::string(settings.mode == Mode::Knob ? "Knob range     " : "Wrist range     ") +
+                        std::to_string(settings.range) + " deg",
                 point ? "Reset Height" : "Dead zone     " + std::to_string(settings.deadZone) + " deg",
                 "Timing     " + std::to_string(settings.offsetMs) + " ms",
                 std::string("Laser   ") + settings.modeName(), "Back"};
     }
     case Page::Ready: return {std::string("Start ") + Chart::name(full),
-                              std::string(full ? "Laser mode    " : "Laser preview    ") + settings.modeName(), "Back"};
+                              std::string(full ? "Laser mode    " : "Laser preview    ") + settings.modeName(),
+                              "Rehearse lasers", "Back"};
     case Page::Paused: return {ready() ? "Resume" : "Resume unavailable", "Restart", "Song select"};
     case Page::Results: return {"Retry", "Song select", "Home"};
     default: return {};
@@ -198,7 +222,7 @@ float Game::rowY(int index) const
     float top = page == Page::Home ? 0.26f : 0.15f;
     if (page == Page::Settings) top = 0.27f;
     if (page == Page::Help) top = -0.46f;
-    if (page == Page::Ready) top = -0.095f;
+    if (page == Page::Ready) return -0.070f - index*0.14f;
     if (page == Page::Results) top = -0.08f;
     if (page == Page::Songs) return 0.19f - index*0.235f;
     return top - index * (page == Page::Settings ? 0.152f : 0.175f);
@@ -207,6 +231,7 @@ float Game::rowY(int index) const
 float Game::rowHalfHeight(int index) const
 {
     if (page == Page::Songs && index < 2) return 0.10f;
+    if (page == Page::Ready) return 0.060f;
     return page == Page::Settings ? 0.065f : 0.073f;
 }
 
@@ -265,7 +290,7 @@ void Game::selectRow(int row)
 
 void Game::show(Page next)
 {
-    if (next == Page::Ready || next == Page::Settings)
+    if ((next == Page::Ready && page != Page::Rehearsal) || next == Page::Settings)
     {
         calibrated = manualCenter = false;
         centerFeedback = 0;
@@ -349,7 +374,12 @@ void Game::activate()
         else adjust(selected,1);
         break;
     case Page::Ready:
-        if (selected == 2) show(Page::Songs);
+        if (selected == 3) show(Page::Songs);
+        else if (selected == 2)
+        {
+            show(Page::Rehearsal);
+            restartRehearsal();
+        }
         else if (selected == 1) adjust(4,1);
         else start();
         break;
@@ -361,6 +391,58 @@ void Game::activate()
         break;
     default: show(Page::Home);
     }
+}
+
+std::array<float,2> Game::rehearsalTargets() const
+{
+    // One position per beat: left hand, right hand, then opposing reversals.
+    static constexpr float positions[][2] = {
+        {0,0}, {0,0}, {-0.35f,0}, {-0.7f,0}, {-0.35f,0}, {0,0},
+        {0,0.35f}, {0,0.7f}, {0,0.35f}, {0,0},
+        {-0.55f,0.55f}, {0.55f,-0.55f}, {-0.55f,0.55f}, {0.55f,-0.55f},
+        {-0.55f,0.55f}, {0,0}, {0,0}
+    };
+    static_assert((std::size(positions)-1)*Beat == RehearsalDuration);
+    if (rehearsalTime >= RehearsalDuration) return {};
+    const float beat = rehearsalTime/Beat;
+    const int i = int(beat);
+    std::array<float,2> target;
+    for (int h = 0; h < 2; ++h)
+        target[h] = positions[i][h] + (beat-i)*(positions[i+1][h]-positions[i][h]);
+    return target;
+}
+
+void Game::restartRehearsal()
+{
+    rehearsalTime = 0;
+    centerFeedback = 0;
+    if (ready() && (!manualCenter || settings.relativeLasers())) recenter();
+}
+
+void Game::rehearse(const Input& previous)
+{
+    // No menu hover, song clock, session or judgments. Keep the actual hand
+    // response separate from the targets, including when they coincide.
+    if (!armed) { lastPose = input.grips; residual = {}; }
+    if (ready()) track();
+    if (!armed)
+    {
+        armed = !input.down[Input::A] && !input.down[Input::X] && !input.back && !input.center;
+        return;
+    }
+    if (input.back && !previous.back) { show(Page::Ready); return; }
+    if (input.down[Input::X] && !previous.down[Input::X])
+    {
+        adjust(4,1);
+        restartRehearsal();
+        return;
+    }
+    if (input.down[Input::A] && !previous.down[Input::A])
+    {
+        restartRehearsal();
+        return;
+    }
+    if (ready()) rehearsalTime = std::min(RehearsalDuration,rehearsalTime+std::clamp(input.frameSeconds,0.f,0.1f));
 }
 
 void Game::suspend()
@@ -399,13 +481,15 @@ void Game::update(const Input& next, float audioSeconds)
     // Freeze before tracking can invalidate calibration or USC can judge this frame.
     if (page == Page::Playing && !tracked) { suspend(); return; }
     // Inactive actions can read as released, then reappear held on recovery.
-    if ((page == Page::Paused || page == Page::Ready) && (left != hadLeft || right != hadRight))
+    if ((page == Page::Paused || page == Page::Ready || page == Page::Rehearsal) &&
+        (left != hadLeft || right != hadRight))
     {
         resetStick();
         armed = false;
     }
     centered = input.center && !previous.center && tracked &&
-               (page == Page::Playing || page == Page::Ready || (page == Page::Paused && armed));
+               (page == Page::Playing || page == Page::Ready ||
+                ((page == Page::Paused || page == Page::Rehearsal) && armed));
     if (centered)
     {
         recenter();
@@ -413,6 +497,7 @@ void Game::update(const Input& next, float audioSeconds)
         centerFeedback = 0.72f;
         pulse = {0.24f,0.24f};
     }
+    if (page == Page::Rehearsal) { rehearse(previous); return; }
     if (page == Page::Playing || page == Page::Ready) track();
     if (page == Page::Playing)
     {

@@ -145,6 +145,22 @@ void Scene::menu(const Game& game)
          {-0.93f,-0.70f,PanelZ},ink,229);
     rect(-0.46f,0.70f,0.94f,0.006f,cyan);
     rect(0.47f,0.70f,0.92f,0.006f,pink);
+    if (page == Page::Rehearsal)
+    {
+        menuText(0,0.575f,0.060f,"Laser rehearsal",ice);
+        menuText(0,0.46f,0.038f,std::string(game.settings.modeName()) + "    /    No score",gold);
+        menuText(0,0.365f,0.035f,game.settings.modeTip(),ice);
+        menuText(0,0.27f,0.033f,"A   Repeat     /     X   Mode     /     B   Get ready",muted);
+        menuText(0,0.175f,0.032f,game.centerFeedback > 0 ? "Hands centered" :
+                 "Click either stick to center. Match dots to rings.",ice);
+        const char* cue = !game.ready() ? "Paused: bring both controllers into view" :
+                          game.rehearsalTime >= Game::RehearsalDuration ? "Done! Press A to repeat" :
+                          game.rehearsalTime < 5*Beat ? "Left hand" :
+                          game.rehearsalTime < 9*Beat ? "Right hand" : "Both hands: reverse";
+        menuText(0,0.065f,0.042f,cue,gold);
+        rehearsal(game);
+        return;
+    }
     const char* headings[] = {"", "Afterglow", "How to play", "Settings", "Get ready",
                               "", "Paused", "Results", ""};
     if (page != Page::Home)
@@ -197,13 +213,10 @@ void Scene::menu(const Game& game)
         break;
     case Page::Ready:
     {
-        const char* tip = game.settings.mode == Mode::Arc ? "Trace the arcs. Swipe along fast turns." :
-                          game.settings.mode == Mode::Point ? "Aim both pointers at the lasers on the white line" :
-                          game.settings.mode == Mode::Dial ? "Turn in the direction of the laser" :
-                          "Roll each wrist to match its laser position";
         menuText(0,0.46f,0.046f,std::string(Chart::name(game.full)) + "    /    " + duration(game.full) +
                  "    /    " + chartControls(game.full),chartColor(game.full));
-        menuText(0,0.36f,0.035f,game.full ? tip : "Count four beats, then press notes on the white line",ice);
+        menuText(0,0.36f,0.035f,game.full || game.selected == 2 ? game.settings.modeTip() :
+                 "Count four beats, then press notes on the white line",ice);
         for (int h = 0; h < 2; ++h)
         {
             float x = h ? 0.36f : -0.36f;
@@ -216,8 +229,10 @@ void Scene::menu(const Game& game)
                              game.centerFeedback > 0 ? "Hands centered" :
                              "Click either stick to center hands";
         const char* action;
-        if (game.selected == 2)
+        if (game.selected == 3)
             action = "A or B   Back to song select";
+        else if (game.selected == 2)
+            action = "A   Rehearse for 8 seconds     /     No score";
         else if (game.selected == 1)
             action = "A or X   Change laser mode     /     B   Back";
         else
@@ -264,7 +279,7 @@ void Scene::menu(const Game& game)
     default: break;
     }
     if ((page == Page::Paused && game.handReady(0)) || page == Page::Ready)
-        menuText(0,page == Page::Paused ? -0.50f : -0.59f,0.032f,
+        menuText(0,page == Page::Paused ? -0.50f : -0.62f,0.032f,
                  "Stick left / right     Note speed " + std::to_string(game.settings.speed) + "%",muted);
 
     const float x = game.rowX(), w = game.rowWidth()/2;
@@ -326,6 +341,71 @@ void Scene::menu(const Game& game)
         ring(p,0.025f,0.007f,ink,255);
         ring(p,0.021f,0.005f,ice,255);
         rect(p.x,p.y,0.009f,0.009f,ice);
+    }
+}
+
+void Scene::rehearsal(const Game& game)
+{
+    const auto targets = game.rehearsalTargets();
+    const bool point = game.settings.mode == Mode::Point;
+    const bool arc = game.settings.mode == Mode::Arc;
+    if (point)
+    {
+        // Draw directly on the gameplay aim plane, not a second menu plane.
+        const float y = game.settings.strikeY();
+        quad({-LaneRadius,y+0.004f,StrikeZ},{LaneRadius,y+0.004f,StrikeZ},
+             {LaneRadius,y-0.004f,StrikeZ},{-LaneRadius,y-0.004f,StrikeZ},ice);
+    }
+    for (int h = 0; h < 2; ++h)
+    {
+        const unsigned color = handColor[h];
+        const float x = h ? 0.43f : -0.43f;
+        text(x,-0.062f,0.035f,h ? "Right" : "Left",color);
+        const float t = targets[h];
+        Point target, actual;
+        bool visible = game.ready();
+        if (point)
+        {
+            target = {LaneRadius*t,game.settings.strikeY(),StrikeZ};
+            actual = game.input.aim[h];
+            visible = visible && actual.z == StrikeZ && std::abs(actual.x) < 0.70f &&
+                      actual.y < 0 && actual.y > -0.70f;
+        }
+        else
+        {
+            constexpr float span = 0.315f, base = -0.34f;
+            target = {x+span*t,base,PanelZ};
+            actual = {x+span*game.dial[h],base,PanelZ};
+            if (arc)
+            {
+                target.y += heightAt(t);
+                actual.x = x + span*std::clamp((game.input.hands[h].x-game.centers[h].x)/reach,-1.f,1.f);
+                actual.y += std::clamp(game.input.hands[h].y-game.centers[h].y,-0.16f,0.18f);
+                for (int i = -15; i <= 15; ++i)
+                    rect(x+span*i/15,base+heightAt(i/15.f),0.015f,0.008f,muted);
+            }
+            else
+            {
+                rect(x,base,2*span,0.009f,muted);
+                rect(x,base,0.006f,0.048f,muted);
+            }
+        }
+        // Nested sizes keep both hands distinguishable when Point rays cross.
+        const float radius = point && h ? 0.064f : 0.046f;
+        const bool matched = visible && std::hypot(actual.x-target.x,actual.y-target.y) < 0.045f;
+        if (matched) ring(target,radius+0.009f,0.005f,ice,210);
+        ring(target,radius,0.009f,color,255);
+        if (visible)
+        {
+            const float dot = point && !h ? 0.025f : 0.016f;
+            ring(actual,dot,dot,color,255);
+        }
+    }
+    if (!point)
+    {
+        rect(0,-0.59f,1.48f,0.012f,panel);
+        const float width = 1.48f*game.rehearsalTime/Game::RehearsalDuration;
+        rect(-0.74f+width/2,-0.59f,width,0.012f,gold);
     }
 }
 

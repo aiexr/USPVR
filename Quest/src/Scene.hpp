@@ -35,6 +35,7 @@ private:
     void hands(const Game& game, Point head, Rotation facing);
     void rect(float x, float y, float w, float h, unsigned color);
     void text(float x, float y, float size, const std::string& line, unsigned color, float depth = PanelZ);
+    void rehearsal(const Game& game);
     void highway(const Game& game);
     void menu(const Game& game);
 };

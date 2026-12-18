@@ -75,9 +75,10 @@ struct Input
     void setAim(int hand, Point origin);
 };
 
-enum class Page { Home, Songs, Help, Settings, Ready, Playing, Paused, Results, Quit };
-enum class Mode { Wrist, Dial, Arc, Point };
-constexpr int ModeCount = int(Mode::Point)+1;
+enum class Page { Home, Songs, Help, Settings, Ready, Playing, Paused, Results, Quit, Rehearsal };
+// Existing mode numbers are stored in Quest settings.
+enum class Mode { Wrist, Dial, Arc, Point, Knob };
+constexpr int ModeCount = int(Mode::Knob)+1;
 constexpr float reach = 0.155f;
 inline float heightAt(float x) { return 0.12f*x*x; }
 struct Settings
@@ -85,6 +86,8 @@ struct Settings
     int range = 30, deadZone = 2, offsetMs = 0, speed = 100;
     Mode mode = Mode::Wrist;
     const char* modeName() const;
+    const char* modeTip() const;
+    bool relativeLasers() const { return mode == Mode::Dial || mode == Mode::Knob; }
     std::array<int, 2> best{};
 
     static constexpr int LaserHeightStepCm = 5;
@@ -143,6 +146,9 @@ public:
     std::array<bool, 6> buttons{};
     std::array<float, 2> dial{};
     float time = 0;
+    static constexpr float RehearsalDuration = 16*Beat;
+    float rehearsalTime = 0;
+    std::array<float,2> rehearsalTargets() const;
     Score score;
     Effects effects;
     std::array<float,2> pulse{};
@@ -176,6 +182,8 @@ private:
     bool calibrated = false, manualCenter = false;
     void recenter();
     void track();
+    void restartRehearsal();
+    void rehearse(const Input& previous);
     enum class Stick { Idle, Up, Down, Left, Right, Blocked };
     Stick stick = Stick::Idle;
     float repeatIn = 0;

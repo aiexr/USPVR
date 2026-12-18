@@ -73,12 +73,19 @@ From the Practice results, choose **Song select → Full mix** for the 50-second
 3. Play the opening buttons after the four-beat count-in. The first lasers arrive at **18 seconds**. Follow cyan with your left hand and pink with your right.
 4. At **34 seconds**, watch for buttons and lasers together. Keep tracing while you hit the notes.
 
+## Rehearse before starting
+
+On **Get ready** for either chart, choose **Rehearse lasers**. Match the cyan left dot and pink right dot to their rings. Start with the left hand, then the right, then reverse both together. The eight-second exercise has no score and doesn't start the song.
+
+Press **A** to repeat at any time, **X** to try the next mode, or **B** to return to **Get ready** with the same chart and mode. Click either stick to center your hands. Practice itself remains buttons only.
+
 ## Laser controls
 
 - **Wrist** maps each wrist angle to an absolute position. Roll back to neutral to return to the center.
 - **Dial** uses the direction and amount of each turn with USC's knob assist. You can keep turning past the preview edge.
 - **Arc** uses controller positions. Start with your hands apart in front of you. Follow each raised ribbon sideways and upward with the matching hand. Notes and ribbons at the same chart time share the same depth. Match position and height at the strike line. On fast turns, swipe in the direction of the ribbon for extra reach.
 - **Point** uses both controllers as pointers. Aim left at cyan and right at pink where each ribbon meets the white line. No button is needed for tracing. Keep the triggers and grips free for notes.
+- **Knob** turns each laser like a tabletop knob. Keep your hands in place and twist around a vertical axis. Looking down, turn clockwise to move right or counterclockwise to move left.
 
 In Arc and Point, a nearby ribbon glows. Your marker snaps onto it with a short pulse. Pull away to release it.
 
