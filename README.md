@@ -91,7 +91,7 @@ Press **A** to repeat at any time, **X** to try the next mode, or **B** to retur
 - **Point** uses both controllers as pointers. Aim left at cyan and right at pink where each ribbon meets the white line. No button is needed for tracing. Keep the triggers and grips free for notes.
 - **Knob** turns each laser like a tabletop knob. Keep your hands in place and twist around a vertical axis. Looking down, turn clockwise to move right or counterclockwise to move left.
 
-In Arc and Point, a nearby ribbon glows. Your marker snaps onto it with a short pulse. Pull away to release it.
+In Arc and Point, a nearby ribbon glows. Your marker snaps onto it with a short pulse. A **diamond** beside the ribbon means you're holding it. Follow the arrow as it changes direction. The diamond disappears as soon as you release, even if the ribbon is still close enough to glow.
 
 To change where you aim, choose **Settings**, select the **Point** tile, then flick the left stick sideways on **Laser Height**. The white line and ribbons move together in 5 cm steps, up to 15 cm above or below the default. **Reset Height** restores the original position.
 

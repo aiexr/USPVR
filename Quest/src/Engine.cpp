@@ -100,7 +100,7 @@ void Game::start()
         lastPose = input.grips;
         dial = movement = residual = {};
     }
-    contactTime = hitTime = {-10,-10};
+    hitTime = {-10,-10};
     lasers = {};
     onPath = {};
     score = {};
@@ -209,17 +209,14 @@ void Game::tick()
     session->controls.Update(buttons,knobs);
     usc.Tick(dt);
     for (int h = 0; h < 2; ++h)
-        pulse[h] = std::max(pulse[h],session->pulses[h]);
-    for (int h = 0; h < 2; ++h)
     {
+        pulse[h] = std::max(pulse[h],session->pulses[h]);
+        // Only button hits leave sparks. Laser feedback follows USC contact
+        // on this frame, never the previous capture or a recenter pulse.
+        if (session->pulses[h]) hitTime[h] = time;
         lasers[h] = usc.laserPositions[h]*2-1;
-        bool held = usc.IsLaserHeld(h);
-        if (pulse[h]) hitTime[h] = time;
-        if (held)
-        {
-            if (!onPath[h]) pulse[h] = 0.25f;
-            contactTime[h] = time;
-        }
+        const bool held = usc.IsLaserHeld(h);
+        if (held && !onPath[h]) pulse[h] = 0.25f;
         onPath[h] = held;
     }
     effects = {};

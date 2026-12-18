@@ -207,7 +207,7 @@ public:
     std::array<float,2> pulse{};
     std::array<float,2> lasers{}, proximity{};
     std::array<Point,2> centers{};
-    std::array<float,2> movement{}, contactTime{-10,-10}, hitTime{-10,-10};
+    std::array<float,2> movement{}, hitTime{-10,-10};
     std::array<bool,2> onPath{};
     bool handReady(int hand) const;
     bool ready() const { return handReady(0) && handReady(1); }

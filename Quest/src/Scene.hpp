@@ -33,6 +33,7 @@ private:
     void modeIcon(Mode mode, float x, float y, unsigned color);
     void backdrop(const Game& game);
     void trails(const Game& game, const TrackLayout& layout);
+    void captureMark(Point target, float width, const Sweep& sweep, bool rightSide, Mode mode);
     void hands(const Game& game, Point head, Rotation facing);
     void rect(float x, float y, float w, float h, unsigned color);
     void text(float x, float y, float size, const std::string& line, unsigned color, float depth = PanelZ);

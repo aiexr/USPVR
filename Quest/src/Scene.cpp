@@ -710,10 +710,42 @@ void Scene::highway(const Game& game)
     }
 }
 
+// Keep the center open for the aim ring and notes. Put each hand's badge
+// on its own side so both remain visible when the ribbons meet.
+void Scene::captureMark(Point target, float width, const Sweep& sweep, bool rightSide, Mode mode)
+{
+    target.x += (rightSide ? 1.95f : -1.95f)*width;
+    // Arc rises from the deck: placing its badge below the ribbon makes it
+    // pass through the opaque strike line. Keep the entire diamond above it.
+    target.y += (mode == Mode::Arc ? 1.35f : -0.92f)*width;
+    auto p = [&](float x, float y) -> Point {
+        return {target.x+x*width,target.y+y*width,target.z};
+    };
+    auto diamond = [&](float radius, unsigned color) {
+        quad(p(-radius,0),p(0,radius),p(radius,0),p(0,-radius),color);
+    };
+    diamond(0.78f,handColor[sweep.hand]);
+    diamond(0.62f,ink);
+    // Read the current segment, not the player's smoothed motion. The arrow
+    // flips on the exact turn frame, even during magnetic retention.
+    if (sweep.from == sweep.to)
+        diamond(0.29f,ice);
+    else
+    {
+        const float d = sweep.to > sweep.from ? 1.f : -1.f;
+        for (float side : {-1.f,1.f})
+            quad(p(-0.22f*d,side*0.31f),p(0.02f*d,side*0.31f),
+                 p(0.35f*d,0),p(0.06f*d,0),ice);
+    }
+}
+
 // Both eyes see the same faceted ribbon in world space.
 void Scene::trails(const Game& game, const TrackLayout& layout)
 {
-    bool arc = game.settings.mode == Mode::Arc;
+    const bool arc = game.settings.mode == Mode::Arc;
+    const float width = arc ? 0.027f : 0.047f;
+    const Sweep* captured[2]{};
+    Point targets[2];
     for (auto it = game.chart.sweeps.rbegin(); it != game.chart.sweeps.rend(); ++it)
     {
         const auto& sweep = *it;
@@ -728,7 +760,6 @@ void Scene::trails(const Game& game, const TrackLayout& layout)
             p.y += 0.12f*std::sin(d*3.14159f);
             return p;
         };
-        const float width = arc ? 0.027f : 0.047f;
         auto offset = [](Point p, float x, float y) -> Point { return {p.x+x,p.y+y,p.z}; };
         int count = 1+int((end-begin)*48);
         Point far = path(end);
@@ -766,9 +797,18 @@ void Scene::trails(const Game& game, const TrackLayout& layout)
         if (begin == 0)
         {
             ring(far,width*1.5f,width*0.30f,handColor[h],245);
-            if (game.onPath[h]) ring(far,width*1.9f,width*0.13f,ice,220);
+            if (game.onPath[h])
+            {
+                captured[h] = &sweep;
+                targets[h] = far;
+            }
         }
     }
+    // Composite after both ribbons, but before the strike line and notes.
+    // When the hands cross, keep the badges outside the pair of targets.
+    const bool crossed = captured[0] && captured[1] && targets[0].x > targets[1].x;
+    for (int h = 0; h < 2; ++h)
+        if (captured[h]) captureMark(targets[h],width,*captured[h],(h == 1) != crossed,game.settings.mode);
 }
 
 void Scene::hands(const Game& game, Point head, Rotation facing)
@@ -818,15 +858,14 @@ void Scene::hands(const Game& game, Point head, Rotation facing)
                 ring(layout.arc(game.centers[h],x,0),0.005f,0.004f,color,145);
             }
         }
-        float glow = active ? 1.f : playing ?
-            std::max(0.f,1-(game.time-std::max(game.hitTime[h],game.contactTime[h]))/0.23f) : 0;
+        const float hitGlow = playing ? std::max(0.f,1-(game.time-game.hitTime[h])/0.23f) : 0;
         const size_t first = vertices.size();
-        ring(p,0.026f+0.013f*glow,0.006f,color,190);
+        ring(p,0.026f+0.013f*(active ? 1.f : hitGlow),0.006f,color,190);
         ring(p,0.019f,0.002f,ice,200);
         float angle = game.dial[h]*2.2f;
         ring({p.x+0.026f*std::sin(angle),p.y+0.026f*std::cos(angle),p.z},
              0.005f,0.005f,ice,240);
-        if (glow > 0)
+        if (hitGlow > 0)
         {
             for (int i = 0; i < 9; ++i)
             {
@@ -834,7 +873,7 @@ void Scene::hands(const Game& game, Point head, Rotation facing)
                 float a = i*2.4f+game.time*4;
                 float r = 0.035f+0.05f*phase;
                 Point spark{p.x+r*std::cos(a),p.y+r*std::sin(a),p.z-phase*0.08f};
-                float w = 0.004f*glow;
+                float w = 0.004f*hitGlow;
                 quad({spark.x-w,spark.y,spark.z},{spark.x,spark.y+w*2,spark.z},
                      {spark.x+w,spark.y,spark.z},{spark.x,spark.y-w*2,spark.z},i%2 ? color : ice,
                      uint8_t(255*(1-phase)));

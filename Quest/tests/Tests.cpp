@@ -1227,8 +1227,8 @@ static void trackingExits(const Chart& chart, bool full, Mode mode)
     }
 }
 
-// Measure the opaque pointer rings on the aim plane, excluding the deck
-// rails that extend into the distance and the translucent ribbon glow.
+// Measure the opaque pointer rings on the aim plane, excluding deck rails,
+// ribbon glow and the wider diamond spanning the capture badge.
 static void checkPointMarkers(const Scene& scene, Point left, Point right)
 {
     for (int h = 0; h < 2; ++h)
@@ -1238,7 +1238,8 @@ static void checkPointMarkers(const Scene& scene, Point left, Point right)
         {
             const auto& v = scene.vertices[i];
             if (v.a != 255 || v.r != (h ? 255 : 84) || v.position.z != StrikeZ ||
-                scene.vertices[i+2].position.z != StrikeZ) continue;
+                scene.vertices[i+2].position.z != StrikeZ ||
+                std::abs(scene.vertices[i+2].position.x-v.position.x) > 0.02f) continue;
             minX = std::min(minX,v.position.x);
             maxX = std::max(maxX,v.position.x);
             minY = std::min(minY,v.position.y);
@@ -1467,6 +1468,61 @@ static float laserAt(const Chart& chart, int hand, float time)
     return it->at(time);
 }
 
+// Project the actual opaque strike strip and arrow quads into each eye.
+// The strip is drawn later, so even coplanar-looking marks can be covered.
+static void checkStrikeClearance(const Scene& scene, size_t badge, Mode mode)
+{
+    for (size_t i = badge+24; i+5 < scene.vertices.size(); i += 6)
+    {
+        const auto& a = scene.vertices[i];
+        const auto& b = scene.vertices[i+1];
+        if (a.a != 255 || a.r != 238 || a.g != 253 || a.b != 255 ||
+            std::abs(b.position.x-a.position.x-0.96f) > 0.00001f) continue;
+        for (float eye : {-0.035f,0.035f})
+        {
+            auto project = [eye](Point p) -> Point { return {(p.x-eye)/-p.z,p.y/-p.z,0}; };
+            const auto low = project(a.position), high = project(scene.vertices[i+2].position);
+            for (size_t j = badge+12; j < badge+24; ++j)
+            {
+                const auto v = project(scene.vertices[j].position);
+                if (v.x < low.x || v.x > project(b.position).x) continue;
+                require(mode == Mode::Arc ? v.y > high.y : v.y < low.y,
+                        "both eyes see the entire capture arrow clear of the strike line");
+            }
+        }
+        return;
+    }
+    require(false,"expected a rendered strike line after the laser badges");
+}
+
+// Read the arrow tips on the strike plane. A proximity halo alone must
+// never produce a capture diamond, including the first frame after release.
+static std::array<int,2> captureDirections(const Game& game)
+{
+    Scene scene;
+    scene.draw(game);
+    std::array<int,2> direction{};
+    const float z = TrackLayout(game).deck(0,0).z;
+    for (size_t i = 0; i+23 < scene.vertices.size(); i += 6)
+    {
+        const auto& a = scene.vertices[i];
+        const auto& b = scene.vertices[i+1];
+        const auto& c = scene.vertices[i+2];
+        if (a.position.z != z || c.position.z != z || a.position.y != c.position.y ||
+            b.position.y <= a.position.y || c.position.x-a.position.x < 0.03f ||
+            (a.r != 84 && a.r != 255)) continue;
+        const int h = a.r == 84 ? 0 : 1;
+        require(!direction[h],"one compact capture badge per hand");
+        const float center = (a.position.x+c.position.x)/2;
+        const auto& tip = scene.vertices[i+14];
+        require(tip.position.z == z && tip.r == 238 && tip.position.x > a.position.x &&
+                tip.position.x < c.position.x,"contrasting arrow stays inside the capture diamond");
+        checkStrikeClearance(scene,i,game.settings.mode);
+        direction[h] = tip.position.x > center ? 1 : -1;
+    }
+    return direction;
+}
+
 static int assistRun(const Chart& chart, Mode mode, int cm)
 {
     Game game(chart);
@@ -1498,7 +1554,8 @@ static int assistRun(const Chart& chart, Mode mode, int cm)
         }
     };
     follow(0,0.31f);
-    require(!game.onPath[0] && game.proximity[0] > 0,"ordinary near miss glows without snapping");
+    require(!game.onPath[0] && game.proximity[0] > 0 && !captureDirections(game)[0],
+            "ordinary near miss glows without showing capture");
     follow(1,0.28f);
     require(game.onPath[0] && game.pulse[0] > 0 &&
             std::abs(game.lasers[0]-laserAt(chart,0,game.time)) < 0.02f,
@@ -1516,10 +1573,14 @@ static int assistRun(const Chart& chart, Mode mode, int cm)
     follow(94,0.95f);
     follow(95,0.34f);
     require(game.onPath[0],"early reversal captures outside the ordinary radius");
+    follow(99,0.43f);
+    require(captureDirections(game)[0] == 1,"retained contact points right approaching the turn");
     follow(100,0.43f);
-    require(game.onPath[0],"turn forgiveness retains a nearby hand through the node");
+    require(game.onPath[0] && captureDirections(game)[0] == -1,
+            "turn forgiveness retains contact and flips the arrow at the node");
     follow(101,0.50f);
-    require(!game.onPath[0],"deliberate disengagement overrides turn forgiveness");
+    require(!game.onPath[0] && game.proximity[0] > 0 && !captureDirections(game)[0],
+            "release removes the badge immediately even inside the glow radius");
     follow(104,0.41f);
     require(!game.onPath[0] && game.proximity[0] > 0,"near miss cannot acquire beyond turn radius");
     follow(105,0.34f);
@@ -1539,8 +1600,65 @@ static int assistRun(const Chart& chart, Mode mode, int cm)
     return points;
 }
 
+static void extendedArcVisibility(const Chart& chart)
+{
+    Game game(chart);
+    startFull(game,Mode::Arc);
+    auto in = rest();
+    in.frameSeconds = 1.f/90;
+    for (auto& hand : in.hands) { hand.z = -0.75f; hand.y = -0.40f; }
+    in.center = true;
+    game.update(in,0);
+    in.center = false;
+    // Follow the first ribbon from the low center through the raised turn
+    // and back. The old badge crossed the line partway up each slope.
+    for (int frame = 1; frame < 20*90; ++frame)
+    {
+        const float t = frame/90.f;
+        if (t >= 18)
+        {
+            const float x = laserAt(chart,0,t);
+            in.hands[0].x = game.centers[0].x+reach*x;
+            in.hands[0].y = game.centers[0].y+heightAt(x);
+        }
+        game.update(in,t);
+        if (t >= 18) require(captureDirections(game)[0] == (t < 19 ? 1 : -1),
+                             "extended Arc arrow stays visible through reversal");
+    }
+}
+
+static void pairedCaptureTests(const Chart& chart, Mode mode)
+{
+    Game game(chart);
+    startFull(game,mode);
+    auto in = rest();
+    for (int i = 0; i < 42*72; ++i) game.update(in,i/72.f);
+    for (int frame = 0; frame < 4; ++frame)
+    {
+        const float t = 42+frame/72.f;
+        for (int h = 0; h < 2; ++h)
+        {
+            const float x = laserAt(chart,h,t);
+            const float gap = frame == h+1 ? 0.45f : 0.f;
+            if (mode == Mode::Point) in.aim[h] = {LaneRadius*(x+gap),StrikeY,StrikeZ};
+            else
+            {
+                in.hands[h].x = game.centers[h].x + reach*(x+gap);
+                in.hands[h].y = game.centers[h].y + heightAt(x);
+            }
+        }
+        game.update(in,t);
+        const auto arrows = captureDirections(game);
+        require(arrows[0] == (frame == 1 ? 0 : -1) && arrows[1] == (frame == 2 ? 0 : 1),
+                "crossing ribbons show independent captures, releases and reacquisitions");
+    }
+}
+
 static void turnAssistTests(const Chart& chart)
 {
+    extendedArcVisibility(chart);
+    pairedCaptureTests(chart,Mode::Arc);
+    pairedCaptureTests(chart,Mode::Point);
     assistRun(chart,Mode::Arc,0);
     const int baseline = assistRun(chart,Mode::Point,0);
     for (int cm : {-15,-10,-5,5,10,15})
@@ -1575,11 +1693,12 @@ static void turnAssistTests(const Chart& chart)
         game.update(in,t);
         return game.onPath[hand];
     };
-    require(probe(420,0,0.36f),"capture before the first rapid reversal");
+    require(probe(420,0,0.36f) && captureDirections(game)[0] == 1,"capture before the first rapid reversal");
     for (int i = 421; i <= 424; ++i)
         require(probe(i,0,0.43f),"retain continuous contact approaching the rapid reversal");
-    require(!probe(425,0,0.49f),"rapid reversal cannot retain a distant hand");
-    require(probe(444,0,0.35f),"nearest upcoming reversal supplies the margin");
+    require(!probe(425,0,0.49f) && !captureDirections(game)[0],"rapid reversal cannot retain a distant hand");
+    require(probe(444,0,0.35f) && captureDirections(game)[0] == -1,
+            "nearest upcoming reversal supplies the margin and reacquisition points left");
     require(probe(456,0,0.35f),"nearest preceding reversal supplies the margin");
     require(!probe(462,0,0.36f),"overlapping reversal windows do not stack");
     require(probe(475,0,0.39f),"rapid reversal retains its own capture window");
