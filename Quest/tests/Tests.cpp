@@ -236,23 +236,26 @@ static void menuFeedback(int hz)
     require(draw(2) == focused,"new selection cancels the old confirmation");
 }
 
+// Recover visible glyphs from the atlas, ignoring spaces (no geometry).
+static std::string drawText(Scene& scene, const Game& game)
+{
+    scene.draw(game);
+    std::string text;
+    for (size_t i = 0; i < scene.vertices.size(); i += 6)
+    {
+        const auto& v = scene.vertices[i];
+        if (v.u >= 0) text += char(32 + int(v.u*16) + 16*int(v.v*6));
+    }
+    return text;
+}
+
 static void songCards(const Chart& chart)
 {
     Game game(chart);
     game.settings.best = {123456,987654};
     Scene scene;
     scene.advance.fill(36);
-    // Recover visible glyphs from the atlas, ignoring spaces (no geometry).
-    auto visibleText = [&] {
-        scene.draw(game);
-        std::string text;
-        for (size_t i = 0; i < scene.vertices.size(); i += 6)
-        {
-            const auto& v = scene.vertices[i];
-            if (v.u >= 0) text += char(32 + int(v.u*16) + 16*int(v.v*6));
-        }
-        return text;
-    };
+    auto visibleText = [&] { return drawText(scene,game); };
     step(game);
     game.update(rest(),0);
     auto text = visibleText();
@@ -518,6 +521,71 @@ static void rehearsalTests(const Chart& chart)
     step(game,0,true);
     require(game.page == Page::Ready && game.full && game.settings.mode == Mode::Knob,
             "return retains chart and rehearsed mode");
+}
+
+static void countInTests(const Chart& chart, bool full, int hz)
+{
+    Game game(chart);
+    game.settings.speed = hz == 72 ? 50 : hz == 90 ? 100 : 250;
+    step(game);
+    if (full) step(game,-1);
+    step(game);
+    step(game);
+    Scene scene;
+    scene.advance.fill(36);
+    Input in = rest();
+    in.frameSeconds = 1.f/hz;
+    auto check = [&](int remaining) {
+        const auto text = drawText(scene,game);
+        if (remaining)
+            require(text.find(std::to_string(remaining)+"First:Leftgrip") != std::string::npos &&
+                    text.find("COMBO") == std::string::npos,"count and opening control match the song beat");
+        else
+            require(text.find("First:") == std::string::npos && text.find("COMBO") != std::string::npos,
+                    "play immediately replaces the countdown with the normal HUD");
+    };
+    check(4);
+    for (int frame = 0; frame < 2*hz; ++frame)
+    {
+        game.update(in,frame/float(hz));
+        if (frame%(hz/2) == 0 || (frame+1)%(hz/2) == 0) check(4-frame/(hz/2));
+    }
+    // The first note still has its ordinary white face on the approaching deck.
+    const Point edge = TrackLayout(game).deck(-0.255f,2.f-game.time);
+    bool visible = false;
+    for (size_t i = 0; i < scene.vertices.size(); i += 6)
+    {
+        const auto& a = scene.vertices[i];
+        const auto& b = scene.vertices[i+1];
+        if (a.r == 238 && a.g == 253 && a.b == 255 && std::abs(a.position.z-edge.z) < 0.00001f &&
+            std::abs((a.position.x+b.position.x)/2-edge.x) < 0.00001f) visible = true;
+    }
+    require(visible,"count-in keeps the opening note visible");
+    in.down[Input::LeftGrip] = true;
+    game.update(in,2.f);
+    check(0);
+    require(game.score.perfect == 1 && game.score.combo == 1 &&
+            drawText(scene,game).find("CRITICAL") != std::string::npos,"first playable beat shows the judgment immediately");
+
+    for (int attempt = 0; attempt < 3; ++attempt)
+    {
+        game.suspend();
+        aim(game,1);
+        step(game);
+        require(game.page == Page::Playing && game.full == full && game.score.combo == 0,"restart keeps the chart and resets combo");
+        check(4);
+        in.down[Input::LeftGrip] = false;
+        game.update(in,1.1f); // Dropped frames skip directly to the audible beat.
+        check(2);
+        game.update(in,1.1f);
+        check(2);
+        if (attempt == 0) continue; // Retry before the countdown has finished.
+        in.down[Input::LeftGrip] = attempt == 1;
+        game.update(in,attempt == 1 ? 1.98f : 2.f+1.f/hz);
+        check(0);
+        if (attempt == 1) require(game.score.perfect == 1,"early valid hit is not hidden by the countdown");
+        else require(game.score.perfect == 0 && game.score.miss == 0,"late frame clears the cue even without a hit");
+    }
 }
 
 static void perfectRun(const Chart& chart, bool full, int hz, Mode mode = Mode::Wrist)
@@ -1368,6 +1436,8 @@ int main()
         swipeTest(chart,hz,0,21.375f,-1,false);
         swipeTest(chart,hz,0,21.375f,0,false);
         swipeTest(chart,hz,0,18.625f,1,false);
+        countInTests(chart,false,hz);
+        countInTests(chart,true,hz);
         perfectRun(chart,false,hz);
         perfectRun(chart,true,hz,Mode::Point);
         perfectRun(chart,true,hz);

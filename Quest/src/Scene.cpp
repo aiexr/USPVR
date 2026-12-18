@@ -471,6 +471,31 @@ Point TrackLayout::arc(Point center, float x, float seconds) const
     return p;
 }
 
+void Scene::countIn(const Game& game)
+{
+    // Sample the same calibrated clock as the approaching notes. A late frame
+    // goes straight to the current beat; no animation state survives a retry.
+    const float beats = std::max(0.f,game.time)/Beat;
+    const int current = int(beats);
+    const int remaining = CountInBeats-current;
+    const unsigned accent = remaining == 1 ? cyan : gold;
+    text(0,0.515f,0.075f,std::to_string(remaining),accent);
+    for (int i = 0; i < CountInBeats; ++i)
+    {
+        const float x = (i-(CountInBeats-1)*0.5f)*0.093f;
+        rect(x,0.422f,0.078f,0.014f,i < current ? muted : panel);
+        if (i == current)
+        {
+            const float width = 0.078f*(1-(beats-current));
+            rect(x-0.039f+width/2,0.422f,width,0.014f,accent);
+        }
+    }
+    // Keep the cue in the HUD, above the far end of the highway.
+    static constexpr const char* first[] = {"First: Left grip", "First: Left trigger", "First: Right trigger",
+                                             "First: Right grip", "First: X", "First: A"};
+    text(0,0.34f,0.036f,first[game.chart.notes.front().lane],remaining == 1 ? cyan : ice);
+}
+
 void Scene::highway(const Game& game)
 {
     const float ahead = game.ahead();
@@ -481,6 +506,7 @@ void Scene::highway(const Game& game)
         quad(track(x-width/2,t), track(x+width/2,t), track(x2+width/2,end), track(x2-width/2,end), color);
     };
     const float unit = ahead / 1.65f;
+    const bool counting = game.time < CountInDuration && game.score.last == Rating::None && !game.chart.notes.empty();
     strip(0,0,0.96f,0,ahead,ink);
     for (int i = -2; i <= 2; ++i) strip(i*0.17f,i*0.17f,0.006f,0,ahead,panel);
     for (float t = std::ceil(game.time/Beat)*Beat-game.time; t < ahead; t += Beat)
@@ -505,6 +531,9 @@ void Scene::highway(const Game& game)
             float t = std::max(0.f, note.start-game.time);
             if (note.end > note.start)
                 strip(x,x,width*0.72f,t,std::min(ahead,note.end-game.time),fx ? 0xad642b : 0x618ac4);
+            // Accent the first playable beat behind the normal note face.
+            if (counting && note.start == CountInDuration)
+                strip(x,x,width+0.018f,t,t+0.070f*unit,cyan);
             strip(x,x,width,t,t+0.052f*unit,fx ? 0x914710 : 0x718eb2);
             strip(x,x,width,t,t+0.036f*unit,fx ? gold : ice);
         }
@@ -531,8 +560,12 @@ void Scene::highway(const Game& game)
     text(-pitch,labelY-0.10f*scale,0.032f*scale,"X   FX",gold,depth);
     text(pitch,labelY-0.10f*scale,0.032f*scale,"A   FX",gold,depth);
     text(-0.47f,0.52f,0.04f,std::to_string(game.score.points),ice);
-    text(0,0.51f,0.065f,std::to_string(game.score.combo),ice);
-    text(0,0.435f,0.021f,"COMBO",muted);
+    if (counting) countIn(game);
+    else
+    {
+        text(0,0.51f,0.065f,std::to_string(game.score.combo),ice);
+        text(0,0.435f,0.021f,"COMBO",muted);
+    }
     text(0.48f,0.52f,0.035f,"Gauge " + std::to_string(int(game.score.gauge*100)) + "%",game.score.clear ? cyan : gold);
     float progress = std::clamp(game.time / game.chart.length(game.full),0.f,1.f);
     rect(0.48f,0.456f,0.30f,0.012f,panel);
@@ -542,9 +575,7 @@ void Scene::highway(const Game& game)
     rect((progress-1)/2,0.645f,progress,0.014f,cyan);
     if (game.centerFeedback > 0)
         text(0,0.742f,0.038f,"Hands centered",cyan);
-    if (game.time < 2)
-        text(0,0.35f,0.08f,std::to_string(std::min(4, int(std::ceil((2-game.time)/Beat)))),gold);
-    else if (game.time - game.score.lastTime < 0.32f)
+    if (game.score.last != Rating::None && game.time - game.score.lastTime < 0.32f)
     {
         const char* labels[] = {"","CRITICAL","NEAR","ERROR"};
         text(0,0.35f,0.045f,labels[int(game.score.last)],game.score.last == Rating::Miss ? pink : cyan);

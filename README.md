@@ -56,7 +56,7 @@ Try **How to play** to see all six controls light up without scoring. Tap the ou
 
 1. Choose **Play → Practice** for an 18-second button-only run, including the count-in. There are no lasers in Practice.
 2. On **Get ready**, check for **Practice / 18 sec / Buttons only**. Rest both hands comfortably and select **Start Practice**.
-3. Wait for the four-beat count-in, then press each note's control as the note reaches the white line.
+3. Watch the four-beat countdown above the lanes. The last count turns cyan. Press **left grip** when the first note reaches the white line, then follow the remaining notes.
 
 The four main lanes are arranged from left to right. Gold notes use the FX buttons.
 

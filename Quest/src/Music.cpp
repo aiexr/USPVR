@@ -9,7 +9,7 @@ namespace vr
 std::vector<float> synthesize(float duration)
 {
     constexpr float tau = 6.2831853f;
-    constexpr int beat = SampleRate / 2;
+    constexpr int beat = SampleRate * Beat;
     const int roots[] = {38, 34, 41, 36, 38, 34, 33, 36};
     const int lead[] = {74, 69, 65, 69, 72, 69, 77, 76, 74, 69, 65, 67, 69, 72, 69, 65};
     std::vector<float> samples(int((duration + 1) * SampleRate));
@@ -27,14 +27,14 @@ std::vector<float> synthesize(float duration)
     for (int b = 0; b < int(duration / Beat); ++b)
     {
         int start = b * beat;
-        if (b < 4)
+        if (b < CountInBeats)
         {
-            voice(start, beat / 4, b == 3 ? 88 : 81, 0.3f, 32);
+            voice(start, beat / 4, b == CountInBeats-1 ? 88 : 81, 0.3f, 32);
             continue;
         }
-        int bar = b / 4 - 1;
+        int bar = (b-CountInBeats) / 4;
         int root = roots[bar % 8];
-        int key = lead[(b - 4) % 16];
+        int key = lead[(b-CountInBeats) % 16];
         voice(start, beat, root, 0.21f, 3);
         voice(start, beat, key, 0.12f, 6);
         voice(start + beat * 3/4, beat, key, 0.04f, 7);

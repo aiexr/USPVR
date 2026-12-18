@@ -13,6 +13,8 @@ namespace vr
 {
 constexpr int SampleRate = 48000;
 constexpr float Beat = 0.5f;
+constexpr int CountInBeats = 4;
+constexpr float CountInDuration = CountInBeats * Beat;
 constexpr float PanelZ = -1.65f;
 constexpr float StrikeY = -0.34f, StrikeZ = -1.33f, LaneRadius = 0.34f;
 
