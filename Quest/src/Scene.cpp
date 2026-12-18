@@ -170,6 +170,18 @@ void Scene::modeIcon(Mode mode, float x, float y, unsigned color)
     }
 }
 
+void Scene::centerNotice(const Game& game, float y)
+{
+    // Stable, two-hand confirmation. Only the time bar changes, not the text
+    // position or the panel depth. Never place an overlay on the strike line.
+    constexpr float half = 0.40f;
+    rect(0,y,2*half,0.087f,ink);
+    text(0,y+0.005f,0.036f,"Hands centered",ice);
+    const float span = half*game.centerFeedback/Game::CenterDuration;
+    rect(-span/2,y-0.034f,span,0.006f,cyan);
+    rect(span/2,y-0.034f,span,0.006f,pink);
+}
+
 void Scene::menu(const Game& game)
 {
     const auto page = game.page;
@@ -194,8 +206,8 @@ void Scene::menu(const Game& game)
         menuText(0,0.46f,0.038f,std::string(game.settings.modeName()) + "    /    No score",gold);
         menuText(0,0.365f,0.035f,game.settings.modeTip(),ice);
         menuText(0,0.27f,0.033f,"A   Repeat     /     X   Mode     /     B   Get ready",muted);
-        menuText(0,0.175f,0.032f,game.centerFeedback > 0 ? "Hands centered" :
-                 "Click either stick to center. Match dots to rings.",ice);
+        if (game.centerFeedback > 0) centerNotice(game,0.175f);
+        else menuText(0,0.175f,0.032f,"Click either stick to center. Match dots to rings.",ice);
         const char* cue = !game.ready() ? "Paused: bring both controllers into view" :
                           game.rehearsalTime >= Game::RehearsalDuration ? "Done! Press A to repeat" :
                           game.rehearsalTime < 5*Beat ? "Left hand" :
@@ -335,9 +347,8 @@ void Scene::menu(const Game& game)
             rect(x+game.dial[h]*0.29f,0.25f,0.039f,0.059f,handColor[h]);
         }
         const bool ready = game.ready();
-        const char* status = !ready ? "Bring both controllers into view to start" :
-                             game.centerFeedback > 0 ? "Hands centered" :
-                             "Click either stick to center hands";
+        const char* status = ready ? "Click either stick or press Y to center" :
+                                     "Bring both controllers into view to start";
         const char* action;
         if (game.selected == 3)
             action = "A or B   Back to song select";
@@ -348,8 +359,9 @@ void Scene::menu(const Game& game)
         else
             action = ready ? "A   Start     /     X   Mode     /     B   Back" :
                              "X   Mode     /     B   Back";
-        menuText(0,0.145f,0.032f,std::string(game.full ? "Laser: " : "Preview: ") + game.settings.modeName() +
-                 "   /   " + status,gold);
+        if (game.centerFeedback > 0) centerNotice(game,0.145f);
+        else menuText(0,0.145f,0.032f,std::string(game.full ? "Laser: " : "Preview: ") + game.settings.modeName() +
+                      "   /   " + status,gold);
         menuText(0,0.049f,0.032f,action,ice);
         break;
     }
@@ -359,9 +371,10 @@ void Scene::menu(const Game& game)
             menuText(0,0.412f,0.036f,"Tracking lost. Bring both controllers into view.",gold);
             menuText(0,-0.39f,0.033f,"Resume and centering need both controllers",ice);
         }
+        else if (game.centerFeedback > 0) centerNotice(game,-0.39f);
         else
         {
-            const char* tip = "Click either stick to center hands";
+            const char* tip = "Click either stick or press Y to center";
             if (game.waitingForRelease())
             {
                 if (game.input.back) tip = "Release B, then press B to resume";
@@ -370,7 +383,6 @@ void Scene::menu(const Game& game)
                 else if (game.input.down[Input::RightTrigger] && !game.buttons[Input::RightTrigger])
                     tip = "Release the right trigger to continue";
             }
-            else if (game.centerFeedback > 0) tip = "Hands centered";
             else if (game.buttons[Input::RightTrigger] || game.buttons[Input::A])
                 tip = "Press B to resume without releasing notes";
             menuText(0,-0.39f,0.033f,tip,gold);
@@ -672,11 +684,7 @@ void Scene::hud(const Game& game, bool counting)
     rect(column,0.447f,bar,0.020f,panel);
     if (score.gauge > 0) rect(left+bar*score.gauge/2,0.447f,bar*score.gauge,0.020f,gaugeColor);
     rect(left+bar*0.70f,0.447f,0.006f,0.038f,ice);
-    if (game.centerFeedback > 0)
-    {
-        rect(0,0.756f,0.60f,0.083f,ink);
-        text(0,0.756f,0.038f,"Hands centered",cyan);
-    }
+    if (game.centerFeedback > 0) centerNotice(game,0.756f);
 }
 
 void Scene::highway(const Game& game)
@@ -855,7 +863,6 @@ void Scene::hands(const Game& game, Point head, Rotation facing)
         const bool active = playing && game.onPath[h];
         const unsigned color = handColor[h];
         auto hand = game.input.hands[h];
-        hand.y += 0.06f;
         if (playing && game.settings.mode == Mode::Point && game.full)
         {
             auto target = game.input.aim[h];
@@ -876,8 +883,24 @@ void Scene::hands(const Game& game, Point head, Rotation facing)
                 ring(target,radius-0.009f,0.003f,ice,220);
             }
         }
-        if (active && game.settings.mode == Mode::Arc)
-            hand = TrackLayout(game).arc(game.centers[h],game.lasers[h],0);
+        const bool arc = game.settings.mode == Mode::Arc && game.ready();
+        if (arc)
+        {
+            // Match trace(): each hand's neutral height maps to the same
+            // clamped strike line, even with uneven arm heights or reach.
+            const TrackLayout layout(game);
+            const auto& center = game.centers[h];
+            if (active) hand = layout.arc(center,game.lasers[h],0);
+            else
+            {
+                hand = layout.deck(hand.x,0);
+                hand.y += game.input.hands[h].y-center.y;
+            }
+            if (!playing)
+                for (int i = -10; i <= 10; ++i)
+                    ring(layout.arc(center,i/10.f,0),0.005f,0.004f,color,145);
+        }
+        else hand.y += 0.06f;
         // Keep the indicators distinct even with both hands against the headset.
         Point p = rotate(inverse(facing),{hand.x-head.x,hand.y-head.y,hand.z-head.z});
         float close = game.input.positioned[h] ? std::clamp((p.z+0.38f)/0.14f,0.f,1.f) : 1.f;
@@ -885,15 +908,6 @@ void Scene::hands(const Game& game, Point head, Rotation facing)
         p.x += ((h ? 0.235f : -0.235f)-p.x)*close;
         p.y += (-0.113f-p.y)*close;
         p.z += (-0.53f-p.z)*close;
-        if (game.settings.mode == Mode::Arc && game.page == Page::Ready && game.ready())
-        {
-            const TrackLayout layout(game);
-            for (int i = -10; i <= 10; ++i)
-            {
-                float x = i/10.f;
-                ring(layout.arc(game.centers[h],x,0),0.005f,0.004f,color,145);
-            }
-        }
         const float hitGlow = playing ? std::max(0.f,1-(game.time-game.hitTime[h])/0.23f) : 0;
         const size_t first = vertices.size();
         ring(p,0.026f+0.013f*(active ? 1.f : hitGlow),0.006f,color,190);

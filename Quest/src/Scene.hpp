@@ -37,6 +37,7 @@ private:
     void hands(const Game& game, Point head, Rotation facing);
     void rect(float x, float y, float w, float h, unsigned color);
     void text(float x, float y, float size, const std::string& line, unsigned color, float depth = PanelZ);
+    void centerNotice(const Game& game, float y);
     void rehearsal(const Game& game);
     void countIn(const Game& game);
     void hud(const Game& game, bool counting);

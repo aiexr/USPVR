@@ -77,7 +77,9 @@ struct Input
     std::array<Rotation, 2> grips{};
     std::array<Point, 2> hands{};
     std::array<bool,2> positioned{}, aimPositioned{};
-    bool center = false;
+    // Track each edge separately: a held stick must not mask the other one.
+    enum CenterButton : unsigned { LeftStick = 1, RightStick = 2, Y = 4 };
+    unsigned center = 0;
     float frameSeconds = 1.f / 72;
     std::array<bool, 2> tracked{};
     bool back = false;
@@ -189,6 +191,7 @@ public:
     bool full = false;
     bool ray = false;
     bool centered = false;
+    static constexpr float CenterDuration = 0.72f;
     float centerFeedback = 0;
     Input input;
     // Gameplay lanes exclude presses carried over from menu actions.

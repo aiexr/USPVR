@@ -638,6 +638,83 @@ static void modeSelectionTests(const Chart& chart)
     require(game.page == Page::Settings && game.settings.mode == Mode::Arc,"Ready choice survives return to Settings");
 }
 
+static void centerTests(const Chart& chart, int hz)
+{
+    Game game(chart);
+    game.settings.menu = {195,90};
+    game.settings.mode = Mode::Arc;
+    step(game);
+    step(game,-1);
+    step(game);
+    Input in = rest();
+    in.frameSeconds = 1.f/hz;
+    game.update(in,0);
+    Scene scene;
+    scene.advance.fill(39);
+    auto notice = [&] { return drawText(scene,game).find("Handscentered") != std::string::npos; };
+    require(!notice(),"automatic preview calibration is silent");
+    in.hands = {Point{-0.18f,-0.41f,-0.70f},Point{0.26f,-0.23f,-0.48f}};
+    in.center = Input::RightStick;
+    in.horizontal = 1;
+    in.setAim(1,{0.1f,game.rowY(2)*game.menuLayout().scale(),-0.4f},game.menuLayout());
+    game.update(in,0);
+    require(game.centered && game.pulse[0] > 0 && game.pulse[1] > 0 && notice(),
+            "right stick confirms both hands on the click frame");
+    const auto line = TrackLayout(game).deck(0,0);
+    for (int h = 0; h < 2; ++h)
+    {
+        bool found = false;
+        for (const auto& v : scene.vertices)
+        {
+            if (v.a != 190 || v.r != (h ? 255 : 84)) continue;
+            const auto p = v.position;
+            require(std::abs(p.z-line.z)<0.00001f &&
+                    std::hypot(p.x-in.hands[h].x,p.y-line.y) < 0.027f,
+                    "uneven Arc hands align with the common preview strike line");
+            found = true;
+        }
+        require(found,"both recentered hand markers visible");
+    }
+    for (int i = 0; i < hz; ++i)
+    {
+        game.update(in,0);
+        require(!game.centered && !game.pulse[0] && !game.pulse[1],"held stick cannot pulse again");
+    }
+    require(!notice(),"confirmation expires while held");
+    in.center |= Input::LeftStick;
+    game.update(in,0);
+    require(game.centered && notice(),"fresh left click works while right stick stays down");
+    in.center = 0;
+    game.update(in,0);
+    require(game.selected == 0 && game.settings.speed == 100 && game.settings.mode == Mode::Arc &&
+            game.menuLayout().distanceCm == 195 && game.menuLayout().scalePercent == 90,
+            "click deflection and ray motion cannot change the selected row, speed, mode or layout");
+    in.horizontal = 0;
+    in.down[Input::A] = true;
+    game.update(in,0);
+    const auto started = TrackLayout(game).deck(0,0);
+    require(game.page == Page::Playing && started.y == line.y && started.z == line.z,
+            "Start keeps the manually aligned deck");
+    in.down[Input::A] = false;
+    in.down[Input::LeftGrip] = true;
+    game.update(in,2.f);
+    in.center = Input::Y;
+    game.update(in,2.02f);
+    require(game.centered && notice() && game.time == 2.02f && game.score.combo == 1 && game.score.perfect == 1,
+            "Y confirms without breaking play or hiding the current judgment");
+    game.suspend();
+    in.center = 0;
+    game.update(in,0);
+    in.center = Input::LeftStick;
+    in.hands[0].z -= 0.1f;
+    game.update(in,0);
+    require(game.centered && notice() && game.page == Page::Paused && game.time == 2.02f &&
+            game.score.combo == 1 && game.centers[0].z == in.hands[0].z,"paused center is immediate and does not resume");
+    in.tracked[0] = false;
+    game.update(in,0);
+    require(!notice() && !game.centered,"tracking loss supersedes confirmation");
+}
+
 static void rehearsalTests(const Chart& chart)
 {
     Game game(chart);
@@ -664,7 +741,10 @@ static void rehearsalTests(const Chart& chart)
     in.grips = {yaw(178),yaw(-178)};
     in.center = true;
     advance(1);
-    require(game.centered && !game.dial[0] && !game.dial[1],"stick click centers rehearsal");
+    Scene scene;
+    scene.advance.fill(36);
+    require(game.centered && !game.dial[0] && !game.dial[1] &&
+            drawText(scene,game).find("Handscentered") != std::string::npos,"stick click centers rehearsal");
     in.center = false;
     in.grips = {yaw(-178),yaw(178)};
     advance(1);
@@ -1403,6 +1483,12 @@ static void pointHeightTests(const Chart& chart)
         in.setAim(0,{0,expectedY+side*0.12f,-0.4f},point.menuLayout());
         point.update(in,18.028f);
         require(point.onPath[0],"adjusted Point target retains its wider release range");
+        in.center = Input::RightStick;
+        point.update(in,18.035f);
+        require(point.centered && point.onPath[0] && point.movement[0] == 0 && point.movement[1] == 0 &&
+                std::abs(point.dial[1]-in.aim[1].x/LaneRadius) < 0.00001f,
+                "recenter preserves magnetic retention and cannot manufacture a Point turn");
+        in.center = 0;
         scene.draw(point);
         checkPointMarkers(scene,{LaneRadius*point.lasers[0],expectedY,StrikeZ},in.aim[1]);
         in.setAim(0,{0,expectedY+side*0.16f,-0.4f},point.menuLayout());
@@ -1769,6 +1855,7 @@ int main()
     {
         stickNavigation(hz);
         menuFeedback(hz);
+        centerTests(chart,hz);
     }
     menuComfortTests(chart);
     songCards(chart);

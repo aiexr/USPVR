@@ -131,9 +131,19 @@ void Game::recenter()
     neutral = lastPose = input.grips;
     centers = input.hands;
     swipes = {};
-    onPath = {};
-    proximity = {};
     dial = movement = residual = {};
+    // Point uses the actual rays, not a hand-relative origin. Seed its filter
+    // at the measured positions so a click cannot manufacture a laser turn.
+    if (settings.mode == Mode::Point)
+        for (int h = 0; h < 2; ++h)
+            dial[h] = std::clamp(input.aim[h].x/LaneRadius,-1.f,1.f);
+    // Keep the wider release window for a live capture. The next tick checks
+    // contact against the new pose; a new run clears it in start().
+    if (page != Page::Playing && page != Page::Paused)
+    {
+        onPath = {};
+        proximity = {};
+    }
     calibrated = true;
 }
 
@@ -664,14 +674,15 @@ void Game::rehearse(const Input& previous)
         armed = !input.down[Input::A] && !input.down[Input::X] && !input.back && !input.center;
         return;
     }
-    if (input.back && !previous.back) { show(Page::Ready); return; }
-    if (input.down[Input::X] && !previous.down[Input::X])
+    // A stick click takes priority over rehearsal commands, but not the clock.
+    if (!input.center && input.back && !previous.back) { show(Page::Ready); return; }
+    if (!input.center && input.down[Input::X] && !previous.down[Input::X])
     {
         adjust(4,1);
         restartRehearsal();
         return;
     }
-    if (input.down[Input::A] && !previous.down[Input::A])
+    if (!input.center && input.down[Input::A] && !previous.down[Input::A])
     {
         restartRehearsal();
         return;
@@ -703,7 +714,7 @@ void Game::update(const Input& next, float audioSeconds)
     const bool tracked = left && right;
     const bool back = input.back && !previous.back;
     centered = false;
-    centerFeedback = tracked ? std::max(0.f,centerFeedback - input.frameSeconds) : 0.f;
+    centerFeedback = tracked ? std::max(0.f,centerFeedback - std::max(0.f,input.frameSeconds)) : 0.f;
     if (page == Page::Paused || (page == Page::Playing && (!tracked || back)))
     {
         // The next setHand uses input.down for trigger/grip hysteresis. An
@@ -728,14 +739,14 @@ void Game::update(const Input& next, float audioSeconds)
         resetStick();
         armed = false;
     }
-    centered = input.center && !previous.center && tracked &&
+    centered = (input.center & ~previous.center) && tracked &&
                (page == Page::Playing || page == Page::Ready ||
                 ((page == Page::Paused || page == Page::Rehearsal) && armed));
     if (centered)
     {
         recenter();
         manualCenter = true;
-        centerFeedback = 0.72f;
+        centerFeedback = CenterDuration;
         pulse = {0.24f,0.24f};
     }
     if (page == Page::Help) { teachButtons(previous); return; }
@@ -781,7 +792,11 @@ void Game::update(const Input& next, float audioSeconds)
     activationFeedback = std::max(0.f,activationFeedback - dt/0.18f);
     if (input.center && tracked)
     {
+        // Bringing the hands to rest moves the pointer. Keep the current row
+        // until the player moves the ray again or deliberately clicks it.
         resetStick();
+        ray = false;
+        lastStickCursor = input.cursor;
         return;
     }
     // Only the available controller can operate the recovery menu. A missing

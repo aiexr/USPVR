@@ -99,7 +99,9 @@ To change where you aim, choose **Settings**, select the **Point** tile, then fl
 
 Open **Settings → Menu comfort** to preview the menus from your seated or standing position. Select **Distance** (145–195 cm) or **Scale** (90–110%), then flick the left stick sideways or point at **−** or **+** and pull the right trigger. **Save** keeps the preview. **Cancel** or **B** restores the previous view. **Reset preview** returns to 165 cm and 100% until you save or cancel. These controls do not move the note highway.
 
-**Click either thumbstick** to recenter both hands during play, in the preview or while paused. Y also works. A short pulse and "Hands centered" confirm the reset. The song keeps playing. If you center manually in the preview, Start preserves that position.
+Rest both hands comfortably and **click either thumbstick** or press **Y** once. Both controllers pulse and **Hands centered** appears briefly with a cyan and pink bar. This works in Get ready, laser rehearsal, during play and while paused. The song and score carry on without restarting.
+
+Arc aligns both hands to the same strike line. Point keeps your aim and selected laser height. Centering does not move the menus or change your laser mode. Start preserves a center you set in the preview.
 
 If controller tracking drops, the song pauses with your score and combo intact. Bring both controllers back into view before resuming or recentering. Select **Resume** or press **B**. If you're holding a long note, keep holding it and press **B** after tracking returns. If B was already down, release it first.
 

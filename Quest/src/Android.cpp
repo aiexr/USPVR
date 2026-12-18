@@ -120,7 +120,9 @@ struct Controls
         };
         Input input;
         input.back = button(back);
-        input.center = button(click[0]) || button(click[1]) || button(center);
+        if (button(click[0])) input.center |= Input::LeftStick;
+        if (button(click[1])) input.center |= Input::RightStick;
+        if (button(center)) input.center |= Input::Y;
         input.scroll = analog(stick);
         input.horizontal = analog(horizontal);
         for (int h = 0; h < 2; ++h)
