@@ -849,6 +849,55 @@ static void timingTests(const Chart& chart, const std::vector<float>& pcm)
             game.score.total == 0,"confirmed reset clears only timing; exercise has no score");
 }
 
+static void hudTests(const Chart& chart, bool full)
+{
+    Game game(chart);
+    step(game);
+    if (full) step(game,-1);
+    step(game);
+    step(game);
+    Scene scene;
+    scene.advance.fill(39);
+    auto in = rest();
+    in.down[Input::LeftGrip] = true;
+    game.update(in,2.f);
+    auto text = drawText(scene,game);
+    require(text.find("SCORE") != std::string::npos && text.find("COMBO1CRITICAL") != std::string::npos &&
+            text.find("GAUGE") != std::string::npos,"first judgment shares the HUD with labeled score, combo and gauge");
+    game.update(rest(),2.2f);
+    in = rest();
+    in.down[Input::LeftTrigger] = true;
+    game.update(in,2.58f);
+    require(drawText(scene,game).find("COMBO2NEAR") != std::string::npos,"near replaces critical without breaking combo");
+    game.update(rest(),3.28f);
+    require(drawText(scene,game).find("COMBO0ERROR") != std::string::npos,"miss resets the displayed combo immediately");
+    game.update(rest(),3.61f);
+    require(drawText(scene,game).find("ERROR") == std::string::npos,"old judgment clears between notes");
+
+    // Digits must not drift as the score rolls over into its eighth place.
+    auto scorePositions = [&](int points) {
+        game.score.points = points;
+        scene.draw(game);
+        std::vector<float> positions;
+        for (size_t i = 0; i < scene.vertices.size(); i += 6)
+        {
+            const auto& v = scene.vertices[i];
+            if (v.u < 0 || v.position.x >= -0.24f || v.position.y <= 0) continue;
+            const int glyph = 32 + int(v.u*16) + 16*int(v.v*6);
+            if (glyph >= '0' && glyph <= '9') positions.push_back(v.position.x);
+        }
+        return positions;
+    };
+    const auto before = scorePositions(9999999);
+    require(before.size() == 8 && before == scorePositions(10000000),"score column holds steady at maximum score");
+    game.score.combo = game.score.total;
+    game.score.gauge = 1;
+    game.score.clear = true;
+    text = drawText(scene,game);
+    require(text.find("SCORE10000000") != std::string::npos && text.find("GAUGE100%") != std::string::npos &&
+            text.find("COMBO"+std::to_string(game.score.total)) != std::string::npos,"maximum values remain readable");
+}
+
 static void countInTests(const Chart& chart, bool full, int hz)
 {
     Game game(chart);
@@ -1735,6 +1784,7 @@ int main()
     for (bool full : {false,true})
     {
         analogRelease(chart,full);
+        hudTests(chart,full);
         for (Mode mode : {Mode::Wrist,Mode::Dial,Mode::Arc,Mode::Point,Mode::Knob})
             trackingExits(chart,full,mode);
     }

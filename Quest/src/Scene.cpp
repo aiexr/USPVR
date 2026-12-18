@@ -607,21 +607,76 @@ void Scene::countIn(const Game& game)
     const int current = int(beats);
     const int remaining = CountInBeats-current;
     const unsigned accent = remaining == 1 ? cyan : gold;
-    text(0,0.515f,0.075f,std::to_string(remaining),accent);
+    text(0,0.597f,0.075f,std::to_string(remaining),accent);
     for (int i = 0; i < CountInBeats; ++i)
     {
         const float x = (i-(CountInBeats-1)*0.5f)*0.093f;
-        rect(x,0.422f,0.078f,0.014f,i < current ? muted : panel);
+        rect(x,0.505f,0.078f,0.014f,i < current ? muted : panel);
         if (i == current)
         {
             const float width = 0.078f*(1-(beats-current));
-            rect(x-0.039f+width/2,0.422f,width,0.014f,accent);
+            rect(x-0.039f+width/2,0.505f,width,0.014f,accent);
         }
     }
     // Keep the cue in the HUD, above the far end of the highway.
     static constexpr const char* first[] = {"First: Left grip", "First: Left trigger", "First: Right trigger",
                                              "First: Right grip", "First: X", "First: A"};
-    text(0,0.34f,0.036f,first[game.chart.notes.front().lane],remaining == 1 ? cyan : ice);
+    text(0,0.435f,0.036f,first[game.chart.notes.front().lane],remaining == 1 ? cyan : ice);
+}
+
+void Scene::hud(const Game& game, bool counting)
+{
+    // Fixed stage-space columns keep the numbers off the approaching lanes.
+    // A dark backing separates the glyphs from the animated sky in both eyes.
+    const auto& score = game.score;
+    constexpr float column = 0.48f;
+    rect(0,0.54f,1.44f,0.30f,ink);
+    for (float side : {-1.f,1.f}) rect(side*0.24f,0.54f,0.004f,0.22f,panel);
+    const float progress = std::clamp(game.time/game.chart.length(game.full),0.f,1.f);
+    rect(0,0.69f,1.44f,0.012f,panel);
+    if (progress > 0) rect((progress-1)*0.72f,0.69f,1.44f*progress,0.012f,cyan);
+
+    // Fixed 2-3-3 digit groups up to 10 000 000. No horizontal jumps at
+    // powers of ten or when the font gives adjacent digits different widths.
+    text(-column,0.606f,0.032f,"SCORE",muted);
+    int points = score.points;
+    char digits[8];
+    for (int i = 7; i >= 0; --i) { digits[i] = char('0'+points%10); points /= 10; }
+    bool leading = true;
+    for (int i = 0; i < 8; ++i)
+    {
+        leading = leading && digits[i] == '0' && i != 7;
+        constexpr float size = 0.046f;
+        const float x = -column+(i-3.5f)*0.044f + (i < 2 ? -0.015f : i < 5 ? 0.f : 0.015f);
+        const float half = (advance[digits[i]-32]+2)*size/98;
+        drawRun(*this,x-half,0.503f,size,{digits+i,1},leading ? muted : ice,PanelZ);
+    }
+
+    if (counting) countIn(game);
+    else
+    {
+        text(0,0.637f,0.031f,"COMBO",muted);
+        text(0,0.542f,0.074f,std::to_string(score.combo),ice);
+        if (score.last != Rating::None && game.time-score.lastTime < 0.32f)
+        {
+            constexpr const char* labels[] = {"","CRITICAL","NEAR","ERROR"};
+            constexpr unsigned colors[] = {ice,cyan,gold,pink};
+            text(0,0.434f,0.046f,labels[int(score.last)],colors[int(score.last)]);
+        }
+    }
+
+    const unsigned gaugeColor = score.clear ? cyan : gold;
+    text(column,0.606f,0.032f,"GAUGE",muted);
+    text(column,0.521f,0.044f,std::to_string(int(score.gauge*100))+"%",gaugeColor);
+    constexpr float bar = 0.34f, left = column-bar/2;
+    rect(column,0.447f,bar,0.020f,panel);
+    if (score.gauge > 0) rect(left+bar*score.gauge/2,0.447f,bar*score.gauge,0.020f,gaugeColor);
+    rect(left+bar*0.70f,0.447f,0.006f,0.038f,ice);
+    if (game.centerFeedback > 0)
+    {
+        rect(0,0.756f,0.60f,0.083f,ink);
+        text(0,0.756f,0.038f,"Hands centered",cyan);
+    }
 }
 
 void Scene::highway(const Game& game)
@@ -635,6 +690,8 @@ void Scene::highway(const Game& game)
     };
     const float unit = ahead / 1.65f;
     const bool counting = game.time < CountInDuration && game.score.last == Rating::None && !game.chart.notes.empty();
+    // Draw the deck last so even a large lean cannot put HUD ink over notes.
+    hud(game,counting);
     strip(0,0,0.96f,0,ahead,ink);
     for (int i = -2; i <= 2; ++i) strip(i*0.17f,i*0.17f,0.006f,0,ahead,panel);
     for (float t = std::ceil(game.time/Beat)*Beat-game.time; t < ahead; t += Beat)
@@ -687,27 +744,6 @@ void Scene::highway(const Game& game)
         text((i-1.5f)*pitch,labelY,0.039f*scale,labels[i],game.buttons[i] ? cyan : ice,depth);
     text(-pitch,labelY-0.10f*scale,0.032f*scale,"X   FX",gold,depth);
     text(pitch,labelY-0.10f*scale,0.032f*scale,"A   FX",gold,depth);
-    text(-0.47f,0.52f,0.04f,std::to_string(game.score.points),ice);
-    if (counting) countIn(game);
-    else
-    {
-        text(0,0.51f,0.065f,std::to_string(game.score.combo),ice);
-        text(0,0.435f,0.021f,"COMBO",muted);
-    }
-    text(0.48f,0.52f,0.035f,"Gauge " + std::to_string(int(game.score.gauge*100)) + "%",game.score.clear ? cyan : gold);
-    float progress = std::clamp(game.time / game.chart.length(game.full),0.f,1.f);
-    rect(0.48f,0.456f,0.30f,0.012f,panel);
-    rect(0.33f+0.15f*game.score.gauge,0.456f,0.30f*game.score.gauge,0.012f,game.score.clear ? cyan : gold);
-    rect(0.54f,0.456f,0.004f,0.025f,ice);
-    rect(0,0.645f,1,0.014f,panel);
-    rect((progress-1)/2,0.645f,progress,0.014f,cyan);
-    if (game.centerFeedback > 0)
-        text(0,0.742f,0.038f,"Hands centered",cyan);
-    if (game.score.last != Rating::None && game.time - game.score.lastTime < 0.32f)
-    {
-        const char* labels[] = {"","CRITICAL","NEAR","ERROR"};
-        text(0,0.35f,0.045f,labels[int(game.score.last)],game.score.last == Rating::Miss ? pink : cyan);
-    }
 }
 
 // Keep the center open for the aim ring and notes. Put each hand's badge

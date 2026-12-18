@@ -64,7 +64,7 @@ The four main lanes are arranged from left to right. Gold notes use the FX butto
 | --- | --- | --- | --- | --- | --- | --- |
 | Control | Left grip | Left trigger | Right trigger | Right grip | X | A |
 
-Hold long notes through the end. The normal gauge clears at 70%.
+Hold long notes through the end. Above the lanes, your score is on the left, combo and latest judgment in the center, and gauge on the right. **CRITICAL** is a precise hit, **NEAR** a less precise hit, and **ERROR** a miss. The white gauge marker shows the 70% clear threshold.
 
 ### 5. Play Full mix
 

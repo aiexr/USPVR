@@ -39,6 +39,7 @@ private:
     void text(float x, float y, float size, const std::string& line, unsigned color, float depth = PanelZ);
     void rehearsal(const Game& game);
     void countIn(const Game& game);
+    void hud(const Game& game, bool counting);
     void highway(const Game& game);
     void menu(const Game& game);
 };
