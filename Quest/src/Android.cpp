@@ -97,7 +97,7 @@ struct Controls
         for (int h = 0; h < 2; ++h) space(aim[h],pointer[h]);
     }
 
-    Input sample(XrSession session, XrSpace local, XrTime time, const XrPosef& origin, const Input& previous)
+    Input sample(XrSession session, XrSpace local, XrTime time, const XrPosef& origin, const Game& game)
     {
         XrActiveActionSet active{set,XR_NULL_PATH};
         XrActionsSyncInfo sync{XR_TYPE_ACTIONS_SYNC_INFO};
@@ -125,7 +125,7 @@ struct Controls
         input.horizontal = analog(horizontal);
         for (int h = 0; h < 2; ++h)
         {
-            input.setHand(h,analog(trigger[h]),analog(grip[h]),button(face[h]),previous);
+            input.setHand(h,analog(trigger[h]),analog(grip[h]),button(face[h]),game.input);
             auto inv = inverse(rotation(origin.orientation));
             XrSpaceLocation grip{XR_TYPE_SPACE_LOCATION}, ray{XR_TYPE_SPACE_LOCATION};
             XR(xrLocateSpace(hands[h],local,time,&grip));
@@ -140,7 +140,7 @@ struct Controls
             if (!input.tracked[h]) continue;
             input.grips[h] = inv * rotation(ray.pose.orientation);
             if ((ray.locationFlags & position) == position)
-                input.setAim(h,rotate(inv,relative(ray.pose.position,origin.position)));
+                input.setAim(h,rotate(inv,relative(ray.pose.position,origin.position)),game.menuLayout());
         }
         return input;
     }
@@ -210,7 +210,7 @@ class App
 
     void update(XrTime time)
     {
-        auto next = controls.sample(session,local,time,origin,game.input);
+        auto next = controls.sample(session,local,time,origin,game);
         if (lastFrame && time > lastFrame) next.frameSeconds = float(time - lastFrame) * 1.e-9f;
         lastFrame = time;
         auto page = game.page;

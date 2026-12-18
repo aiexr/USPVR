@@ -58,6 +58,16 @@ struct Chart
 Chart parseChart(const std::string& ksh);
 std::vector<float> synthesize(float duration);
 
+// Menus are authored in panel-local metres. The gameplay HUD and strike
+// plane always use their original stage coordinates.
+struct MenuLayout
+{
+    static constexpr int NearCm = 145, FarCm = 195, MinScale = 90, MaxScale = 110;
+    int distanceCm = 165, scalePercent = 100;
+    float z() const { return -distanceCm/100.f; }
+    float scale() const { return scalePercent/100.f; }
+};
+
 struct Input
 {
     enum Lane { LeftGrip, LeftTrigger, RightTrigger, RightGrip, X, A };
@@ -72,10 +82,10 @@ struct Input
     bool back = false;
     float scroll = 0, horizontal = 0;
     bool pointing = false;
-    Point cursor;
+    Point cursor, pointerOrigin;
     // Each aim ray intersects the vertical plane through the strike line.
     std::array<Point,2> aim{};
-    void setAim(int hand, Point origin);
+    void setAim(int hand, Point origin, const MenuLayout& menu);
 };
 
 struct ButtonGuide
@@ -107,7 +117,7 @@ private:
 
 void renderMetronome(float* stereo, int start, int frames, const std::vector<float>& music);
 
-enum class Page { Home, Songs, Help, Settings, Ready, Playing, Paused, Results, Quit, Rehearsal, Timing, Metronome };
+enum class Page { Home, Songs, Help, Settings, Ready, Playing, Paused, Results, Quit, Rehearsal, Timing, Metronome, Comfort };
 // Existing mode numbers are stored in Quest settings.
 enum class Mode { Wrist, Dial, Arc, Point, Knob };
 constexpr int ModeCount = int(Mode::Knob)+1;
@@ -117,6 +127,7 @@ struct Settings
 {
     int range = 30, deadZone = 2, offsetMs = 0, speed = 100;
     Mode mode = Mode::Wrist;
+    MenuLayout menu;
     const char* modeName() const;
     const char* modeTip() const;
     bool relativeLasers() const { return mode == Mode::Dial || mode == Mode::Knob; }
@@ -185,6 +196,7 @@ public:
     ButtonGuide guide;
     TimingExercise timing;
     bool usesAudio() const { return page == Page::Playing || page == Page::Metronome; }
+    const MenuLayout& menuLayout() const { return page == Page::Comfort ? preview : settings.menu; }
     float rehearsalTime = 0;
     std::array<float,2> rehearsalTargets() const;
     Score score;
@@ -232,7 +244,9 @@ private:
     bool armed = false;
     void show(Page next);
     void selectRow(int row);
-    void activate();
+    MenuLayout preview;
+    void previewMenu(MenuLayout layout);
+    void activate(bool pointer);
     void adjust(int setting, int direction);
     void start();
     void tick();

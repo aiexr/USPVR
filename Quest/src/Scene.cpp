@@ -182,7 +182,7 @@ void Scene::menu(const Game& game)
         return;
     }
     const char* headings[] = {"", "Afterglow", "How to play", "Settings", "Get ready",
-                              "", "Paused", "Results", "", "", "Audio timing"};
+                              "", "Paused", "Results", "", "", "Audio timing", "", "Menu comfort"};
     if (page != Page::Home)
         text(0,page == Page::Ready ? 0.58f : 0.534f,0.079f,headings[int(page)],ice);
     auto duration = [&](bool full) { return std::to_string(std::lround(game.chart.length(full))) + " sec"; };
@@ -324,9 +324,12 @@ void Scene::menu(const Game& game)
         }
         menuText(0,0.305f,0.038f,std::string(game.settings.modeName()) + "    /    Combo " + std::to_string(score.combo),cyan);
         break;
+    case Page::Comfort:
+        menuText(0,0.38f,0.036f,"Live preview    /    The play area stays fixed",cyan);
+        break;
     case Page::Settings:
         menuText(0,0.405f,0.034f,game.selected == 3 ? "A   Guided timing test     /     Left or right   Adjust 10 ms" :
-                 "Move the left stick sideways to adjust",muted);
+                 game.selected == 5 ? "Preview menu distance and scale" : "Move the left stick sideways to adjust",muted);
         break;
     case Page::Timing:
     {
@@ -396,6 +399,14 @@ void Scene::menu(const Game& game)
         const auto value = row.find_first_not_of(" /",split);
         if (value == std::string_view::npos)
             menuText(x,y,size,row,foreground,2*(w-inset));
+        else if (page == Page::Comfort)
+        {
+            const unsigned accent = focus ? ink : cyan;
+            menuText(x-w+0.13f,y,size,"-",accent);
+            menuText(x+w-0.13f,y,size,"+",accent);
+            menuText(x-0.31f,y,0.042f,row.substr(0,split),foreground,0.30f,0.f);
+            menuText(x+0.31f,y,0.042f,row.substr(value),accent,0.27f,1.f);
+        }
         else
         {
             menuText(x-w+inset,y,size,row.substr(0,split),foreground,w-inset+0.06f,0.f);
@@ -407,6 +418,8 @@ void Scene::menu(const Game& game)
         if (game.handReady(0)) menuText(0,-0.616f,0.032f,"Left stick to move     /     X to select",muted);
         if (game.handReady(1)) menuText(0,-0.616f,0.032f,"Aim and pull the right trigger to select",muted);
     }
+    else if (page == Page::Comfort)
+        menuText(0,-0.616f,0.032f,"Stick left / right or aim at - / +     /     B   Cancel",muted);
     else if (page != Page::Ready)
         menuText(0,-0.616f,0.032f,page == Page::Paused ? "Aim + right trigger     /     Stick + A     /     B   Resume" :
                  page == Page::Home ? "Flick or hold left stick     /     A selects     /     Aim + right trigger" :
@@ -765,7 +778,21 @@ void Scene::draw(const Game& game, Point head, Rotation facing)
     vertices.clear();
     backdrop(game);
     if (game.page == Page::Playing) highway(game);
-    else menu(game);
+    else
+    {
+        const size_t first = vertices.size();
+        menu(game);
+        // Both eyes project the same stage-space panel. Exclude the backdrop,
+        // controller poses and Point rehearsal's actual strike-plane targets.
+        const auto& layout = game.menuLayout();
+        const float z = layout.z(), scale = layout.scale();
+        if (z != PanelZ || scale != 1.f)
+            for (size_t i = first; i < vertices.size(); ++i)
+            {
+                auto& p = vertices[i].position;
+                if (p.z == PanelZ) p = {p.x*scale,p.y*scale,z};
+            }
+    }
     if (game.page == Page::Playing || game.page == Page::Ready) hands(game,head,facing);
 }
 }

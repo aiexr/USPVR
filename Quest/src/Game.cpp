@@ -47,7 +47,8 @@ float twist(Rotation neutral, Rotation grip, int range, int deadZone)
 void Settings::save(std::ostream& out) const
 {
     out << range << ' ' << deadZone << ' ' << offsetMs << ' ' << best[0] << ' '
-        << best[1] << ' ' << speed << ' ' << int(mode) << '\n';
+        << best[1] << ' ' << speed << ' ' << int(mode) << ' '
+        << menu.distanceCm << ' ' << menu.scalePercent << '\n';
 }
 
 void Settings::load(std::istream& in)
@@ -59,6 +60,11 @@ void Settings::load(std::istream& in)
     {
         int value;
         if (in >> value && value >= 0 && value < ModeCount) s.mode = Mode(value);
+        MenuLayout layout;
+        if (in >> layout.distanceCm >> layout.scalePercent &&
+            layout.distanceCm >= MenuLayout::NearCm && layout.distanceCm <= MenuLayout::FarCm &&
+            layout.scalePercent >= MenuLayout::MinScale && layout.scalePercent <= MenuLayout::MaxScale)
+            s.menu = layout;
         *this = s;
     }
 }
@@ -216,10 +222,16 @@ float Sweep::at(float time) const
     return from + (to - from) * std::clamp((time - start) / (end - start), 0.f, 1.f);
 }
 
-void Input::setAim(int hand, Point origin)
+void Input::setAim(int hand, Point origin, const MenuLayout& menu)
 {
     // A tracked controller can point away from both gameplay and menu planes.
     aimPositioned[hand] = true;
+    aim[hand] = {};
+    if (hand == 1)
+    {
+        pointerOrigin = origin;
+        pointing = false;
+    }
     Point d = rotate(grips[hand],{0,0,-1});
     auto project = [&](float z) -> Point {
         float t = (z-origin.z)/d.z;
@@ -227,9 +239,10 @@ void Input::setAim(int hand, Point origin)
     };
     if (d.z >= -0.001f) return;
     if (origin.z > StrikeZ) aim[hand] = project(StrikeZ);
-    if (hand == 1 && origin.z > PanelZ)
+    if (hand == 1 && origin.z > menu.z())
     {
-        cursor = project(PanelZ);
+        const auto hit = project(menu.z());
+        cursor = {hit.x/menu.scale(),hit.y/menu.scale(),PanelZ};
         pointing = true;
     }
 }
@@ -258,8 +271,12 @@ std::vector<std::string> Game::choices() const
                         std::to_string(settings.range) + " deg",
                 point ? "Reset Height" : "Dead zone     " + std::to_string(settings.deadZone) + " deg",
                 "Calibrate timing     " + std::to_string(settings.offsetMs) + " ms",
-                std::string("Laser   ") + settings.modeName(), "Back"};
+                std::string("Laser   ") + settings.modeName(), "Menu comfort", "Back"};
     }
+    case Page::Comfort:
+        return {"Distance    " + std::to_string(preview.distanceCm) + " cm",
+                "Scale    " + std::to_string(preview.scalePercent) + "%",
+                "Reset preview", "Save", "Cancel"};
     case Page::Timing:
         if (timing.hasPreview()) return {"Apply offset", "Try again", "Cancel"};
         return {timing.state == TimingExercise::Intro ? "Start metronome" : "Try again", "Reset to zero", "Cancel"};
@@ -275,18 +292,19 @@ std::vector<std::string> Game::choices() const
 float Game::rowY(int index) const
 {
     float top = page == Page::Home ? 0.26f : 0.15f;
-    if (page == Page::Settings) top = 0.27f;
+    if (page == Page::Settings) return 0.275f - index*0.129f;
+    if (page == Page::Comfort) return 0.20f - index*0.163f;
     if (page == Page::Ready) return -0.070f - index*0.14f;
     if (page == Page::Results || page == Page::Timing) top = -0.08f;
     if (page == Page::Songs) return 0.19f - index*0.235f;
-    return top - index * (page == Page::Settings ? 0.152f : 0.175f);
+    return top - index * 0.175f;
 }
 
 float Game::rowHalfHeight(int index) const
 {
     if (page == Page::Songs && index < 2) return 0.10f;
     if (page == Page::Ready) return 0.060f;
-    return page == Page::Settings ? 0.065f : 0.073f;
+    return page == Page::Settings ? 0.056f : 0.073f;
 }
 
 static constexpr float stickPress = 0.65f, stickRelease = 0.35f;
@@ -365,6 +383,12 @@ void Game::show(Page next)
         if (page == Page::Settings) selected = 2;
     }
     else if (next == Page::Songs) selected = full ? 1 : 0;
+    else if (next == Page::Comfort) preview = settings.menu;
+    else if (next == Page::Settings && page == Page::Comfort)
+    {
+        previewMenu(settings.menu);
+        selected = 5;
+    }
     else if (next == Page::Settings && (page == Page::Timing || page == Page::Metronome))
     {
         selected = 3;
@@ -379,8 +403,31 @@ void Game::show(Page next)
     armed = false;
 }
 
+void Game::previewMenu(MenuLayout layout)
+{
+    preview = layout;
+    // The current ray was sampled before this edit. Reproject immediately so
+    // the rendered cursor stays on that ray even on the first preview frame.
+    if (input.aimPositioned[1]) input.setAim(1,input.pointerOrigin,preview);
+    lastStickCursor = input.cursor;
+    ray = false;
+    focusFeedback = 0;
+    activationFeedback = 1;
+}
+
 void Game::adjust(int setting, int direction)
 {
+    if (page == Page::Comfort)
+    {
+        auto layout = preview;
+        if (setting == 0)
+            layout.distanceCm = std::clamp(layout.distanceCm+10*direction,MenuLayout::NearCm,MenuLayout::FarCm);
+        else if (setting == 1)
+            layout.scalePercent = std::clamp(layout.scalePercent+5*direction,MenuLayout::MinScale,MenuLayout::MaxScale);
+        else return;
+        previewMenu(layout);
+        return;
+    }
     auto cycle = [&](int& value, int step, int min, int max)
     {
         value += direction * step;
@@ -414,7 +461,7 @@ void Game::adjust(int setting, int direction)
     }
 }
 
-void Game::activate()
+void Game::activate(bool pointer)
 {
     if (!enabled(selected)) return;
     // Settings and mode changes stay on this page. Require release there too,
@@ -429,8 +476,18 @@ void Game::activate()
         if (selected == 2) show(Page::Home);
         else { full = selected == 1; show(Page::Ready); }
         break;
+    case Page::Comfort:
+        if (selected < 2) adjust(selected,pointer && input.cursor.x < rowX() ? -1 : 1);
+        else if (selected == 2) previewMenu({});
+        else
+        {
+            if (selected == 3) settings.menu = preview;
+            show(Page::Settings);
+        }
+        break;
     case Page::Settings:
-        if (selected == 5) show(Page::Home);
+        if (selected == 6) show(Page::Home);
+        else if (selected == 5) show(Page::Comfort);
         else if (selected == 3) show(Page::Timing);
         else adjust(selected,1);
         break;
@@ -604,6 +661,7 @@ void Game::rehearse(const Input& previous)
 void Game::suspend()
 {
     if (page == Page::Playing) show(Page::Paused);
+    else if (page == Page::Comfort) show(Page::Settings);
     else if (page == Page::Metronome || page == Page::Timing)
     {
         timing = {};
@@ -743,7 +801,7 @@ void Game::update(const Input& next, float audioSeconds)
         {
             if (tracked) show(Page::Playing);
         }
-        else if (page == Page::Timing) show(Page::Settings);
+        else if (page == Page::Timing || page == Page::Comfort) show(Page::Settings);
         else if (page == Page::Ready || page == Page::Results) show(Page::Songs);
         else if (page != Page::Home) show(Page::Home);
         return;
@@ -768,7 +826,8 @@ void Game::update(const Input& next, float audioSeconds)
     if (buttonsReady && (confirm || trigger))
     {
         resetStick();
-        if ((trigger && pointAtRow()) || confirm) activate();
+        const bool clicked = trigger && pointAtRow();
+        if (clicked || confirm) activate(clicked);
         return;
     }
 
@@ -789,7 +848,7 @@ void Game::update(const Input& next, float audioSeconds)
         else if (step == Stick::Left || step == Stick::Right)
         {
             const int direction = step == Stick::Right ? 1 : -1;
-            if (page == Page::Settings) adjust(selected,direction);
+            if (page == Page::Settings || page == Page::Comfort) adjust(selected,direction);
             else if (page == Page::Ready || page == Page::Paused) adjust(0,direction);
         }
         return;

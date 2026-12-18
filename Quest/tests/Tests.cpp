@@ -250,6 +250,127 @@ static std::string drawText(Scene& scene, const Game& game)
     return text;
 }
 
+static void menuComfortTests(const Chart& chart)
+{
+    Game game(chart);
+    game.settings.best = {123,456};
+    game.settings.offsetMs = -40;
+    game.settings.mode = Mode::Point;
+    Scene scene;
+    scene.advance.fill(36);
+    // Aim an angled ray from a displaced controller at a panel-local point.
+    auto point = [&](float x, float y) {
+        const auto& layout = game.menuLayout();
+        const Point origin{0.23f,-0.17f,-0.41f};
+        const float dx = x*layout.scale()-origin.x, dy = y*layout.scale()-origin.y;
+        const float dz = layout.z()-origin.z;
+        const float w = std::sqrt(dx*dx+dy*dy+dz*dz)-dz;
+        const float norm = std::sqrt(dx*dx+dy*dy+w*w);
+        Input in = rest();
+        in.grips[1] = {dy/norm,-dx/norm,0,w/norm};
+        in.setAim(1,origin,layout);
+        return in;
+    };
+    auto click = [&](int row, float x = 0.42f) {
+        auto in = point(x,game.rowY(row));
+        game.update(in,0);
+        in.down[Input::RightTrigger] = true;
+        game.update(in,0);
+    };
+    auto flick = [&](int direction) {
+        Input in = rest();
+        game.update(in,0);
+        in.horizontal = direction;
+        game.update(in,0);
+        game.update(in,0);
+    };
+    click(2);
+    click(5);
+    require(game.page == Page::Comfort,"Settings opens live menu preview");
+    click(0,-0.42f);
+    require(game.menuLayout().distanceCm == 155 && game.settings.menu.distanceCm == 165,
+            "pointer minus previews one step without committing");
+    for (int i=0; i<5; ++i) flick(-1);
+    step(game,-1);
+    for (int i=0; i<5; ++i) flick(1);
+    require(game.menuLayout().distanceCm == 145 && game.menuLayout().scalePercent == 110,
+            "distance and size stop at the near and large limits");
+    const auto text = drawText(scene,game);
+    require(text.find("145cm") != std::string::npos && text.find("110%") != std::string::npos,
+            "live preview shows both adjusted values");
+    click(3);
+    require(game.page == Page::Settings && game.selected == 5,"Save restores Settings focus");
+    std::stringstream stored;
+    game.settings.save(stored);
+    Settings loaded;
+    loaded.load(stored);
+    require(loaded.menu.distanceCm == 145 && loaded.menu.scalePercent == 110 &&
+            loaded.offsetMs == -40 && loaded.mode == Mode::Point && loaded.best == game.settings.best,
+            "saved layout restores with calibration, mode and best scores");
+    click(5);
+    click(2);
+    require(game.menuLayout().z() == PanelZ && game.menuLayout().scale() == 1,"reset previews original panel");
+    step(game,0,true);
+    require(game.menuLayout().distanceCm == 145 && game.menuLayout().scalePercent == 110,"B cancels reset");
+    click(5);
+    for (int i=0; i<8; ++i) click(0);
+    for (int i=0; i<6; ++i) click(1,-0.42f);
+    require(game.menuLayout().distanceCm == 195 && game.menuLayout().scalePercent == 90,
+            "pointer adjustments stop at far and small limits");
+    click(4);
+    require(game.menuLayout().distanceCm == 145 && game.menuLayout().scalePercent == 110,"Cancel discards both edits");
+    click(5);
+    click(2);
+    game.suspend();
+    require(game.page == Page::Settings && game.menuLayout().distanceCm == 145,"focus loss abandons preview");
+    click(5);
+    click(2);
+    click(3);
+    require(game.settings.menu.z() == PanelZ && game.settings.menu.scale() == 1,"Save commits reset");
+    for (const char* data : {"30 2 40 100 200 90 4", "30 2 40 100 200 90 4 195", "30 2 40 100 200 90 4 0 900"})
+    {
+        std::istringstream legacy(data);
+        loaded.load(legacy);
+        require(loaded.menu.z() == PanelZ && loaded.menu.scale() == 1 && loaded.mode == Mode::Knob &&
+                loaded.offsetMs == 40 && loaded.best[1] == 200,"missing or invalid layout leaves old preferences intact");
+    }
+
+    for (int cm : {145,165,195}) for (int percent : {90,100,110})
+    {
+        game.settings.menu = {cm,percent};
+        click(6);
+        require(game.page == Page::Home,"scaled Settings Back remains clickable");
+        const float scale = percent/100.f, depth = cm/100.f;
+        const float x = game.rowX()+game.rowWidth()/2-0.002f;
+        const float y = game.rowY(2)+game.rowHalfHeight(2)-0.002f;
+        auto in = point(x,y);
+        game.update(in,0);
+        game.update(in,0);
+        require(game.selected == 2 && std::abs(game.input.cursor.x-x)<0.00001f &&
+                std::abs(game.input.cursor.y-y)<0.00001f,"off-axis ray hits the visible corner");
+        scene.draw(game);
+        bool panelSeen = false, rowSeen = false;
+        for (const auto& v : scene.vertices)
+        {
+            const auto p = v.position;
+            if (v.u >= 0) require(p.z == -depth,"glyphs share the menu plane");
+            if (p.z != -depth) continue;
+            panelSeen |= std::abs(p.x-0.93f*scale)<0.00001f && std::abs(p.y-0.70f*scale)<0.00001f;
+            rowSeen |= std::abs(p.x-(x+0.002f)*scale)<0.00001f && std::abs(p.y-(y+0.002f)*scale)<0.00001f;
+            // Both eyes, 70 mm IPD, a small lean and an 80 x 70 degree view.
+            for (float eye : {-0.035f,0.035f})
+                require(std::abs(p.x-eye-0.07f)<(depth-0.08f)*0.8391f &&
+                        std::abs(p.y+0.06f)<(depth-0.08f)*0.7002f,"menu within both eye frusta");
+        }
+        require(panelSeen && rowSeen,"panel and row geometry follow the saved layout");
+        auto miss = point(x+0.01f,y);
+        miss.down[Input::RightTrigger] = true;
+        game.update(miss,0);
+        require(game.page == Page::Home,"click outside scaled row is ignored");
+        click(2);
+    }
+}
+
 static void songCards(const Chart& chart)
 {
     Game game(chart);
@@ -304,7 +425,7 @@ static void menuFocus(const Chart& chart)
     press.down[Input::A] = true;
     game.update(press,0);
     require(game.settings.speed == speed+10,"overlapping trigger and A commit once");
-    aim(game,5);
+    aim(game,6);
     require(game.page == Page::Home && game.selected == 2,"pointer Back restores Settings focus");
     aim(game,0);
     step(game,-1);
@@ -1109,33 +1230,33 @@ static void pointHeightTests(const Chart& chart)
                 "Point deck intersects the scored height without shifting the aim plane");
         Scene scene;
         Input in = rest();
-        in.setAim(1,{0.22f,expectedY+0.06f,-0.4f});
+        in.setAim(1,{0.22f,expectedY+0.06f,-0.4f},point.menuLayout());
         for (int i = 0; i < 18*72; ++i) point.update(in,i/72.f);
 
         // Approach from the original line so a fixed-height target captures too early.
         const float side = cm > 0 ? -1.f : 1.f;
-        in.setAim(0,{0,expectedY+side*0.12f,-0.4f});
+        in.setAim(0,{0,expectedY+side*0.12f,-0.4f},point.menuLayout());
         point.update(in,18.f);
         require(!point.onPath[0] && point.proximity[0] > 0,
                 "adjusted Point target glows before capture");
         scene.draw(point);
         checkPointMarkers(scene,in.aim[0],in.aim[1]);
-        in.setAim(0,{0,expectedY,-0.4f});
+        in.setAim(0,{0,expectedY,-0.4f},point.menuLayout());
         point.update(in,18.014f);
         require(point.onPath[0] && !point.onPath[1] && point.pulse[0] > 0,
                 "Point captures at the selected height");
-        in.setAim(0,{0,expectedY+side*0.12f,-0.4f});
+        in.setAim(0,{0,expectedY+side*0.12f,-0.4f},point.menuLayout());
         point.update(in,18.028f);
         require(point.onPath[0],"adjusted Point target retains its wider release range");
         scene.draw(point);
         checkPointMarkers(scene,{LaneRadius*point.lasers[0],expectedY,StrikeZ},in.aim[1]);
-        in.setAim(0,{0,expectedY+side*0.16f,-0.4f});
+        in.setAim(0,{0,expectedY+side*0.16f,-0.4f},point.menuLayout());
         point.update(in,18.042f);
         require(!point.onPath[0],"Point releases beyond the adjusted target");
         scene.draw(point);
         checkPointMarkers(scene,in.aim[0],in.aim[1]);
         in.center = true;
-        in.setAim(0,{0,expectedY,-0.4f});
+        in.setAim(0,{0,expectedY,-0.4f},point.menuLayout());
         point.update(in,18.056f);
         require(point.centered && point.onPath[0] && point.settings.laserHeightCm() == cm,
                 "recentering preserves Point height and targeting");
@@ -1187,9 +1308,9 @@ static void traceTests(const Chart& chart)
     require(!game.onPath[0] && game.proximity[0] == 0,"pull away releases laser");
 
     Input rays = rest();
-    rays.setAim(0,{-0.2f,StrikeY,-0.4f});
+    rays.setAim(0,{-0.2f,StrikeY,-0.4f},game.menuLayout());
     require(!rays.pointing && rays.aim[0].x == -0.2f,"left ray independent of menu");
-    rays.setAim(1,{0.15f,StrikeY,-0.4f});
+    rays.setAim(1,{0.15f,StrikeY,-0.4f},game.menuLayout());
     require(rays.pointing && rays.cursor.z == PanelZ && rays.aim[1].z == StrikeZ,"right ray hits both planes");
     Game point(chart);
     startFull(point,Mode::Point);
@@ -1376,6 +1497,7 @@ int main()
         stickNavigation(hz);
         menuFeedback(hz);
     }
+    menuComfortTests(chart);
     songCards(chart);
     menuFocus(chart);
     buttonGuideTests(chart);
@@ -1458,7 +1580,7 @@ int main()
     game.update(manual,0);
     require(game.settings.speed == 110 && game.ahead() < 1.65f,"speed setting");
     require(game.settings.range == 35 && game.settings.deadZone == 3 && game.settings.offsetMs == 10,"settings");
-    aim(game,5);
+    aim(game,6);
     aim(game,0);
     aim(game,1);
     require(game.page == Page::Ready && game.full,"ray song select");
