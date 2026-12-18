@@ -203,14 +203,52 @@ void Scene::menu(const Game& game)
         }
         break;
     case Page::Help:
-        menuText(0,0.34f,0.039f,"Press on the line. Hold long notes.",ice);
-        menuText(0,0.20f,0.039f,"L Grip     L Trigger     R Trigger     R Grip",ice);
-        menuText(0,0.065f,0.041f,"Gold FX      X left      A right",gold);
-        menuText(0,-0.085f,0.035f,"Roll, trace or aim to follow each laser",muted);
-        text(-0.32f,-0.19f,0.037f,"Left laser",cyan);
-        text(0.32f,-0.19f,0.037f,"Right laser",pink);
-        menuText(0,-0.305f,0.034f,"Click either stick to center hands     /     B   Pause",ice);
-        break;
+    {
+        const auto& guide = game.guide;
+        const unsigned target = guide.target();
+        constexpr const char* names[] = {"Taps", "Holds", "Chords"};
+        constexpr const char* prompts[] = {"Tap the outlined lane, then release.",
+                                           "Hold the outlined lane until the bar fills.",
+                                           "Press both outlined lanes together."};
+        for (int i = 0; i < ButtonGuide::Count; ++i)
+        {
+            const float x = (i-1)*0.46f;
+            rect(x,0.39f,0.43f,0.089f,i == guide.exercise ? ice : panel);
+            menuText(x,0.39f,0.039f,names[i],i == guide.exercise ? ink : muted,0.39f);
+        }
+        const char* prompt = !game.input.tracked[0] || !game.input.tracked[1] ? "Bring both controllers into view" :
+                             game.waitingForRelease() ? "Release the buttons to begin" :
+                             !target && guide.exercise == ButtonGuide::Chords ? "All done! Flick down for Practice." :
+                             !target ? "Complete! Flick right for the next exercise." :
+                             guide.matched ? "Nice! Release all buttons." : prompts[guide.exercise];
+        menuText(0,0.26f,0.038f,prompt,ice);
+        constexpr const char* controls[] = {"Left grip","Left trigger","Right trigger","Right grip","X   Left FX","A   Right FX"};
+        for (int lane = 0; lane < 6; ++lane)
+        {
+            // Four keys across the strike line, two wide FX pads below them.
+            const bool fx = lane >= Input::X;
+            const int hand = fx ? lane-Input::X : lane/2;
+            const float x = fx ? (hand ? 0.4f : -0.4f) : (lane-1.5f)*0.40f;
+            const float y = fx ? -0.163f : 0.05f;
+            const float width = fx ? 0.76f : 0.36f;
+            const unsigned accent = fx ? gold : handColor[hand];
+            const bool down = game.input.tracked[hand] && game.input.down[lane];
+            if (target & (1u<<lane)) rect(x,y,width+0.022f,0.182f,ice);
+            rect(x,y,width,0.16f,down ? accent : panel);
+            rect(x,y-0.052f,down ? width-0.04f : 0.055f,0.012f,down ? ink : accent);
+            menuText(x,y+0.012f,0.036f,controls[lane],down ? ink : accent,width-0.026f);
+        }
+        if (guide.exercise == ButtonGuide::Holds && target)
+        {
+            rect(0,-0.329f,1.54f,0.026f,panel);
+            const float w = 1.54f*guide.held;
+            if (w > 0) rect(-0.77f+w/2,-0.329f,w,0.026f,guide.matched ? ice : gold);
+        }
+        else menuText(0,-0.329f,0.031f,"In a song, press as notes reach the white line.",muted);
+        menuText(0,-0.472f,0.034f,"Left stick: left / right changes exercise, up repeats",ice);
+        menuText(0,-0.60f,0.036f,"Stick down   Practice     /     B   Back",cyan);
+        return;
+    }
     case Page::Ready:
     {
         menuText(0,0.46f,0.046f,std::string(Chart::name(game.full)) + "    /    " + duration(game.full) +

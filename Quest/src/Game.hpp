@@ -75,6 +75,17 @@ struct Input
     void setAim(int hand, Point origin);
 };
 
+struct ButtonGuide
+{
+    enum Exercise { Taps, Holds, Chords, Count };
+    Exercise exercise = Taps;
+    int step = 0;
+    float held = 0;
+    bool matched = false;
+    unsigned target() const;
+    void update(unsigned pressed, unsigned previous, float seconds);
+};
+
 enum class Page { Home, Songs, Help, Settings, Ready, Playing, Paused, Results, Quit, Rehearsal };
 // Existing mode numbers are stored in Quest settings.
 enum class Mode { Wrist, Dial, Arc, Point, Knob };
@@ -147,6 +158,7 @@ public:
     std::array<float, 2> dial{};
     float time = 0;
     static constexpr float RehearsalDuration = 16*Beat;
+    ButtonGuide guide;
     float rehearsalTime = 0;
     std::array<float,2> rehearsalTargets() const;
     Score score;
@@ -184,6 +196,7 @@ private:
     void track();
     void restartRehearsal();
     void rehearse(const Input& previous);
+    void teachButtons(const Input& previous);
     enum class Stick { Idle, Up, Down, Left, Right, Blocked };
     Stick stick = Stick::Idle;
     float repeatIn = 0;

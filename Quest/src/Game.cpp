@@ -196,7 +196,6 @@ std::vector<std::string> Game::choices() const
     {
     case Page::Home: return {"Play", "How to play", "Settings", "Quit"};
     case Page::Songs: return {Chart::name(false), Chart::name(true), "Back"};
-    case Page::Help: return {"Back"};
     case Page::Settings:
     {
         const bool point = settings.mode == Mode::Point;
@@ -221,7 +220,6 @@ float Game::rowY(int index) const
 {
     float top = page == Page::Home ? 0.26f : 0.15f;
     if (page == Page::Settings) top = 0.27f;
-    if (page == Page::Help) top = -0.46f;
     if (page == Page::Ready) return -0.070f - index*0.14f;
     if (page == Page::Results) top = -0.08f;
     if (page == Page::Songs) return 0.19f - index*0.235f;
@@ -290,6 +288,7 @@ void Game::selectRow(int row)
 
 void Game::show(Page next)
 {
+    if (next == Page::Help) guide = {};
     if ((next == Page::Ready && page != Page::Rehearsal) || next == Page::Settings)
     {
         calibrated = manualCenter = false;
@@ -391,6 +390,79 @@ void Game::activate()
         break;
     default: show(Page::Home);
     }
+}
+
+unsigned ButtonGuide::target() const
+{
+    // Each bit is an actual gameplay lane. Zero ends an exercise.
+    static constexpr unsigned patterns[Count][7] = {
+        {1u<<Input::LeftGrip, 1u<<Input::LeftTrigger, 1u<<Input::RightTrigger,
+         1u<<Input::RightGrip, 1u<<Input::X, 1u<<Input::A},
+        {1u<<Input::LeftTrigger, 1u<<Input::RightGrip, 1u<<Input::X, 1u<<Input::A},
+        {(1u<<Input::LeftGrip) | (1u<<Input::RightGrip),
+         (1u<<Input::LeftTrigger) | (1u<<Input::RightTrigger), (1u<<Input::X) | (1u<<Input::A)}
+    };
+    return patterns[exercise][step];
+}
+
+void ButtonGuide::update(unsigned pressed, unsigned previous, float seconds)
+{
+    const unsigned wanted = target();
+    if (!wanted) return;
+    // A chord must overlap, but its buttons need not be released in one frame.
+    if (matched)
+    {
+        if (!pressed)
+        {
+            ++step;
+            held = 0;
+            matched = false;
+        }
+        return;
+    }
+    if (pressed != wanted) { held = 0; return; }
+    if (exercise == Holds)
+    {
+        if (previous == wanted) held = std::min(1.f,held+std::clamp(seconds,0.f,0.1f));
+        matched = held >= 1.f;
+    }
+    else matched = (pressed & ~previous) != 0; // Releasing a wrong key is not a tap.
+}
+
+void Game::teachButtons(const Input& previous)
+{
+    // The trigger and A are notes here, never menu confirmations.
+    if (input.back && !previous.back) { show(Page::Home); return; }
+    auto lanes = [](const Input& sample) {
+        unsigned mask = 0;
+        for (size_t lane = 0; lane < sample.down.size(); ++lane)
+            if (sample.down[lane]) mask |= 1u << lane;
+        return mask;
+    };
+    const unsigned pressed = lanes(input);
+    const Stick action = input.tracked[0] ? stickStep() : Stick::Idle;
+    if (action != Stick::Idle)
+    {
+        resetStick(); // One command per flick, even for vertical directions.
+        if (action == Stick::Down)
+        {
+            full = false;
+            show(Page::Ready);
+            return;
+        }
+        const int direction = action == Stick::Left ? -1 : action == Stick::Right ? 1 : 0;
+        guide = {ButtonGuide::Exercise((guide.exercise+direction+ButtonGuide::Count)%ButtonGuide::Count)};
+        armed = false;
+    }
+    if (!input.tracked[0] || !input.tracked[1]) armed = false;
+    if (!armed)
+    {
+        guide.held = 0;
+        guide.matched = false;
+        armed = !pressed && input.tracked[0] && input.tracked[1];
+        return;
+    }
+    guide.update(pressed,lanes(previous),input.frameSeconds);
 }
 
 std::array<float,2> Game::rehearsalTargets() const
@@ -497,6 +569,7 @@ void Game::update(const Input& next, float audioSeconds)
         centerFeedback = 0.72f;
         pulse = {0.24f,0.24f};
     }
+    if (page == Page::Help) { teachButtons(previous); return; }
     if (page == Page::Rehearsal) { rehearse(previous); return; }
     if (page == Page::Playing || page == Page::Ready) track();
     if (page == Page::Playing)

@@ -52,6 +52,8 @@ Reverse the stick to change direction immediately. Let it return to center after
 
 ### 4. Start with Practice
 
+Try **How to play** to see all six controls light up without scoring. Tap the outlined keys, hold until the bar fills, or press a pair together for a chord. Release all buttons to advance. Flick the left stick left or right to switch exercises, up to repeat, or down to open **Practice** on **Get ready**. Press **B** to return home.
+
 1. Choose **Play → Practice** for an 18-second button-only run, including the count-in. There are no lasers in Practice.
 2. On **Get ready**, check for **Practice / 18 sec / Buttons only**. Rest both hands comfortably and select **Start Practice**.
 3. Wait for the four-beat count-in, then press each note's control as the note reaches the white line.

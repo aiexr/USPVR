@@ -127,10 +127,10 @@ static void stickNavigation(int hz)
     require(game.page == Page::Home && game.selected == 2,"B restores Settings focus");
     step(game,1);
     step(game);
-    step(game);
+    step(game,0,true);
     require(game.page == Page::Home && game.selected == 1,"Help Back restores How to play");
     move(-1);
-    require(game.selected == 2,"a fresh flick on A release moves immediately on the parent menu");
+    require(game.selected == 2,"a fresh flick on B release moves immediately on the parent menu");
     step(game);
     move(-1);
     require(game.page == Page::Settings && game.selected == 1,
@@ -336,6 +336,111 @@ static Rotation yaw(float degrees)
 {
     const float angle = degrees*3.14159265f/360;
     return {0,-std::sin(angle),0,std::cos(angle)};
+}
+
+static void buttonGuideTests(const Chart& chart)
+{
+    Game game(chart);
+    game.full = true;
+    game.settings.best = {111,222};
+    aim(game,1);
+    game.update(game.input,0);
+    require(game.page == Page::Help && !game.guide.matched,"entry trigger cannot complete a tap");
+    game.update(rest(),0);
+    auto press = [&](unsigned mask, float pressure = 1.f) {
+        Input in = rest();
+        in.pointing = true;
+        in.cursor = {0,-0.46f,PanelZ};
+        in.frameSeconds = 1.f/64;
+        in.setHand(0,mask&2 ? pressure : 0,mask&1 ? pressure : 0,mask&16,game.input);
+        in.setHand(1,mask&4 ? pressure : 0,mask&8 ? pressure : 0,mask&32,game.input);
+        game.update(in,60);
+        require(game.page == Page::Help,"note buttons cannot activate menus in the guide");
+    };
+    auto flick = [&](int x, int y) {
+        Input in = rest();
+        in.horizontal = x;
+        in.scroll = y;
+        game.update(in,0);
+        game.update(rest(),0);
+    };
+    Scene scene;
+    scene.advance.fill(36);
+    auto lit = [&] {
+        scene.draw(game);
+        unsigned mask = 0;
+        for (size_t i = 0; i < scene.vertices.size(); i += 6)
+        {
+            const auto& a = scene.vertices[i];
+            const auto& b = scene.vertices[i+2];
+            if (a.u >= 0 || a.position.z != PanelZ || a.g < 100 ||
+                std::abs(a.position.y-b.position.y-0.16f) > 0.0001f) continue;
+            const float x = (a.position.x+b.position.x)/2;
+            const int lane = a.position.y < 0 ? (x < 0 ? 4 : 5) : int(std::lround(x/0.4f+1.5f));
+            mask |= 1u << lane;
+        }
+        return mask;
+    };
+    press(63);
+    require(lit() == 63,"all six controls light simultaneously");
+    press(1);
+    press(0);
+    require(game.guide.step == 0 && lit() == 0,"partial release cannot count as a new tap");
+    for (int lane = 0; lane < 6; ++lane)
+    {
+        press(1u<<lane);
+        require(lit() == (1u<<lane) && game.guide.matched,"each physical control lights its own pad");
+        press(1u<<lane);
+        require(game.guide.step == lane,"held tap waits for release");
+        press(0);
+        require(lit() == 0 && game.guide.step == lane+1,"release clears pad and advances once");
+    }
+    require(!game.guide.target(),"six taps complete the exercise");
+    flick(0,1);
+    require(game.guide.target() == 1,"repeat restarts taps");
+    flick(1,0);
+    for (int i=0; i<32; ++i) press(2);
+    require(game.guide.held > 0 && !game.guide.matched,"short hold shows partial progress");
+    press(2,0.3f);
+    require(game.guide.held == 0 && game.guide.step == 0,"early release resets the hold");
+    press(2);
+    for (int i=0; i<64; ++i) press(2,0.45f);
+    require(game.guide.matched && lit() == 2,"sustained analog hold fills the bar");
+    press(0);
+    require(game.guide.step == 1,"completed hold advances on release");
+    flick(0,1);
+    require(game.guide.target() == 2,"repeat restarts holds");
+    flick(1,0);
+    press(1); press(0); press(8); press(0);
+    require(game.guide.step == 0,"separate taps are not a chord");
+    for (unsigned chord : {9u,6u,48u})
+    {
+        press(chord);
+        require(game.guide.matched && lit() == chord,"grip, trigger and FX chords light both pads");
+        press(chord & (chord-1));
+        require(game.guide.target() == chord && lit() == (chord & (chord-1)),"partial chord release keeps the other lane lit");
+        press(0);
+    }
+    require(!game.guide.target(),"chord exercise completes");
+    flick(0,1);
+    require(game.guide.target() == 9,"repeat restarts chords");
+    flick(-1,0);
+    require(game.guide.exercise == ButtonGuide::Holds,"skip backwards without completing");
+    press(63);
+    auto held = game.input;
+    held.scroll = -1;
+    game.update(held,0);
+    game.update(held,0);
+    require(game.page == Page::Ready && !game.full && game.score.total == 0 &&
+            game.settings.best == std::array<int,2>{111,222},"Practice opens without scoring or auto-starting");
+    step(game);
+    game.update(rest(),0.1f);
+    require(game.page == Page::Playing && !game.full && game.buttons == std::array<bool,6>{} &&
+            !game.score.points && !game.score.miss,"Practice begins with no carried presses or judgments");
+    auto first = rest();
+    first.down[Input::LeftGrip] = true;
+    game.update(first,2.f);
+    require(game.score.perfect == 1 && game.score.combo == 1,"first Practice note still scores normally");
 }
 
 static void rehearsalTests(const Chart& chart)
@@ -1070,6 +1175,7 @@ int main()
     }
     songCards(chart);
     menuFocus(chart);
+    buttonGuideTests(chart);
     rehearsalTests(chart);
     trackingRecovery(chart,false,Mode::Wrist);
     for (Mode mode : {Mode::Wrist,Mode::Dial,Mode::Arc,Mode::Point})
