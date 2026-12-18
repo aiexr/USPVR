@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <iosfwd>
+#include <iterator>
 #include <memory>
 
 #include <string>
@@ -120,7 +121,9 @@ void renderMetronome(float* stereo, int start, int frames, const std::vector<flo
 enum class Page { Home, Songs, Help, Settings, Ready, Playing, Paused, Results, Quit, Rehearsal, Timing, Metronome, Comfort };
 // Existing mode numbers are stored in Quest settings.
 enum class Mode { Wrist, Dial, Arc, Point, Knob };
-constexpr int ModeCount = int(Mode::Knob)+1;
+constexpr const char* ModeNames[] = {"Wrist", "Dial", "Arc", "Point", "Knob"};
+constexpr int ModeCount = std::size(ModeNames);
+static_assert(ModeCount == int(Mode::Knob)+1);
 constexpr float reach = 0.155f;
 inline float heightAt(float x) { return 0.12f*x*x; }
 struct Settings
@@ -128,7 +131,7 @@ struct Settings
     int range = 30, deadZone = 2, offsetMs = 0, speed = 100;
     Mode mode = Mode::Wrist;
     MenuLayout menu;
-    const char* modeName() const;
+    const char* modeName() const { return ModeNames[int(mode)]; }
     const char* modeTip() const;
     bool relativeLasers() const { return mode == Mode::Dial || mode == Mode::Knob; }
     std::array<int, 2> best{};
@@ -214,6 +217,10 @@ public:
     std::vector<std::string> choices() const;
     float rowY(int index) const;
     float rowHalfHeight(int index) const;
+    bool modeRow(int index) const { return (page == Page::Ready && index == 1) || (page == Page::Settings && index == 4); }
+    static constexpr float ModeWidth = 1.60f / ModeCount, TileWidth = ModeWidth-0.012f;
+    static constexpr float modeX(int i) { return (i-(ModeCount-1)*0.5f)*ModeWidth; }
+    int pointedMode() const;
     float rowX() const { return page == Page::Home ? 0.415f : 0.f; }
     float rowWidth() const { return page == Page::Home ? 0.72f : page == Page::Songs ? 1.32f : 1.10f; }
     void update(const Input& next, float audioSeconds);
@@ -247,6 +254,7 @@ private:
     MenuLayout preview;
     void previewMenu(MenuLayout layout);
     void activate(bool pointer);
+    void chooseMode(Mode mode);
     void adjust(int setting, int direction);
     void start();
     void tick();

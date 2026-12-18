@@ -100,27 +100,14 @@ void TimingExercise::finish()
     state = Preview;
 }
 
-const char* Settings::modeName() const
-{
-    switch (mode)
-    {
-    case Mode::Wrist: return "Wrist";
-    case Mode::Dial: return "Dial";
-    case Mode::Arc: return "Arc";
-    case Mode::Point: return "Point";
-    case Mode::Knob: return "Knob";
-    }
-    return "";
-}
-
 const char* Settings::modeTip() const
 {
     switch (mode)
     {
-    case Mode::Wrist: return "Roll each wrist to match the laser position.";
+    case Mode::Wrist: return "Roll to position. Return to neutral to center.";
     case Mode::Dial: return "Roll each wrist in the laser's direction.";
     case Mode::Arc: return "Trace up and sideways. Swipe fast turns.";
-    case Mode::Point: return "Aim both rays at the white line.";
+    case Mode::Point: return "Aim at each ribbon on the white line.";
     case Mode::Knob: return "Twist like tabletop knobs. Clockwise moves right.";
     }
     return "";
@@ -307,6 +294,14 @@ float Game::rowHalfHeight(int index) const
     return page == Page::Settings ? 0.056f : 0.073f;
 }
 
+int Game::pointedMode() const
+{
+    // Cursor coordinates are already in panel space, including comfort scale.
+    for (int i = 0; i < ModeCount; ++i)
+        if (std::abs(input.cursor.x-modeX(i)) <= TileWidth/2) return i;
+    return -1;
+}
+
 static constexpr float stickPress = 0.65f, stickRelease = 0.35f;
 
 void Game::resetStick()
@@ -415,6 +410,28 @@ void Game::previewMenu(MenuLayout layout)
     activationFeedback = 1;
 }
 
+void Game::chooseMode(Mode mode)
+{
+    if (settings.mode != mode)
+    {
+        settings.mode = mode;
+        calibrated = manualCenter = false;
+        centerFeedback = 0;
+        // Do not display the previous mode's movement or lose the first turn
+        // after selection. Rehearsal has its own restart and calibration.
+        if (page == Page::Ready)
+        {
+            if (ready()) recenter();
+            else dial = movement = {};
+        }
+    }
+    if (modeRow(selected))
+    {
+        focusFeedback = 0;
+        activationFeedback = 1;
+    }
+}
+
 void Game::adjust(int setting, int direction)
 {
     if (page == Page::Comfort)
@@ -447,14 +464,13 @@ void Game::adjust(int setting, int direction)
         break;
     case 3: cycle(settings.offsetMs,10,-Settings::OffsetLimit,Settings::OffsetLimit); break;
     case 4:
-        settings.mode = Mode((int(settings.mode)+direction+ModeCount)%ModeCount);
-        calibrated = manualCenter = false;
-        break;
+        chooseMode(Mode((int(settings.mode)+direction+ModeCount)%ModeCount));
+        return;
     default: return; // Back has no sideways adjustment.
     }
     // Page changes give immediate feedback by showing the destination.
     // Only acknowledge edits on the row that actually received them.
-    if (page == Page::Settings || (page == Page::Ready && setting == 4 && selected == 1))
+    if (page == Page::Settings)
     {
         focusFeedback = 0;
         activationFeedback = 1;
@@ -467,6 +483,12 @@ void Game::activate(bool pointer)
     // Settings and mode changes stay on this page. Require release there too,
     // so overlapping trigger and A presses cannot commit the same row twice.
     armed = false;
+    if (modeRow(selected))
+    {
+        if (pointer) chooseMode(Mode(pointedMode()));
+        else adjust(4,1);
+        return;
+    }
     switch (page)
     {
     case Page::Home:
@@ -520,7 +542,6 @@ void Game::activate(bool pointer)
             show(Page::Rehearsal);
             restartRehearsal();
         }
-        else if (selected == 1) adjust(4,1);
         else start();
         break;
     case Page::Paused:
@@ -813,11 +834,13 @@ void Game::update(const Input& next, float audioSeconds)
     const bool pointing = useRight && input.pointing;
     const bool trigger = pointing && input.down[Input::RightTrigger] && !previous.down[Input::RightTrigger];
     auto pointAtRow = [&] {
-        if (std::abs(input.cursor.x-rowX()) > rowWidth()/2) return false;
+        const bool outside = std::abs(input.cursor.x-rowX()) > rowWidth()/2;
+        if (outside && page != Page::Ready && page != Page::Settings) return false;
         const int count = static_cast<int>(choices().size());
         for (int i = 0; i < count; ++i)
         {
             if (std::abs(input.cursor.y-rowY(i)) > rowHalfHeight(i)) continue;
+            if (modeRow(i) ? pointedMode() < 0 : outside) return false;
             selectRow(i);
             return true;
         }

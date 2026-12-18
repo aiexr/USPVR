@@ -35,11 +35,11 @@ static void step(Game& game, int direction = 0, bool back = false)
     game.update(in,0);
 }
 
-static void aim(Game& game, int row)
+static void aim(Game& game, int row, float x = 0.15f)
 {
     Input in = rest();
     in.pointing = true;
-    in.cursor = {0.15f,game.rowY(row),PanelZ};
+    in.cursor = {x,game.rowY(row),PanelZ};
     game.update(in,0);
     in.down[Input::RightTrigger] = true;
     game.update(in,0);
@@ -568,6 +568,76 @@ static void buttonGuideTests(const Chart& chart)
     require(game.score.perfect == 1 && game.score.combo == 1,"first Practice note still scores normally");
 }
 
+static void modeSelectionTests(const Chart& chart)
+{
+    Game game(chart);
+    Scene scene;
+    scene.advance.fill(36);
+    aim(game,2);
+    for (Mode mode : {Mode::Point,Mode::Dial,Mode::Arc,Mode::Wrist,Mode::Knob})
+    {
+        aim(game,4,Game::modeX(int(mode)));
+        const auto text = drawText(scene,game);
+        require(game.settings.mode == mode && text.find("WristDialArcPointKnob") != std::string::npos &&
+                text.find(std::string(game.settings.modeName())+":") != std::string::npos,
+                "each Settings tile selects directly and identifies the active mode");
+    }
+    step(game);
+    require(game.settings.mode == Mode::Wrist,"A wraps the mode selection");
+    game.update(rest(),0);
+    Input in = rest();
+    in.horizontal = -1;
+    game.update(in,0);
+    require(game.settings.mode == Mode::Knob,"left flick wraps back to Knob");
+    step(game,0,true);
+    aim(game,0);
+    aim(game,1);
+    require(game.page == Page::Ready && game.full && drawText(scene,game).find("Laser:Knob") != std::string::npos,
+            "Ready immediately identifies the mode from Settings");
+    aim(game,1,Game::modeX(int(Mode::Point)));
+    in = rest();
+    in.aim[0] = {LaneRadius,StrikeY,StrikeZ};
+    game.update(in,0);
+    require(game.dial[0] > 0.8f,"Point preview moves before switching");
+    in.down[Input::X] = true;
+    game.update(in,0);
+    require(game.settings.mode == Mode::Knob && game.dial[0] == 0 &&
+            drawText(scene,game).find("tabletop") != std::string::npos,"X switches preview and guidance on the same frame");
+    in.down[Input::X] = false;
+    in.grips[0] = yaw(12);
+    game.update(in,0);
+    require(game.dial[0] > 0.35f && game.dial[1] == 0,"first clockwise turn drives only the left preview");
+    in.grips[1] = yaw(-12);
+    game.update(in,0);
+    require(game.dial[1] < -0.35f && game.movement[0] == 0,"counterclockwise turn drives only the right preview");
+    in.center = true;
+    in.grips = {yaw(179),yaw(-179)};
+    game.update(in,0);
+    require(game.centered && !game.dial[0] && !game.dial[1],"thumbstick centers both preview knobs");
+    in.center = false;
+    in.grips = {yaw(-179),yaw(179)};
+    game.update(in,0);
+    require(game.dial[0] > 0.05f && game.dial[0] < 0.07f && game.dial[1] < -0.05f && game.dial[1] > -0.07f,
+            "both Ready turns cross the seam by two degrees");
+    in.grips = {yaw(176),yaw(-176)};
+    game.update(in,0);
+    require(game.dial[0] < 0 && game.dial[1] > 0,"turns reverse independently without delay");
+    in.tracked[0] = false;
+    game.update(in,0);
+    in = rest();
+    in.grips = {roll(12),Rotation{0.6f,0,0,0.8f}};
+    game.update(in,0);
+    require(!game.dial[0] && !game.dial[1],"recovered preview starts from the returned poses");
+    in.grips[1] = yaw(12)*in.grips[1];
+    game.update(in,0);
+    require(game.dial[1] > 0.35f && !game.dial[0],"tilted hand still turns about stage up");
+    aim(game,1,Game::modeX(int(Mode::Arc)));
+    step(game,0,true);
+    step(game,0,true);
+    aim(game,2);
+    require(game.page == Page::Settings && game.settings.mode == Mode::Arc,"Ready choice survives return to Settings");
+}
+
 static void rehearsalTests(const Chart& chart)
 {
     Game game(chart);
@@ -978,6 +1048,41 @@ static void startFull(Game& game, Mode mode)
     require(game.page == Page::Playing && game.full,"full mix");
 }
 
+static void knobRecovery(const Chart& chart)
+{
+    Game game(chart);
+    startFull(game,Mode::Knob);
+    auto in = rest();
+    in.grips[0] = roll(18);
+    in.hands[1].x += 0.15f;
+    game.update(in,0.1f);
+    require(!game.dial[0] && !game.dial[1],"roll and hand translation do not steer the tabletop knobs");
+    in.grips[0] = yaw(12)*in.grips[0];
+    in.grips[1] = yaw(-12);
+    in.down[Input::LeftGrip] = true;
+    game.update(in,2.f);
+    require(game.score.combo == 1 && game.movement[0] > 0 && game.movement[1] < 0,
+            "simultaneous knob turns do not interfere with button judgments");
+    in.center = true;
+    game.update(in,2.02f);
+    require(game.centered && !game.dial[0] && !game.dial[1] && game.score.combo == 1,
+            "in-song thumbstick recenter does not inject motion or reset combo");
+    game.update({},3.f);
+    in = rest();
+    in.grips = {yaw(34),yaw(-36)};
+    game.update(in,0);
+    require(game.page == Page::Paused,"regaining tracking requires deliberate resume");
+    in.back = true;
+    game.update(in,0);
+    in.back = false;
+    game.update(in,2.04f);
+    require(game.page == Page::Playing && game.score.combo == 1 && !game.movement[0] && !game.movement[1],
+            "Knob ignores turns made while untracked");
+    in.grips = {yaw(30),yaw(-32)};
+    game.update(in,2.06f);
+    require(game.movement[0] < 0 && game.movement[1] > 0,"both knobs respond immediately after recovery");
+}
+
 static void trackingRecovery(const Chart& chart, bool full, Mode mode)
 {
     Game game(chart);
@@ -1154,7 +1259,7 @@ static void pointHeightTests(const Chart& chart)
     aim(menu,1);
     aim(menu,2);
     const int range = menu.settings.range, deadZone = menu.settings.deadZone;
-    for (int i = 0; i < 3; ++i) aim(menu,4);
+    aim(menu,4,Game::modeX(int(Mode::Point)));
     require(menu.settings.mode == Mode::Point && menu.settings.strikeY() == StrikeY,
             "Point starts at the original strike height");
     const auto rows = menu.choices();
@@ -1188,7 +1293,7 @@ static void pointHeightTests(const Chart& chart)
     reference.centers = menu.centers = rest().hands;
     for (Mode mode : {Mode::Knob,Mode::Wrist,Mode::Dial,Mode::Arc})
     {
-        aim(menu,4);
+        aim(menu,4,Game::modeX(int(mode)));
         reference.settings.mode = mode;
         require(menu.settings.mode == mode && menu.settings.strikeY() == StrikeY,
                 "Point height does not change other modes' strike height");
@@ -1204,7 +1309,7 @@ static void pointHeightTests(const Chart& chart)
                 choices[2].find("Dead zone") != std::string::npos,
                 "non-Point modes retain range and dead zone controls");
     }
-    aim(menu,4);
+    aim(menu,4,Game::modeX(int(Mode::Point)));
     require(menu.settings.mode == Mode::Point && menu.settings.laserHeightCm() == -15,
             "returning to Point preserves its selected height");
     require(std::abs(TrackLayout(menu).deck(0,0).y-(StrikeY-0.15f)) < 0.00001f,
@@ -1501,14 +1606,17 @@ int main()
     songCards(chart);
     menuFocus(chart);
     buttonGuideTests(chart);
+    modeSelectionTests(chart);
+    knobRecovery(chart);
     rehearsalTests(chart);
     trackingRecovery(chart,false,Mode::Wrist);
-    for (Mode mode : {Mode::Wrist,Mode::Dial,Mode::Arc,Mode::Point})
+    trackingRecovery(chart,false,Mode::Knob);
+    for (Mode mode : {Mode::Wrist,Mode::Dial,Mode::Arc,Mode::Point,Mode::Knob})
         trackingRecovery(chart,true,mode);
     for (bool full : {false,true})
     {
         analogRelease(chart,full);
-        for (Mode mode : {Mode::Wrist,Mode::Dial,Mode::Arc,Mode::Point})
+        for (Mode mode : {Mode::Wrist,Mode::Dial,Mode::Arc,Mode::Point,Mode::Knob})
             trackingExits(chart,full,mode);
     }
     turnAssistTests(chart);

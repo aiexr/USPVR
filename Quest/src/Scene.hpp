@@ -29,7 +29,8 @@ public:
     void draw(const Game& game, Point head = {}, Rotation facing = {});
 private:
     void quad(Point a, Point b, Point c, Point d, unsigned color, uint8_t alpha = 255);
-    void ring(Point center, float radius, float width, unsigned color, uint8_t alpha);
+    void ring(Point center, float radius, float width, unsigned color, uint8_t alpha, float aspect = 1.f);
+    void modeIcon(Mode mode, float x, float y, unsigned color);
     void backdrop(const Game& game);
     void trails(const Game& game, const TrackLayout& layout);
     void hands(const Game& game, Point head, Rotation facing);

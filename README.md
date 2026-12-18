@@ -70,7 +70,7 @@ Hold long notes through the end. The normal gauge clears at 70%.
 
 From the Practice results, choose **Song select → Full mix** for the 50-second *Afterglow* chart. From the home menu, choose **Play → Full mix**.
 
-1. On **Get ready**, press X to change laser modes. The preview bars show your left controller in cyan and your right in pink.
+1. On **Get ready**, aim at a laser mode and pull the right trigger, or press **X** to cycle through the five modes. The filled tile marks the active mode. The preview bars show your left controller in cyan and your right in pink.
 2. Try the movements described below. Check for **Full mix / 50 sec / Buttons + two lasers**, rest your hands comfortably and select **Start Full mix**.
 3. Play the opening buttons after the four-beat count-in. The first lasers arrive at **18 seconds**. Follow cyan with your left hand and pink with your right.
 4. At **34 seconds**, watch for buttons and lasers together. Keep tracing while you hit the notes.
@@ -83,15 +83,17 @@ Press **A** to repeat at any time, **X** to try the next mode, or **B** to retur
 
 ## Laser controls
 
+**Settings** and **Get ready** share the same mode. Highlight the row of five tiles and press **A** to cycle, or point and select a tile directly. In **Settings**, you can also flick the left stick sideways on that row. In Practice, the lasers are for preview and rehearsal only.
+
 - **Wrist** maps each wrist angle to an absolute position. Roll back to neutral to return to the center.
-- **Dial** uses the direction and amount of each turn with USC's knob assist. You can keep turning past the preview edge.
+- **Dial** uses the direction and amount of each wrist roll with USC's knob assist. You can keep rolling past the preview edge.
 - **Arc** uses controller positions. Start with your hands apart in front of you. Follow each raised ribbon sideways and upward with the matching hand. Notes and ribbons at the same chart time share the same depth. Match position and height at the strike line. On fast turns, swipe in the direction of the ribbon for extra reach.
 - **Point** uses both controllers as pointers. Aim left at cyan and right at pink where each ribbon meets the white line. No button is needed for tracing. Keep the triggers and grips free for notes.
 - **Knob** turns each laser like a tabletop knob. Keep your hands in place and twist around a vertical axis. Looking down, turn clockwise to move right or counterclockwise to move left.
 
 In Arc and Point, a nearby ribbon glows. Your marker snaps onto it with a short pulse. Pull away to release it.
 
-To change where you aim, choose **Settings**, set **Laser** to **Point**, then flick the left stick sideways on **Laser Height**. The white line and ribbons move together in 5 cm steps, up to 15 cm above or below the default. **Reset Height** restores the original position.
+To change where you aim, choose **Settings**, select the **Point** tile, then flick the left stick sideways on **Laser Height**. The white line and ribbons move together in 5 cm steps, up to 15 cm above or below the default. **Reset Height** restores the original position.
 
 ## Recenter and adjust comfort
 

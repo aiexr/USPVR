@@ -214,6 +214,7 @@ class App
         if (lastFrame && time > lastFrame) next.frameSeconds = float(time - lastFrame) * 1.e-9f;
         lastFrame = time;
         auto page = game.page;
+        const auto mode = game.settings.mode;
         const bool playing = game.usesAudio();
         const auto seconds = playing ? audio.seconds() : std::optional<float>{0.f};
         if (seconds) game.update(next,*seconds);
@@ -228,7 +229,11 @@ class App
             XrHapticVibration vibration{XR_TYPE_HAPTIC_VIBRATION,nullptr,22000000,XR_FREQUENCY_UNSPECIFIED,game.pulse[h]};
             xrApplyHapticFeedback(session,&action,reinterpret_cast<const XrHapticBaseHeader*>(&vibration));
         }
-        if (page == game.page) return;
+        if (page == game.page)
+        {
+            if (mode != game.settings.mode) save();
+            return;
+        }
         if (game.page == Page::Playing)
             LOG("USC %d judgments, speed %d, mode %s",game.score.total,game.settings.speed,game.settings.modeName());
         if (game.page == Page::Results)
