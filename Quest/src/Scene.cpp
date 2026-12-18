@@ -161,8 +161,28 @@ void Scene::menu(const Game& game)
         rehearsal(game);
         return;
     }
+    if (page == Page::Metronome)
+    {
+        const auto& timing = game.timing;
+        const int beat = int(timing.elapsed/Beat);
+        const bool listen = beat < CountInBeats;
+        const int current = listen ? beat : beat-CountInBeats;
+        const int total = listen ? CountInBeats : TimingExercise::Taps;
+        menuText(0,0.52f,0.064f,"Audio timing",ice);
+        menuText(0,0.30f,0.047f,listen ? "Listen for four clicks" : "Tap A on each click",listen ? gold : cyan);
+        menuText(0,0.13f,0.055f,std::to_string(current+1)+" / "+std::to_string(total),ice);
+        for (int i = 0; i < total; ++i)
+        {
+            const float x = (i-(total-1)*0.5f)*0.16f;
+            rect(x,-0.025f,0.124f,0.045f,i == current ? (listen ? gold : cyan) : i < current ? muted : panel);
+        }
+        menuText(0,-0.22f,0.039f,"Taps recorded: " + std::to_string(timing.count),ice);
+        menuText(0,-0.38f,0.034f,"Release A between taps. Follow the sound.",muted);
+        menuText(0,-0.59f,0.035f,"B   Cancel",ice);
+        return;
+    }
     const char* headings[] = {"", "Afterglow", "How to play", "Settings", "Get ready",
-                              "", "Paused", "Results", ""};
+                              "", "Paused", "Results", "", "", "Audio timing"};
     if (page != Page::Home)
         text(0,page == Page::Ready ? 0.58f : 0.534f,0.079f,headings[int(page)],ice);
     auto duration = [&](bool full) { return std::to_string(std::lround(game.chart.length(full))) + " sec"; };
@@ -305,8 +325,26 @@ void Scene::menu(const Game& game)
         menuText(0,0.305f,0.038f,std::string(game.settings.modeName()) + "    /    Combo " + std::to_string(score.combo),cyan);
         break;
     case Page::Settings:
-        menuText(0,0.405f,0.034f,"Move the left stick sideways to adjust",muted);
+        menuText(0,0.405f,0.034f,game.selected == 3 ? "A   Guided timing test     /     Left or right   Adjust 10 ms" :
+                 "Move the left stick sideways to adjust",muted);
         break;
+    case Page::Timing:
+    {
+        const auto& timing = game.timing;
+        auto ms = [](int offset) { return (offset > 0 ? "+" : "") + std::to_string(offset) + " ms"; };
+        menuText(0,0.37f,0.039f,"Current offset: " + ms(game.settings.offsetMs),ice);
+        if (timing.hasPreview())
+            menuText(0,0.245f,0.043f,"Suggested: " + ms(timing.suggestedMs),cyan);
+        else if (!game.input.tracked[0] || !game.input.tracked[1])
+            menuText(0,0.245f,0.038f,"Bring both controllers into view to calibrate.",gold);
+        else if (timing.state == TimingExercise::Interrupted)
+            menuText(0,0.245f,0.038f,"Interrupted. No changes saved.",gold);
+        else if (timing.state == TimingExercise::Unsteady)
+            menuText(0,0.245f,0.036f,"Try again: aim for at least six steady taps.",gold);
+        else menuText(0,0.245f,0.036f,"Listen for four clicks, then tap A on the next eight.",cyan);
+        menuText(0,0.105f,0.034f,"Early taps need a negative offset. Late taps need a positive one.",muted);
+        break;
+    }
     case Page::Results:
         menuText(0,0.32f,0.061f,score.grade+"     "+std::to_string(score.points)+(score.clear ? "     Clear" : "     Failed"),gold);
         menuText(0,0.17f,0.038f,"Critical " + std::to_string(score.perfect) + "    Near " +

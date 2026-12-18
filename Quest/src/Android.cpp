@@ -163,15 +163,14 @@ class App
 
     void pause()
     {
-        if (game.page == Page::Playing) audio.pause();
+        if (game.usesAudio()) audio.pause();
         game.suspend();
     }
 
     void save()
     {
-        auto& s = game.settings;
-        std::ofstream(config) << s.range << ' ' << s.deadZone << ' ' << s.offsetMs
-                              << ' ' << s.best[0] << ' ' << s.best[1] << ' ' << s.speed << ' ' << int(s.mode) << '\n';
+        std::ofstream stored(config);
+        game.settings.save(stored);
     }
 
     void events()
@@ -215,8 +214,11 @@ class App
         if (lastFrame && time > lastFrame) next.frameSeconds = float(time - lastFrame) * 1.e-9f;
         lastFrame = time;
         auto page = game.page;
-        game.update(next,page == Page::Playing ? audio.seconds() : 0);
-        if (page == Page::Playing && game.page != Page::Playing) audio.pause();
+        const bool playing = game.usesAudio();
+        const auto seconds = playing ? audio.seconds() : std::optional<float>{0.f};
+        if (seconds) game.update(next,*seconds);
+        else game.suspend();
+        if (playing && !game.usesAudio()) audio.pause();
         if (game.centered) LOG("Hands centered, mode %s at %.3f",game.settings.modeName(),game.time);
         audio.effects.set(game.effects);
         for (int h = 0; h < 2; ++h)
@@ -232,7 +234,7 @@ class App
         if (game.page == Page::Results)
             LOG("USC score %d, crit %d near %d error %d",game.score.points,game.score.perfect,game.score.good,game.score.miss);
         LOG("Page %d -> %d, song %.3f, combo %d",int(page),int(game.page),game.time,game.score.combo);
-        if (game.page == Page::Playing) audio.play(page != Page::Paused);
+        if (game.usesAudio()) audio.play(game.page,page != Page::Paused);
         if (game.page == Page::Results || page == Page::Settings || page == Page::Ready || page == Page::Paused) save();
         if (game.page == Page::Quit) exit = true;
     }
@@ -274,7 +276,7 @@ class App
             end.layerCount = 1;
             end.layers = &header;
         }
-        else if (game.page == Page::Playing) pause();
+        else if (game.usesAudio()) pause();
         XR(xrEndFrame(session,&end));
     }
 
@@ -283,17 +285,8 @@ public:
         game(loadSong(activity->assetManager)), audio(game.chart.duration),
         config(std::string(activity->internalDataPath) + "/settings")
     {
-        Settings s;
         std::ifstream stored(config);
-        if (stored >> s.range >> s.deadZone >> s.offsetMs >> s.best[0] >> s.best[1] >> s.speed
-            && s.speed >= 50 && s.speed <= 250
-            && s.range >= 20 && s.range <= 60 && s.deadZone >= 0 && s.deadZone <= 8
-            && s.offsetMs >= -150 && s.offsetMs <= 150)
-        {
-            int mode;
-            if (stored >> mode && mode >= 0 && mode < ModeCount) s.mode = Mode(mode);
-            game.settings = s;
-        }
+        game.settings.load(stored);
         LOG("Audio ready, %zu notes, %zu laser segments",game.chart.notes.size(),game.chart.sweeps.size());
     }
 

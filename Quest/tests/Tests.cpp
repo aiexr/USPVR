@@ -6,6 +6,7 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <sstream>
 #include <stdexcept>
 
 using namespace vr;
@@ -521,6 +522,140 @@ static void rehearsalTests(const Chart& chart)
     step(game,0,true);
     require(game.page == Page::Ready && game.full && game.settings.mode == Mode::Knob,
             "return retains chart and rehearsed mode");
+}
+
+static void timingTests(const Chart& chart, const std::vector<float>& pcm)
+{
+    // Exercise the callback's stereo renderer across non-aligned buffer edges.
+    constexpr int beat = SampleRate*Beat;
+    std::array<float,514> block;
+    std::array<bool,12> audible{};
+    for (int start = 0; start < 13*beat; start += 257)
+    {
+        renderMetronome(block.data(),start,257,pcm);
+        for (int i = 0; i < 257; ++i)
+        {
+            const int frame = start+i;
+            const float sample = block[2*i];
+            require(sample == block[2*i+1] && std::abs(sample) <= 1,"metronome stereo levels");
+            if (frame >= 12*beat || frame%beat >= beat/4)
+                require(sample == 0,"no song bleed or clicks past the exercise");
+            else if (std::abs(sample) > 0.05f) audible[frame/beat] = true;
+        }
+    }
+    require(std::all_of(audible.begin(),audible.end(),[](bool heard) { return heard; }),
+            "four audible count-in clicks and eight tap beats");
+
+    Game game(chart);
+    const std::array<int,2> best{345678,987654};
+    game.settings.best = best;
+    game.settings.mode = Mode::Knob;
+    game.settings.offsetMs = 30;
+    aim(game,2);
+    aim(game,3);
+    Scene scene;
+    scene.advance.fill(36);
+    auto start = [&] {
+        step(game);
+        require(game.page == Page::Metronome && game.usesAudio() && !game.timing.count,
+                "start and retry begin a fresh exercise");
+        game.update(rest(),0);
+    };
+    auto tap = [&](float t) {
+        auto in = rest();
+        in.down[Input::A] = true;
+        game.update(in,t);
+        game.update(rest(),t+0.02f);
+    };
+    auto measure = [&](int offset) {
+        start();
+        tap(0.5f);
+        tap(1.5f);
+        require(!game.timing.count,"count-in taps ignored");
+        for (int i = 0; i < 8; ++i)
+            tap(2+i*Beat+offset*0.001f);
+        game.update(rest(),6);
+        require(game.page == Page::Timing && !game.usesAudio() && game.timing.hasPreview() &&
+                game.timing.suggestedMs == std::clamp(offset,-150,150),"signed absolute suggestion from raw click times");
+    };
+    measure(80);
+    require(game.settings.offsetMs == 30 && drawText(scene,game).find("Suggested:+80ms") != std::string::npos,
+            "preview shows the suggestion without committing");
+    step(game,0,true);
+    require(game.page == Page::Settings && game.selected == 3 && game.settings.offsetMs == 30,"cancel preview");
+    step(game);
+    start();
+    for (int i = 0; i < 8; ++i) tap(2+i*Beat+(i%2 ? 0.09f : -0.09f));
+    game.update(rest(),6);
+    require(!game.timing.hasPreview() && game.settings.offsetMs == 30 &&
+            drawText(scene,game).find("steady") != std::string::npos,"inconsistent taps require retry");
+    start();
+    for (int i = 0; i < 8; ++i) tap(2+i*0.025f);
+    game.update(rest(),6);
+    require(!game.timing.hasPreview() && game.timing.count == 1,"repeated taps on one click do not qualify");
+    start();
+    for (int i = 0; i < 8; ++i) { tap(2+i*Beat); tap(2.12f+i*Beat); }
+    game.update(rest(),6);
+    require(!game.timing.hasPreview(),"double tapping throughout is not a steady single beat");
+    start();
+    for (int i = 0; i < 7; ++i) tap(2+i*Beat+(i == 2 ? -0.12f : 0.06f));
+    auto held = rest();
+    held.down[Input::A] = true;
+    game.update(held,5.57f);
+    game.update(held,6);
+    game.update(held,0);
+    require(game.page == Page::Timing && game.timing.suggestedMs == 60 && game.settings.offsetMs == 30,
+            "isolated outlier does not skew a steady beat and held final tap cannot confirm");
+    aim(game,1);
+    tap(2.01f);
+    game.suspend();
+    require(game.page == Page::Timing && !game.usesAudio() && !game.timing.count && !game.timing.hasPreview(),
+            "focus loss stops the metronome and discards the partial attempt");
+    start();
+    game.update({},2.1f);
+    require(game.page == Page::Timing && !game.usesAudio() && game.settings.offsetMs == 30,
+            "controller interruption preserves calibration");
+    start();
+    auto cancel = rest();
+    cancel.back = true;
+    game.update(cancel,2.5f);
+    require(game.page == Page::Settings && !game.usesAudio() && game.settings.offsetMs == 30,"cancel while listening");
+    for (int offset : {-190,190,0,-80,80})
+    {
+        step(game);
+        measure(offset);
+        step(game);
+        std::stringstream stored;
+        game.settings.save(stored);
+        Settings loaded;
+        loaded.load(stored);
+        require(loaded.offsetMs == std::clamp(offset,-150,150) && loaded.best == best && loaded.mode == Mode::Knob,
+                "confirmed offset persists without changing either best or mode");
+        for (bool full : {false,true})
+        {
+            Game song(chart);
+            song.settings = loaded;
+            step(song);
+            if (full) step(song,-1);
+            step(song);
+            step(song);
+            auto first = rest();
+            first.down[Input::LeftGrip] = true;
+            song.update(first,2.f+loaded.offsetMs*0.001f);
+            require(song.score.perfect == 1 && song.score.combo == 1 && std::abs(song.time-2.f)<0.00001f,
+                    "both charts apply the confirmed correction exactly once");
+        }
+    }
+    step(game);
+    aim(game,1);
+    require(game.settings.offsetMs == 80 && game.timing.suggestedMs == 0,"reset is only a preview");
+    aim(game,2);
+    require(game.settings.offsetMs == 80,"cancel reset");
+    step(game);
+    aim(game,1);
+    step(game);
+    require(game.page == Page::Settings && game.settings.offsetMs == 0 && game.settings.best == best &&
+            game.score.total == 0,"confirmed reset clears only timing; exercise has no score");
 }
 
 static void countInTests(const Chart& chart, bool full, int hz)
@@ -1275,6 +1410,7 @@ int main()
     require(std::abs(twist(neutral,neutral*roll(-21.5f),40,3)+0.5f) < 0.001f,"local twist");
     require(twist(neutral,neutral*roll(60),40,3) == 1,"clamp");
     auto pcm = synthesize(chart.duration);
+    timingTests(chart,pcm);
     require(pcm.size() == SampleRate*51,"tail for timing offsets");
     require(std::all_of(pcm.begin(),pcm.end(),[](float sample) { return std::abs(sample) <= 1; }),"pcm range");
     require(*std::max_element(pcm.begin(),pcm.end()) > 0.4f,"audible samples");
@@ -1315,7 +1451,11 @@ int main()
     aim(game,0);
     aim(game,1);
     aim(game,2);
-    aim(game,3);
+    step(game,-1);
+    Input manual = rest();
+    manual.horizontal = 1;
+    game.update(rest(),0);
+    game.update(manual,0);
     require(game.settings.speed == 110 && game.ahead() < 1.65f,"speed setting");
     require(game.settings.range == 35 && game.settings.deadZone == 3 && game.settings.offsetMs == 10,"settings");
     aim(game,5);

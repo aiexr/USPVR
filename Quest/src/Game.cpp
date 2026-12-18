@@ -1,6 +1,8 @@
 #include "Game.hpp"
 #include <algorithm>
 #include <cmath>
+#include <istream>
+#include <ostream>
 
 namespace vr
 {
@@ -42,6 +44,56 @@ float twist(Rotation neutral, Rotation grip, int range, int deadZone)
     return std::copysign(distance, degrees);
 }
 
+void Settings::save(std::ostream& out) const
+{
+    out << range << ' ' << deadZone << ' ' << offsetMs << ' ' << best[0] << ' '
+        << best[1] << ' ' << speed << ' ' << int(mode) << '\n';
+}
+
+void Settings::load(std::istream& in)
+{
+    Settings s;
+    if (in >> s.range >> s.deadZone >> s.offsetMs >> s.best[0] >> s.best[1] >> s.speed
+        && s.speed >= 50 && s.speed <= 250 && s.range >= 20 && s.range <= 60
+        && s.deadZone >= 0 && s.deadZone <= 8 && s.offsetMs >= -OffsetLimit && s.offsetMs <= OffsetLimit)
+    {
+        int value;
+        if (in >> value && value >= 0 && value < ModeCount) s.mode = Mode(value);
+        *this = s;
+    }
+}
+
+void TimingExercise::tap()
+{
+    // The metronome uses raw playback time, never the existing song offset.
+    const int beat = std::lround((elapsed-CountInDuration)/Beat);
+    if (beat < 0 || beat >= Taps) return;
+    const int error = std::lround((elapsed-CountInDuration-beat*Beat)*1000);
+    if (beat <= lastBeat || std::abs(error) > 200)
+    {
+        ++extraTaps;
+        return;
+    }
+    offsets[count++] = error;
+    lastBeat = beat;
+}
+
+void TimingExercise::finish()
+{
+    // Require six different clicks in a tight cluster; a couple of missed
+    // beats or outliers should not pull the estimate away from the rhythm.
+    state = Unsteady;
+    if (count < 6 || extraTaps > 2) return;
+    std::sort(offsets.begin(),offsets.begin()+count);
+    const float median = (offsets[(count-1)/2]+offsets[count/2])*0.5f;
+    int consistent = 0;
+    for (int i = 0; i < count; ++i)
+        if (std::abs(offsets[i]-median) <= 35) ++consistent;
+    if (consistent < 6) return;
+    suggestedMs = std::clamp(int(std::lround(median/10))*10,-Settings::OffsetLimit,Settings::OffsetLimit);
+    state = Preview;
+}
+
 const char* Settings::modeName() const
 {
     switch (mode)
@@ -77,6 +129,7 @@ bool Game::handReady(int hand) const
 
 bool Game::enabled(int row) const
 {
+    if (page == Page::Timing && row != 2) return input.tracked[0] && input.tracked[1];
     return row != 0 || (page != Page::Ready && page != Page::Paused) || ready();
 }
 
@@ -204,9 +257,12 @@ std::vector<std::string> Game::choices() const
                         std::string(settings.mode == Mode::Knob ? "Knob range     " : "Wrist range     ") +
                         std::to_string(settings.range) + " deg",
                 point ? "Reset Height" : "Dead zone     " + std::to_string(settings.deadZone) + " deg",
-                "Timing     " + std::to_string(settings.offsetMs) + " ms",
+                "Calibrate timing     " + std::to_string(settings.offsetMs) + " ms",
                 std::string("Laser   ") + settings.modeName(), "Back"};
     }
+    case Page::Timing:
+        if (timing.hasPreview()) return {"Apply offset", "Try again", "Cancel"};
+        return {timing.state == TimingExercise::Intro ? "Start metronome" : "Try again", "Reset to zero", "Cancel"};
     case Page::Ready: return {std::string("Start ") + Chart::name(full),
                               std::string(full ? "Laser mode    " : "Laser preview    ") + settings.modeName(),
                               "Rehearse lasers", "Back"};
@@ -221,7 +277,7 @@ float Game::rowY(int index) const
     float top = page == Page::Home ? 0.26f : 0.15f;
     if (page == Page::Settings) top = 0.27f;
     if (page == Page::Ready) return -0.070f - index*0.14f;
-    if (page == Page::Results) top = -0.08f;
+    if (page == Page::Results || page == Page::Timing) top = -0.08f;
     if (page == Page::Songs) return 0.19f - index*0.235f;
     return top - index * (page == Page::Settings ? 0.152f : 0.175f);
 }
@@ -309,6 +365,11 @@ void Game::show(Page next)
         if (page == Page::Settings) selected = 2;
     }
     else if (next == Page::Songs) selected = full ? 1 : 0;
+    else if (next == Page::Settings && (page == Page::Timing || page == Page::Metronome))
+    {
+        selected = 3;
+        timing = {};
+    }
     page = next;
     focusFeedback = page == Page::Playing || page == Page::Quit ? 0.f : 1.f;
     activationFeedback = 0;
@@ -337,7 +398,7 @@ void Game::adjust(int setting, int direction)
         if (settings.mode == Mode::Point) settings.resetLaserHeight();
         else cycle(settings.deadZone,1,0,8);
         break;
-    case 3: cycle(settings.offsetMs,10,-150,150); break;
+    case 3: cycle(settings.offsetMs,10,-Settings::OffsetLimit,Settings::OffsetLimit); break;
     case 4:
         settings.mode = Mode((int(settings.mode)+direction+ModeCount)%ModeCount);
         calibrated = manualCenter = false;
@@ -370,8 +431,31 @@ void Game::activate()
         break;
     case Page::Settings:
         if (selected == 5) show(Page::Home);
+        else if (selected == 3) show(Page::Timing);
         else adjust(selected,1);
         break;
+    case Page::Timing:
+    {
+        const bool preview = timing.hasPreview();
+        if (selected == 2) show(Page::Settings);
+        else if (preview && selected == 0)
+        {
+            settings.offsetMs = timing.suggestedMs;
+            show(Page::Settings);
+        }
+        else if (!preview && selected == 1)
+        {
+            timing = {};
+            timing.state = TimingExercise::Reset;
+            show(Page::Timing);
+        }
+        else
+        {
+            timing = {};
+            show(Page::Metronome);
+        }
+        break;
+    }
     case Page::Ready:
         if (selected == 3) show(Page::Songs);
         else if (selected == 2)
@@ -520,6 +604,12 @@ void Game::rehearse(const Input& previous)
 void Game::suspend()
 {
     if (page == Page::Playing) show(Page::Paused);
+    else if (page == Page::Metronome || page == Page::Timing)
+    {
+        timing = {};
+        timing.state = TimingExercise::Interrupted;
+        show(Page::Timing);
+    }
     else stick = Stick::Blocked;
     armed = false;
 }
@@ -570,6 +660,24 @@ void Game::update(const Input& next, float audioSeconds)
         pulse = {0.24f,0.24f};
     }
     if (page == Page::Help) { teachButtons(previous); return; }
+    if (page == Page::Timing && timing.hasPreview() && (!input.tracked[0] || !input.tracked[1]))
+    {
+        suspend();
+        return;
+    }
+    if (page == Page::Metronome)
+    {
+        if (back) { show(Page::Settings); return; }
+        if (!input.tracked[0] || !input.tracked[1]) { suspend(); return; }
+        timing.elapsed = audioSeconds;
+        if (audioSeconds >= TimingExercise::Duration)
+        {
+            timing.finish();
+            show(Page::Timing);
+        }
+        else if (input.down[Input::A] && !previous.down[Input::A]) timing.tap();
+        return;
+    }
     if (page == Page::Rehearsal) { rehearse(previous); return; }
     if (page == Page::Playing || page == Page::Ready) track();
     if (page == Page::Playing)
@@ -635,6 +743,7 @@ void Game::update(const Input& next, float audioSeconds)
         {
             if (tracked) show(Page::Playing);
         }
+        else if (page == Page::Timing) show(Page::Settings);
         else if (page == Page::Ready || page == Page::Results) show(Page::Songs);
         else if (page != Page::Home) show(Page::Home);
         return;

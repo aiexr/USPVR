@@ -5,6 +5,21 @@
 
 namespace vr
 {
+// Reuse Afterglow's synthesized count-in, then repeat its first click on
+// exact beat boundaries. Render silence after the last beat while the output
+// queue drains so the presentation clock can reach the end of the exercise.
+void renderMetronome(float* stereo, int start, int frames, const std::vector<float>& music)
+{
+    constexpr int beat = SampleRate * Beat;
+    constexpr int end = SampleRate * TimingExercise::Duration;
+    for (int i = 0; i < frames; ++i)
+    {
+        const int frame = start+i;
+        const int source = frame < CountInBeats*beat ? frame : frame%beat;
+        stereo[2*i] = stereo[2*i+1] = frame < end ? music[source] : 0.f;
+    }
+}
+
 // Render the score once. The real-time callback only copies samples.
 std::vector<float> synthesize(float duration)
 {

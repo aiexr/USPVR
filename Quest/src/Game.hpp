@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <iosfwd>
 #include <memory>
 
 #include <string>
@@ -88,7 +89,25 @@ struct ButtonGuide
     void update(unsigned pressed, unsigned previous, float seconds);
 };
 
-enum class Page { Home, Songs, Help, Settings, Ready, Playing, Paused, Results, Quit, Rehearsal };
+struct TimingExercise
+{
+    static constexpr int Taps = 8;
+    static constexpr float Duration = CountInDuration + Taps*Beat;
+    enum State { Intro, Unsteady, Interrupted, Preview, Reset } state = Intro;
+    float elapsed = 0;
+    int count = 0, suggestedMs = 0;
+    bool hasPreview() const { return state == Preview || state == Reset; }
+    void tap();
+    void finish();
+
+private:
+    std::array<int,Taps> offsets{};
+    int lastBeat = -1, extraTaps = 0;
+};
+
+void renderMetronome(float* stereo, int start, int frames, const std::vector<float>& music);
+
+enum class Page { Home, Songs, Help, Settings, Ready, Playing, Paused, Results, Quit, Rehearsal, Timing, Metronome };
 // Existing mode numbers are stored in Quest settings.
 enum class Mode { Wrist, Dial, Arc, Point, Knob };
 constexpr int ModeCount = int(Mode::Knob)+1;
@@ -102,6 +121,9 @@ struct Settings
     const char* modeTip() const;
     bool relativeLasers() const { return mode == Mode::Dial || mode == Mode::Knob; }
     std::array<int, 2> best{};
+    static constexpr int OffsetLimit = 150;
+    void save(std::ostream& out) const;
+    void load(std::istream& in);
 
     static constexpr int LaserHeightStepCm = 5;
     static constexpr int LaserHeightLimitCm = 15;
@@ -161,6 +183,8 @@ public:
     float time = 0;
     static constexpr float RehearsalDuration = 16*Beat;
     ButtonGuide guide;
+    TimingExercise timing;
+    bool usesAudio() const { return page == Page::Playing || page == Page::Metronome; }
     float rehearsalTime = 0;
     std::array<float,2> rehearsalTargets() const;
     Score score;

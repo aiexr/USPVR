@@ -103,7 +103,13 @@ With just one controller tracked, you can still choose **Restart** or **Song sel
 
 Flick the left stick sideways on **Get ready** or **Paused** to adjust note speed from 50% to 250%. The audio and judgment windows stay fixed.
 
-**Settings** also controls wrist range, dead zone, timing offset and laser mode. Positive timing offsets compensate for late hits.
+**Settings** also controls wrist range, dead zone and laser mode.
+
+### Calibrate audio timing
+
+Choose **Settings → Calibrate timing → Start metronome**. Listen for four clicks, then tap **A** once per click for eight beats. Release A between taps. If fewer than six taps agree, try again.
+
+Review the suggested offset. Negative values compensate for early taps; positive values compensate for late taps. **Apply offset** saves it for both charts. **B** cancels without changing your offset. To remove a correction, choose **Reset to zero → Apply offset**. You can also flick the left stick sideways on **Calibrate timing** to adjust manually in 10 ms steps.
 
 ## More information
 

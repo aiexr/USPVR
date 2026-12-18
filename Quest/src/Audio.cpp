@@ -30,9 +30,15 @@ aaudio_data_callback_result_t Audio::fill(AAudioStream*, void* context, void* da
 {
     auto& audio = *static_cast<Audio*>(context);
     auto out = static_cast<float*>(data);
+    const auto source = audio.source.load();
     int pos = audio.cursor.load();
-    if (!audio.playing.load() || pos >= int(audio.music.size()))
+    if (source == Source::Silent || pos >= int(audio.music.size()))
         std::fill_n(out, 2 * frames, 0.f);
+    else if (source == Source::Metronome)
+    {
+        renderMetronome(out,pos,frames,audio.music);
+        audio.cursor.compare_exchange_strong(pos,pos+frames);
+    }
     else
     {
         int count = std::min(frames, int(audio.music.size()) - pos);
@@ -45,25 +51,29 @@ aaudio_data_callback_result_t Audio::fill(AAudioStream*, void* context, void* da
     return AAUDIO_CALLBACK_RESULT_CONTINUE;
 }
 
-void Audio::play(bool restart)
+void Audio::play(Page page, bool restart)
 {
     if (restart)
     {
         cursor = 0;
         lastTime = 0;
     }
-    playing = true;
+    source = page == Page::Metronome ? Source::Metronome : Source::Song;
 }
 
-void Audio::pause() { playing = false; }
+void Audio::pause() { source = Source::Silent; }
 
-float Audio::seconds()
+std::optional<float> Audio::seconds()
 {
     if (AAudioStream_getState(stream) == AAUDIO_STREAM_STATE_DISCONNECTED)
     {
+        // A new output route invalidates the latency samples from this run.
+        const bool measuring = source.load() == Source::Metronome;
+        if (measuring) pause();
         AAudioStream_close(stream);
         stream = nullptr;
         open();
+        if (measuring) return std::nullopt;
     }
     int64_t frame, nanos;
     int64_t queued = AAudioStream_getBufferSizeInFrames(stream);
