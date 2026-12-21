@@ -2,7 +2,7 @@
 
 USP VR started as a fork of [Unnamed SDVX Clone (USC)](https://github.com/Drewol/unnamed-sdvx-clone) by Guus Waals, Emil Draws and [the USC contributors](https://github.com/Drewol/unnamed-sdvx-clone/graphs/contributors).
 
-USP VR is an open-source rhythm game for standalone Meta Quest, inspired by K-Shoot MANIA. In **Immersive**, the lanes run up to your hands. In **Arcade**, you play on a portrait monitor with a six-button deck and two knobs. Switch views under **Settings → Display**.
+USP VR is an open-source rhythm game for standalone Meta Quest, inspired by K-Shoot MANIA. In **Immersive**, the lanes run up to your hands. In **Arcade**, you play on a portrait monitor with a six-button deck and two knobs. Check **Arcade** below the main menu logo to switch to the cabinet.
 
 <img src="docs/images/arcade.png" width="49%" alt="Arcade view with Elise running on the cabinet monitor"> <img src="docs/images/arc.png" width="49%" alt="Immersive view with both Arc lasers active">
 
@@ -29,11 +29,11 @@ Select **Play** to see the chart radar and your local best. Use either stick to 
 
 **Practice** lets you scrub through the song by ear and play from there at 50–150% speed. Pitch follows tempo. Practice runs stay out of local scores.
 
-To change **note speed** during play, press **Menu** on the left controller. Watch the chart preview, adjust with the left stick, then choose **Set for this map** or **Set for all maps**. This only changes how fast notes scroll.
+To change **note speed** during play, press **Menu** on the left controller. Watch the chart preview, adjust with the left stick, then choose **Set for this chart** or **Set for all charts**. This only changes how fast notes scroll.
 
 **Tutorial** walks you through all five laser modes. **Settings → Laser assist** adjusts how strongly your markers snap to the ribbons.
 
-<img src="docs/images/songs.png" width="49%" alt="Elise with the skill radar and a simulated personal best"> <img src="docs/images/results.png" width="49%" alt="Score difference after a simulated perfect play">
+<img src="docs/images/songs.png" width="49%" alt="Elise with the skill radar and a simulated personal best"> <img src="docs/images/results.png" width="49%" alt="Timing and note types from a simulated play">
 
 ### USB controllers · experimental
 

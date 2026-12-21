@@ -138,7 +138,7 @@ private:
     size_t cursor = 0;
 };
 
-enum class Page { Home, Scores, Settings, Ready, Playing, Paused, Results, Quit, Rehearsal, Timing, Metronome, Comfort, Cabinet, Controller, Speed, Practice };
+enum class Page { Home, Scores, Settings, Ready, Playing, Paused, Results, Quit, Timing, Metronome, Comfort, Cabinet, Controller, Speed, Practice };
 // Existing mode numbers are stored in Quest settings.
 enum class Mode { Wrist, Dial, Arc, Point, Knob };
 constexpr const char* ModeNames[] = {"Wrist", "Dial", "Arc", "Point", "Knob"};
@@ -184,12 +184,22 @@ private:
     int heightCm = 0;
 };
 enum class Rating { None, Perfect, Good, Miss, Super };
+// LONG and TSUMAMI ticks have no signed timing offset in USC.
+struct Breakdown
+{
+    int longHit = 0, laserHit = 0, longError = 0, laserError = 0;
+    int earlyCritical = 0, earlyNear = 0, earlyError = 0;
+};
+
 struct Score
 {
     int perfect = 0, good = 0, miss = 0, combo = 0, maxCombo = 0;
     int points = 0, total = 0;
     // SUPER is a subset of USC perfects. Older logs have no separate count.
     int super = 0;
+    Breakdown split;
+    int chipSuper() const { return super-split.longHit-split.laserHit; }
+    int chipError() const { return miss-split.longError-split.laserError; }
     int critical() const { return perfect-std::max(0,super); }
     float gauge = 0;
     bool clear = false;
@@ -247,7 +257,6 @@ public:
     std::array<bool, 6> buttons{};
     std::array<float, 2> dial{};
     float time = 0;
-    static constexpr float RehearsalDuration = 16*Beat;
     bool tutorial = false;
     bool practice = false;
     int practiceStart = 0, practiceRate = 100;
@@ -279,8 +288,6 @@ public:
     TimingExercise timing;
     bool usesAudio() const { return page == Page::Playing || page == Page::Metronome; }
     const MenuLayout& menuLayout() const { return page == Page::Comfort ? preview : settings.menu; }
-    float rehearsalTime = 0;
-    std::array<float,2> rehearsalTargets() const;
     Score score;
     Effects effects;
     std::array<float,2> pulse{};
@@ -297,10 +304,15 @@ public:
     bool customSpeed() const { return mapSpeeds.count(activeChart().id); }
     int noteSpeed() const;
     float ahead() const { return 1.65f * 100 / (page == Page::Speed ? previewSpeed : noteSpeed()); }
+    static constexpr int ArcadeRow = 4;
+    enum ChartRow { PlayRow, FirstLaser, BackRow = FirstLaser+ModeCount, PracticeRow, ScoresRow };
+    static constexpr float HomeLogoX = -0.42f;
+    bool arcadeVisible() const { return settings.arcade != (fadeRemaining > FadeHalf); }
+    uint8_t blackout() const;
     std::vector<std::string> choices() const;
     float rowY(int index) const;
     float rowHalfHeight(int index) const;
-    bool modeRow(int index) const { return !padLasers() && ((page == Page::Ready && index == 1) || (page == Page::Settings && index == 4)); }
+    bool modeRow(int index) const { return !padLasers() && page == Page::Settings && index == 4; }
     static constexpr float ModeWidth = 1.60f / ModeCount, TileWidth = ModeWidth-0.012f;
     static constexpr float modeX(int i) { return (i-(ModeCount-1)*0.5f)*ModeWidth; }
     int pointedMode() const;
@@ -312,6 +324,9 @@ public:
     void suspend();
 
 private:
+    static constexpr float FadeHalf = 0.26f;
+    float fadeRemaining = 0;
+    void toggleArcade();
     struct Swipe
     {
         float lastX = 0, velocity = 0, travel = 0, grace = 0, direction = 0;
@@ -331,8 +346,6 @@ private:
     void bindPad();
     void readGamepad();
     std::array<float,2> turns{};
-    void restartRehearsal();
-    void rehearse(const Input& previous);
     Settings demo;
     Chart tutorialMap;
     void startTutorial();

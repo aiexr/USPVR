@@ -90,7 +90,32 @@ public:
     std::array<float,2> pulses{};
     std::array<LaneHit,6> hits{};
 
-    int super = 0, subMillisecondUs = 0;
+    int chipSuper = 0, earlyCritical = 0, subMillisecondUs = 0;
+    size_t processed = 0;
+
+    void collect(Score& score)
+    {
+        // Only replay entries represent individual ticks. The other entries
+        // aggregate entire hold/laser chains and would count them twice.
+        auto& split = score.split;
+        while (processed < scoring.hitStats.size())
+        {
+            const auto& hit = *scoring.hitStats[processed++];
+            if (!hit.forReplay) continue;
+            const bool miss = hit.rating == ScoreHitRating::Miss;
+            switch (hit.object->type)
+            {
+            case ObjectType::Hold: ++(miss ? split.longError : split.longHit); break;
+            case ObjectType::Laser: ++(miss ? split.laserError : split.laserHit); break;
+            case ObjectType::Single:
+                if (miss && hit.delta < 0) ++split.earlyError;
+                break;
+            default: break;
+            }
+        }
+        split.earlyNear = scoring.timedHits[0];
+        split.earlyCritical = earlyCritical;
+    }
 
     void buttonHit(::Input::Button button, ScoreHitRating rating, ObjectState* note, MapTime delta)
     {
@@ -102,8 +127,9 @@ public:
         if (stamp == Rating::Perfect && std::abs(delta*1000+subMillisecondUs) <= 20800)
         {
             stamp = Rating::Super;
-            ++super;
+            ++chipSuper;
         }
+        else if (stamp == Rating::Perfect && delta < 0) ++earlyCritical;
         hits[lane] = {playback.GetLastTime()/1000.f,note->time/1000.f,stamp};
         const int hand = lane < 4 ? lane / 2 : lane - 4;
         pulses[hand] = std::max(pulses[hand],lane < 4 ? 0.32f : 0.62f);
@@ -113,7 +139,7 @@ public:
     {
         const int lane = static_cast<int>(button);
         if (lane < 0 || lane >= 6) return;
-        hits[lane] = {playback.GetLastTime()/1000.f,note->time/1000.f,Rating::Perfect};
+        hits[lane] = {playback.GetLastTime()/1000.f,note->time/1000.f,Rating::Super};
         const int hand = lane < 4 ? lane/2 : lane-4;
         pulses[hand] = std::max(pulses[hand],0.48f);
     }
@@ -298,18 +324,20 @@ void Game::tick()
             if (obj->hold.effectType == EffectType::Bitcrush) effects.crush = obj->hold.effectParams[0];
         }
     }
+    session->collect(score);
+    const int super = session->chipSuper + score.split.longHit + score.split.laserHit;
     if (score.miss != int(usc.GetMisses()) || score.good != int(usc.GetGoods()) ||
         score.perfect != int(usc.GetPerfects()))
     {
         const auto rating = score.miss != int(usc.GetMisses()) ? Rating::Miss :
                      score.good != int(usc.GetGoods()) ? Rating::Good :
-                            score.super != session->super ? Rating::Super : Rating::Perfect;
+                            score.super != super ? Rating::Super : Rating::Perfect;
         // Continuous ticks extend the label without restarting its fade-in.
         if (score.last != rating || time-score.lastTime > 0.16f) score.burstStart = time;
         score.last = rating;
         score.lastTime = time;
     }
-    score.super = session->super;
+    score.super = super;
     score.perfect = usc.GetPerfects();
     score.good = usc.GetGoods();
     score.miss = usc.GetMisses();

@@ -6,7 +6,7 @@
 namespace vr
 {
 // Matches the single-pass materials in Renderer.cpp.
-enum class Finish : uint32_t { Flat, Alloy, Halo, Foil, Enamel, Sky, Deck, Moon, Hull };
+enum class Finish : uint32_t { Flat, Alloy, Halo, Foil, Enamel, Sky, Deck, Moon, Hull, Blackout, MenuDepth, Spectrum };
 
 struct Vertex
 {
@@ -46,7 +46,7 @@ private:
     void halo(Point center, float rx, float ry, unsigned color, int opacity);
     void surface(size_t start, float x, float y, float width, float height, Finish finish);
     void judgments(const Game& game, Point strike, float scale);
-    void impact(Point center, float radius, unsigned color, float phase, bool sustained);
+    void impact(Point center, float radius, unsigned color, float phase, bool sustained, bool chromatic);
     void backdrop(const Game& game);
     void trails(const Game& game, const TrackLayout& layout, float now);
     void captureMark(Point target, float width, const Sweep& sweep, bool rightSide, Mode mode);
@@ -54,7 +54,6 @@ private:
     void rect(float x, float y, float w, float h, unsigned color);
     void text(float x, float y, float size, const std::string& line, unsigned color, float depth = PanelZ);
     void centerNotice(const Game& game, float y);
-    void rehearsal(const Game& game);
     void countIn(const Game& game);
     void tutorialCaption(const Game& game);
     void hud(const Game& game, bool counting);
@@ -64,7 +63,6 @@ private:
     void bezel(float x, float y, float w, float h, float cut, unsigned fill, unsigned trim);
     void vents(float x, float y, int count, unsigned color);
     void cover(float cx, float cy, float width);
-    void sleeve(float x, unsigned accent);
     void medal(const Score& score, float x, float y, float radius, float age);
     void results(const Game& game);
     void marquee(float x, float y, float width, std::string_view label);
@@ -72,6 +70,7 @@ private:
     void chain(const Game& game, const TrackLayout& layout);
     void modePicker(const Game& game, int row);
     void knobMeters(const Game& game, float y);
+    void keycap(float x,float y,float w,float h,float radius,unsigned face,bool focus);
     void action(const Game& game, int row, std::string_view label, bool launch, bool back);
     void homeKey(const Game& game, int row, std::string_view label);
     void practiceMenu(const Game& game);

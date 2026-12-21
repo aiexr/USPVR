@@ -58,7 +58,8 @@ void Renderer::init(XrInstance instance, XrSystemId system, AAssetManager* asset
         void main() {
             vec3 p = position + 2.0*cross(q.xyz, cross(q.xyz,position)+q.w*position) + offset;
             vec2 xy = (2.0*p.xy + p.z*(fov.zw+fov.xy))/(fov.zw-fov.xy);
-            gl_Position = vec4(xy, -p.z-0.10, -p.z);
+            // The blackout covers each full eye, independent of pose and panel scale.
+            gl_Position = finish == 9u ? vec4(position.xy,0.0,1.0) : vec4(xy,-p.z-0.10,-p.z);
             atlas = uv;
             stage = position.xy;
             world = position;
@@ -145,6 +146,13 @@ void Renderer::init(XrInstance instance, XrSystemId system, AAssetManager* asset
                 }
             } else {
                 if (atlas.x >= 0.0) a *= texture(glyphs,atlas).r;
+                if (material == 11u) {
+                    // Use the glyph's own height in the 12-row atlas. The
+                    // spectrum stays registered in both eyes and on the monitor.
+                    float y = fract(atlas.y*12.0);
+                    vec3 hue = 0.5 + 0.5*cos(6.283185*(y*1.64 + vec3(-0.32,0.35,0.01)));
+                    rgb = 0.10 + 0.89*hue + 0.46*(1.0-smoothstep(0.0,0.064,abs(y-0.47)));
+                }
                 if (material == 3u) { // Foil on the face of a glyph or a facet
                     float stripe = abs(fract(stage.x*0.52 - stage.y*0.31 - shimmer) - 0.5);
                     float glint = 1.0 - smoothstep(0.0,0.10,stripe);

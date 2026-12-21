@@ -224,6 +224,7 @@ class App
         lastFrame = time;
         auto page = game.page;
         const auto mode = game.settings.mode;
+        const bool arcade = game.settings.arcade;
         const auto run = game.runId;
         const bool dragging = game.scrubbing;
         const int seek = game.practiceStart, rate = game.practiceRate;
@@ -250,7 +251,7 @@ class App
         }
         if (page == game.page)
         {
-            if (mode != game.settings.mode) save();
+            if (mode != game.settings.mode || arcade != game.settings.arcade) save();
             return;
         }
         if (game.page == Page::Playing)

@@ -247,10 +247,15 @@ void Scene::modeIcon(Mode mode, float x, float y, unsigned color)
         rect(x,y,0.007f,0.074f,color);
         rect(x,y,0.074f,0.007f,color);
         break;
-    case Mode::Knob: // A horizontal face and a raised base.
-        ring(p(0,0.008f),0.042f,0.010f,color,255,0.51f);
-        rect(x,y-0.026f,0.068f,0.007f,color);
-        rect(x+0.015f,y+0.012f,0.012f,0.010f,color);
+    case Mode::Knob: // Round cap, index line and lower collar.
+        ring(p(0,0.005f),0.032f,0.007f,color,255);
+        rect(x,y+0.021f,0.007f,0.018f,color);
+        for (int i=-5;i<5;++i)
+        {
+            const float a = 0.22f*i, b = a+0.22f;
+            auto collar=[&](float angle,float r){ return p(r*std::sin(angle),0.005f-r*std::cos(angle)); };
+            quad(collar(a,0.038f),collar(b,0.038f),collar(b,0.045f),collar(a,0.045f),color);
+        }
         break;
     }
 }
@@ -394,17 +399,7 @@ static float arrival(const Game& game)
 // A light, upright title set into a folded silver header.
 void Scene::marquee(float x, float y, float width, std::string_view label)
 {
-    const float w = width/2;
-    auto p = [&](float dx, float dy) -> Point { return {x+dx,y+dy,PanelZ}; };
-    quad(p(-w,0.073f),p(w,0.073f),p(w-0.078f,-0.078f),p(-w+0.078f,-0.078f),ink);
-    quad(p(-w,0.073f),p(w,0.073f),p(w-0.078f,-0.066f),p(-w+0.078f,-0.066f),0xdce7f2);
-    quad(p(-w+0.038f,0.008f),p(w-0.038f,0.008f),p(w-0.078f,-0.066f),p(-w+0.078f,-0.066f),0xacbbd0);
-    rect(x,y+0.073f,width,0.008f,ice);
-    rect(x,y-0.066f,width-0.15f,0.006f,gold);
-    float units = 0;
-    for (char c : label) units += advance[c-32]+2;
-    const float scale = std::min(0.069f/49,(width-0.17f)/units);
-    drawRun(*this,x-units*scale/2,y,49*scale,label,ink,PanelZ,0);
+    menuText(x,y,0.061f,label,ice,width);
 }
 
 static std::string points8(int value)
@@ -417,26 +412,6 @@ static std::string points8(int value)
 static std::string difference(int delta)
 {
     return (delta < 0 ? "-" : "+")+points8(std::abs(delta));
-}
-
-// Two stepped shoulders join the jacket to the lower instrument panel.
-void Scene::sleeve(float x, unsigned accent)
-{
-    for (float side : {-1.f,1.f})
-    {
-        auto p = [&](float dx, float y) -> Point { return {x+side*dx,y,PanelZ}; };
-        quad(p(0,0.59f),p(0.28f,0.59f),p(0.365f,0.432f),p(0,-0.33f),muted);
-        quad(p(0.365f,0.432f),p(0.365f,-0.03f),p(0.24f,-0.184f),p(0.24f,0.55f),ice);
-        quad(p(0,0.566f),p(0.326f,0.566f),p(0.326f,0),p(0,-0.36f),ink);
-        quad(p(0.33f,0.412f),p(0.356f,0.374f),p(0.356f,0.042f),p(0.33f,0.01f),accent);
-        halo(p(0.342f,0.232f),0.066f,0.31f,accent,139);
-        quad(p(0.32f,-0.024f),p(0.359f,0.02f),p(0.359f,-0.47f),p(0.24f,-0.59f),muted);
-        quad(p(0.32f,-0.11f),p(0.34f,-0.083f),p(0.34f,-0.37f),p(0.32f,-0.395f),accent);
-    }
-    cover(x,0.261f,0.57f);
-    bezel(x,-0.338f,0.651f,0.508f,0.085f,ink,accent);
-    plate(x,-0.057f,0.746f,0.099f,0.043f,ice);
-    plate(x,-0.057f,0.718f,0.084f,0.035f,ink);
 }
 
 // A stamped brass or steel rank crest. Use the score for the metal so a
@@ -492,65 +467,91 @@ void Scene::medal(const Score& score, float x, float y, float radius, float age)
 void Scene::results(const Game& game)
 {
     const auto& score = game.score;
+    const auto& s = score.split;
+    const auto accent = score.clear ? gold : pink;
     const float reveal = arrival(game);
-    const float age = game.menuTime-game.pageEntered;
-    const unsigned accent = score.clear ? gold : pink;
-    const float jacket = -0.565f;
-    // Keep the grade separate from the gauge. A high grade can still fail.
-    sleeve(jacket,accent);
-    menuText(jacket,-0.057f,0.047f,"ELISE",ice,0.57f);
-    vents(jacket-0.314f,-0.054f,4,accent);
-    vents(jacket+0.198f,-0.054f,4,accent);
-    medal(score,jacket,-0.344f,0.161f*(0.60f+0.40f*reveal),age);
-
-    const float x = game.rowX(), width = game.rowWidth();
-    bezel(x,0.271f,width,0.672f,0.063f,ink,muted);
-    marquee(x,0.553f,0.93f,score.clear ? "TRACK CLEAR" : "TRACK FAILED");
     const int delta = score.points-game.previousBest;
-    const auto number = vertices.size();
-    menuText(x,0.384f,0.112f,points8(score.points),ice,0.922f);
-    for (size_t i = number; i < vertices.size(); ++i) vertices[i].finish = Finish::Foil;
-    plate(x,0.249f,1.028f,0.09f,0.041f,muted);
-    plate(x,0.249f,1.014f,0.081f,0.039f,ink);
-    const unsigned change = delta > 0 ? gold : delta < 0 ? pink : muted;
-    if (!game.saveFailed) menuText(x-0.458f,0.249f,0.033f,"BEST  "+points8(game.previousBest),ice,0.414f,0);
+    constexpr unsigned surface = 0x10191e, line = 0x344147;
+    rounded(0,0.111f,1.86f,1.117f,0.045f,surface);
+    cover(-0.707f,0.436f,0.328f);
+    menuText(-0.464f,0.563f,0.043f,score.clear ? "TRACK CLEAR" : "TRACK FAILED",accent,0.72f,0);
+    const auto change = delta<0 ? pink : gold;
+    menuText(-0.475f,0.432f,0.117f,points8(score.points),ice,0.88f,0);
     if (game.saveFailed)
-        menuText(x-0.245f,0.249f,0.035f,"SAVE FAILED",pink,0.40f);
-    else if (delta > 0)
-        menuText(x+0.042f,0.249f,0.030f,"NEW",change,0.13f);
-    menuText(x+0.46f,0.249f,0.044f,difference(delta),change,0.334f,1);
-    menuText(x-0.45f,0.16f,0.034f,"MAX CHAIN   "+std::to_string(score.maxCombo),cyan,0.485f,0);
-    menuText(x+0.45f,0.16f,0.034f,"RATE   "+std::to_string(int(score.gauge*100))+"%",ice,0.37f,1);
-    rect(x,0.099f,0.91f,0.018f,panel);
-    const float fill = 0.91f*std::clamp(score.gauge,0.f,1.f)*reveal;
-    rect(x-0.455f+fill/2,0.099f,fill,0.018f,accent);
-    rect(x+0.182f,0.099f,0.007f,0.033f,ice);
-    const int counts[] = {score.super,score.critical(),score.good,score.miss};
-    constexpr const char* labels[] = {"SUPER","CRITICAL","NEAR","ERROR"};
-    constexpr unsigned colors[] = {gold,0x63ffdf,cyan,pink};
-    for (int i = 0; i < 4; ++i)
+        menuText(-0.462f,0.295f,0.037f,"SAVE FAILED",pink,0.35f,0);
+    else
     {
-        const float col = x+(i-1.5f)*0.242f;
-        plate(col,0.012f,0.232f,0.117f,0.019f,panel);
-        menuText(col,0.040f,0.028f,labels[i],colors[i],0.201f);
-        menuText(col,-0.014f,0.039f,std::to_string(counts[i]),ice,0.179f);
+        menuText(-0.462f,0.295f,0.035f,"BEST   "+points8(game.previousBest),muted,0.387f,0);
+        if (delta>0) menuText(-0.044f,0.295f,0.033f,"NEW",gold,0.112f,0);
     }
+    menuText(0.43f,0.295f,0.042f,difference(delta),change,0.34f,1);
+    medal(score,0.669f,0.442f,0.115f*(0.75f+0.25f*reveal),game.menuTime-game.pageEntered);
+    rect(0,0.213f,1.73f,0.004f,line);
+
+    // One cell per scoring tick. A dash indicates that a rating cannot occur.
+    constexpr const char* labels[] = {"SUPER","CRITICAL","NEAR","ERROR"};
+    constexpr unsigned colors[] = {gold,0x6ce8cb,ice,pink};
+    const int cells[][3] = {{score.chipSuper(),s.longHit,s.laserHit},
+                            {score.critical(),-1,-1},{score.good,-1,-1},
+                            {score.chipError(),s.longError,s.laserError}};
+    constexpr const char* types[] = {"CHIP","LONG","TSUMAMI"};
+    constexpr float columns[] = {-0.495f,-0.32f,-0.123f};
+    for (int i=0;i<3;++i)
+        menuText(columns[i],0.136f,0.031f,types[i],muted,0.175f);
+    for (int row=0;row<4;++row)
+    {
+        const float y=0.043f-row*0.098f;
+        menuText(-0.866f,y,0.041f,labels[row],colors[row],0.241f,0);
+        for (int i=0;i<3;++i)
+        {
+            const int count=cells[row][i];
+            menuText(columns[i],y,0.046f,count<0 ? "-" : std::to_string(count),count<0 ? 0x53646c : ice,0.149f);
+        }
+    }
+
+    // Timed chips split around the central SUPER band. Unheld ticks don't
+    // have a signed offset and stay in the note table.
+    const int counts[] = {s.earlyError,s.earlyNear,s.earlyCritical,score.super,
+                          score.critical()-s.earlyCritical,score.good-s.earlyNear,score.chipError()-s.earlyError};
+    rect(0.012f,-0.059f,0.004f,0.475f,line);
+    const int peak = std::max(1,*std::max_element(std::begin(counts),std::end(counts)));
+    for (int i=0;i<7;++i)
+    {
+        const float y=0.146f-0.068f*i;
+        const auto color=i<3 ? pink : i==3 ? gold : cyan;
+        if (i==1 || i==5) menuText(0.059f,y,0.035f,i==1 ? "EARLY" : "LATE",color,0.144f,0);
+        menuText(0.246f,y,0.032f,labels[std::abs(3-i)],i==3 ? gold : muted,0.183f,0);
+        menuText(0.57f,y,0.036f,std::to_string(counts[i]),ice,0.124f,1);
+        const float fill=counts[i] ? std::max(0.007f,0.262f*counts[i]/peak)*reveal : 0;
+        rect(0.739f,y,0.262f,0.022f,line);
+        if (fill>0) rect(0.608f+fill/2,y,fill,0.022f,color);
+    }
+    rect(0,-0.317f,1.73f,0.004f,line);
+    menuText(-0.866f,-0.381f,0.038f,"MAX CHAIN    "+std::to_string(score.maxCombo),ice,0.575f,0);
+    menuText(0.06f,-0.381f,0.038f,"RATE    "+std::to_string(int(score.gauge*100))+"%",ice,0.325f,0);
+    rect(0.65f,-0.381f,0.434f,0.018f,line);
+    const float fill=0.434f*std::clamp(score.gauge,0.f,1.f)*reveal;
+    if (fill>0) rect(0.433f+fill/2,-0.381f,fill,0.018f,accent);
+    rect(0.737f,-0.381f,0.006f,0.034f,ice);
 }
 
 void Scene::radar(const Chart& chart, float x, float y, float reveal)
 {
     constexpr const char* labels[] = {"NOTES","PEAK","TSUMAMI","ONE-HAND","HAND-TRIP","TRICKY"};
-    constexpr float r = 0.173f;
-    auto point = [&](int i, float radius) -> Point {
+    // Build the grid in the back, then raise the data off it. Keep all six
+    // values at one depth so parallax never suggests a higher or lower rating.
+    const size_t start = vertices.size();
+    constexpr float r = 0.19f;
+    auto point = [&](int i, float radius, float lift=0.f) -> Point {
         const float a = i*1.04719755f;
-        return {x+r*radius*std::sin(a),y+r*radius*std::cos(a),PanelZ};
+        return {x+r*radius*std::sin(a),y+r*radius*std::cos(a),PanelZ+lift};
     };
     auto line = [&](Point a, Point b, float w, unsigned color) {
         float dx = b.x-a.x, dy = b.y-a.y, scale = w/std::max(0.0001f,std::hypot(dx,dy));
         dx *= scale;
         dy *= scale;
-        quad({a.x-dy,a.y+dx,PanelZ},{b.x-dy,b.y+dx,PanelZ},
-             {b.x+dy,b.y-dx,PanelZ},{a.x+dy,a.y-dx,PanelZ},color);
+        quad({a.x-dy,a.y+dx,a.z},{b.x-dy,b.y+dx,b.z},
+             {b.x+dy,b.y-dx,b.z},{a.x+dy,a.y-dx,a.z},color);
     };
     for (int i = 0; i < 6; ++i)
     {
@@ -560,15 +561,35 @@ void Scene::radar(const Chart& chart, float x, float y, float reveal)
         line(c,point(i,1),0.0017f,0x515d61);
         for (float k : {0.33f,0.67f,1.f})
             line(point(i,k),point(j,k),0.002f,k == 1 ? muted : 0x515d61);
-        auto a = point(i,chart.radar[i]*reveal), b = point(j,chart.radar[j]*reveal);
-        quad(c,a,b,c,cyan,130);
-        line(a,b,0.004f,cyan);
-        auto label = point(i,1.19f);
-        const float align = i%3 == 0 ? 0.5f : i < 3 ? 0.f : 1.f;
-        constexpr unsigned accents[] = {0xff749c,gold,cyan,0x92efa0,0xe9e5dd,0xff8c66};
-        ring(a,0.009f,0.009f,accents[i],255);
-        menuText(label.x,label.y,0.032f,labels[i],accents[i],0.187f,align);
     }
+    const float lift = 0.091f*reveal;
+    for (int i=0;i<6;++i)
+    {
+        const int j=(i+1)%6;
+        const float a=chart.radar[i]*reveal, b=chart.radar[j]*reveal;
+        quad(point(i,a),point(j,b),point(j,b,lift),point(i,a,lift),0x178b9d,160);
+    }
+    for (int i=0;i<6;++i)
+    {
+        const int j=(i+1)%6;
+        Point c{x,y,PanelZ+lift};
+        auto a = point(i,chart.radar[i]*reveal,lift), b = point(j,chart.radar[j]*reveal,lift);
+        quad(c,a,b,c,cyan,140);
+        line(a,b,0.004f,cyan);
+    }
+    for (int i=0;i<6;++i)
+    {
+        constexpr unsigned accents[] = {0xff749c,gold,cyan,0x92efa0,0xe9e5dd,0xff8c66};
+        ring(point(i,chart.radar[i]*reveal,lift),0.009f,0.009f,accents[i],255);
+        auto label = point(i,1.24f);
+        const float align = i%3 == 0 ? 0.5f : i < 3 ? 0.f : 1.f;
+        const size_t first=vertices.size();
+        // Preserve the label against both the dark room and the bright horizon.
+        menuText(label.x,label.y-0.005f,0.034f,labels[i],ink,0.178f,align);
+        menuText(label.x,label.y,0.034f,labels[i],accents[i],0.178f,align);
+        for (size_t k=first;k<vertices.size();++k) vertices[k].position.z+=0.038f;
+    }
+    for (size_t k=start;k<vertices.size();++k) vertices[k].finish=Finish::MenuDepth;
 }
 
 // The filled tile indicates the current mode. The outline follows focus.
@@ -605,163 +626,162 @@ void Scene::knobMeters(const Game& game, float y)
 void Scene::readyMenu(const Game& game)
 {
     const auto choices = game.choices();
-    const bool ready = game.ready();
     const float open = arrival(game);
-    bezel(0,0.387f,1.76f,0.56f,0.078f,ink,muted);
-    bezel(0,-0.221f,1.72f,0.396f,0.056f,ink,muted);
-    rect(-0.048f,0.666f,1.65f*open,0.009f,gold);
-    cover(-0.586f,0.39f,0.455f+0.044f*open);
-    menuText(-0.26f,0.543f,0.089f,"Elise",ice,0.403f,0);
-    menuText(-0.255f,0.432f,0.032f,"Beethoven    120 BPM",muted,0.436f,0);
-    plate(-0.124f,0.335f,0.445f,0.071f,0.032f,0x0b0d0e);
-    menuText(-0.274f,0.335f,0.029f,"BEST",cyan,0.103f,0);
-    menuText(0.108f,0.335f,0.039f,points8(game.settings.best),ice,0.244f,1);
-    if (!game.scores.empty())
+    const float left = game.rowX(Game::ScoresRow);
+    const float rail = game.rowX(Game::FirstLaser);
+    constexpr float middle = 0.014f;
+    rounded(left,0.188f,0.487f,0.923f,0.037f,ink);
+    const bool played = !game.scores.empty();
+    cover(left,played ? 0.41f : 0.367f,0.375f+0.045f*open);
+    const float recordY = played ? 0.129f : 0.018f;
+    menuText(left-0.202f,recordY,0.031f,"BEST",cyan,0.102f,0);
+    menuText(left+0.202f,recordY,0.040f,!played && !game.settings.best ? "-" : points8(game.settings.best),ice,0.268f,1);
+    if (played)
     {
         const auto& recent = game.scores.back();
-        int delta = recent.result.points-recent.previousBest;
-        menuText(-0.26f,0.274f,0.031f,"LAST",muted,0.114f,0);
-        menuText(0.062f,0.274f,0.033f,difference(delta),delta < 0 ? pink : gold,0.202f,1);
-        medal(game.scores[game.topPlay].result,-0.117f,0.188f,0.054f,game.menuTime);
+        const int delta = recent.result.points-recent.previousBest;
+        menuText(left-0.202f,0.058f,0.031f,"LAST",muted,0.114f,0);
+        menuText(left+0.202f,0.058f,0.034f,difference(delta),delta < 0 ? pink : gold,0.256f,1);
+        medal(game.scores[game.topPlay].result,left,-0.042f,0.061f,game.menuTime);
     }
-    radar(game.chart,0.474f,0.383f,open);
-    for (int row : {0,2,3,4,5}) action(game,row,choices[row],row==0,row==3);
+    action(game,Game::ScoresRow,choices[Game::ScoresRow],false,false);
+    menuText(middle,0.552f,0.102f,"Elise",ice,0.68f);
+    menuText(middle,0.427f,0.037f,"Beethoven    120 BPM",ice,0.68f);
+    radar(game.chart,middle,0.032f,open);
 
+    for (int row : {Game::BackRow,Game::PracticeRow,Game::PlayRow})
+        action(game,row,choices[row],row==Game::PlayRow,row==Game::BackRow);
     if (game.padLasers())
     {
-        knobMeters(game,-0.26f);
-        menuText(0,-0.355f,0.034f,!ready ? "Bring both controllers into view" :
-                 "Analog sens.   "+game.settings.sensitivityLabel(),ice);
+        rounded(rail,0.188f,0.47f,0.923f,0.037f,ink);
+        menuText(rail,0.534f,0.046f,"Gamepad",ice);
+        for (int i=0;i<2;++i)
+        {
+            const float y=0.283f-0.242f*i;
+            menuText(rail,y+0.086f,0.039f,i ? "VOL-R" : "VOL-L",handColor[i]);
+            rect(rail,y,0.36f,0.019f,panel);
+            rect(rail+0.17f*game.dial[i],y,0.027f,0.07f,handColor[i]);
+        }
+        menuText(rail,-0.148f,0.033f,"Analog sens.   "+game.settings.sensitivityLabel(),ice,0.412f);
+        if (!game.ready()) menuText(0,-0.35f,0.035f,"Bring both controllers into view",gold);
         return;
     }
-    modePicker(game,1);
-
-    // Keep the live preview in panel space. A close hand must never cover a button.
-    for (int hand = 0; hand < 2; ++hand)
+    menuText(rail,0.568f,0.045f,"Lasers",ice);
+    for (int i=0;i<ModeCount;++i)
     {
-        const float x = hand ? 0.64f : -0.64f;
-        const unsigned color = game.handReady(hand) ? handColor[hand] : muted;
-        auto marker = [&](float t) -> Point {
-            return {x+t*0.136f,-0.33f+(game.settings.mode == Mode::Arc ? t*t*0.064f : 0),PanelZ};
-        };
-        for (int i = -12; i < 12; ++i)
-        {
-            Point a = marker(i/12.f), b = marker((i+1)/12.f);
-            quad(a,b,{b.x,b.y+0.007f,PanelZ},{a.x,a.y+0.007f,PanelZ},color,130);
-        }
-        const Point p = marker(std::clamp(game.dial[hand],-1.f,1.f));
-        ring(p,0.034f,0.034f,ink,255);
-        ring(p,0.033f,0.008f,color,255);
-        const float angle = game.dial[hand]*1.45f;
-        ring({p.x+0.018f*std::sin(angle),p.y+0.018f*std::cos(angle),PanelZ},0.006f,0.006f,ice,255);
+        const int row = Game::FirstLaser+i;
+        const float y=game.rowY(row), w=game.rowWidth(row), h=game.rowHalfHeight(row);
+        const bool active=game.settings.mode==Mode(i), focus=game.selected==row;
+        const auto fg=focus ? ink : active ? cyan : ice;
+        keycap(rail,y,w,2*h,0.026f,focus ? menuHighlight(game) : active ? 0x103d45 : ink,focus);
+        modeIcon(Mode(i),rail-0.128f,y,fg);
+        menuText(rail-0.043f,y,0.043f,choices[row],fg,0.172f,0);
+        if (active) ring({rail+0.155f,y,PanelZ},0.013f,0.013f,fg,255);
     }
-    if (game.centerFeedback > 0) centerNotice(game,-0.312f);
-    else if (!ready) menuText(0,-0.311f,0.035f,"Bring both controllers into view",gold,0.88f);
-    else
-    {
-        constexpr const char* tips[] = {"Roll your wrists to steer", "Roll with the laser",
-            "Trace the ribbons in the air", "Aim at the strike line", "Turn like tabletop knobs"};
-        menuText(0,-0.311f,0.033f,tips[int(game.settings.mode)],ice,0.87f);
-    }
-
+    if (game.centerFeedback > 0) centerNotice(game,-0.361f);
+    else if (!game.ready()) menuText(0,-0.361f,0.036f,"Bring both controllers into view",gold);
 }
 
-// Distinct silhouettes for a launch key, a return arrow and secondary actions.
+// Extrude away from the calibrated aim plane. Both eyes see the thickness
+// of each key while its face, label and controller hit target stay together.
+void Scene::keycap(float x,float y,float w,float h,float radius,unsigned face,bool focus)
+{
+    const float depth=focus ? 0.068f : 0.041f;
+    const float dx=w/2-radius, dy=h/2-radius;
+    const size_t start=vertices.size();
+    Point previous{x+w/2,y-dy,PanelZ};
+    for (int corner=0;corner<4;++corner)
+    {
+        const float cx=x+(corner==0 || corner==3 ? dx : -dx);
+        const float cy=y+(corner<2 ? dy : -dy);
+        for (int i=0;i<=5;++i)
+        {
+            const float a=(corner*5+i)*0.31415927f;
+            const Point next{cx+radius*std::cos(a),cy+radius*std::sin(a),PanelZ};
+            const auto rim=[&](Point v,float z) -> Point {
+                return {v.x+(v.x-x)*.014f,v.y+(v.y-y)*.068f,PanelZ-z};
+            };
+            const bool upper=previous.x>next.x;
+            quad(rim(previous,depth),rim(next,depth),rim(next,.008f),rim(previous,.008f),
+                 focus ? 0x94602d : 0x0b1115);
+            quad(rim(previous,.008f),rim(next,.008f),next,previous,
+                 focus ? gold : upper ? 0x64818b : 0x26363c);
+            previous=next;
+        }
+    }
+    for (size_t i=start;i<vertices.size();++i) vertices[i].finish=Finish::MenuDepth;
+    rounded(x,y,w,h,radius,face);
+}
+
 void Scene::action(const Game& game, int row, std::string_view label, bool launch, bool back)
 {
     const float x=game.rowX(row), y=game.rowY(row), w=game.rowWidth(row), h=game.rowHalfHeight(row);
-    const float l=x-w/2, r=x+w/2;
     const bool enabled=game.enabled(row), focus=enabled && row==game.selected;
-    const auto fill=focus ? menuHighlight(game) : !enabled ? ink : launch ? gold : panel;
-    const auto color=focus || (launch && enabled) ? ink : enabled ? ice : muted;
-    auto p=[&](float u,float v) -> Point { return {u,y+v,PanelZ}; };
-    if (launch || back)
-    {
-        const float dir=launch ? 1.f : -1.f;
-        const float a=launch ? l : r, b=launch ? r : l;
-        auto shape=[&](float border,unsigned c) {
-            float d=h+border, tail=a-dir*border, tip=b+dir*border;
-            quad(p(tail,d),p(tip-dir*d,d),p(tip-dir*d,-d),p(tail,-d),c);
-            quad(p(tip-dir*d,d),p(tip,0),p(tip-dir*d,-d),p(tip-dir*d,0),c);
-        };
-        shape(0.013f,ink);
-        shape(0.007f,focus ? gold : muted);
-        const auto start=vertices.size();
-        shape(0,fill);
-        surface(start,x,y,w,2*h,launch ? Finish::Enamel : Finish::Alloy);
-        if (launch)
-        {
-            const float u=l+0.068f;
-            quad(p(u,0.032f),p(u+0.045f,0),p(u,-0.032f),p(u,0),color);
-            vents(r-h-0.138f,y-h,4,focus ? gold : ice);
-        }
-        menuText(x+(back ? 0.02f : 0),y,launch ? 0.057f : 0.039f,label,color,w-0.12f);
-    }
-    else
-    {
-        // A recessed key with semicircular ends.
-        auto capsule=[&](float d,unsigned c) {
-            rect(x,y,w-2*h,2*d,c);
-            for (float u : {l+h,r-h}) ring(p(u,0),d,d,c,255);
-        };
-        capsule(h+0.009f,ink);
-        capsule(h+0.004f,focus ? gold : 0x69777b);
-        capsule(h,fill);
-        menuText(x,y,0.042f,label,color,w-0.058f);
-    }
+    const auto face=focus ? menuHighlight(game) : launch && enabled ? 0x493418 : panel;
+    const auto fg=!enabled ? muted : focus ? ink : launch ? gold : ice;
+    keycap(x,y,w,2*h,back ? h*.83f : .021f,face,focus);
+    const float u=x-w/2+.08f;
+    if (launch)
+        quad({u-.02f,y+.032f,PanelZ},{u+.028f,y,PanelZ},{u-.02f,y-.032f,PanelZ},{u-.02f,y,PanelZ},fg);
+    if (back) menuText(u,y,.045f,"<",fg);
+    const bool icon=launch || back;
+    menuText(x+(icon ? .036f : 0.f),y,launch ? .053f : .042f,label,fg,w-(icon ? .17f : .056f));
 }
 
 void Scene::homeKey(const Game& game, int row, std::string_view label)
 {
     const float x=game.rowX(row), y=game.rowY(row), w=game.rowWidth(row), h=game.rowHalfHeight(row);
     const bool focus=game.selected==row && game.enabled(row);
-    const unsigned face=focus ? menuHighlight(game) : ink;
+    const unsigned face=focus ? menuHighlight(game) : 0x162329;
     const unsigned fg=focus ? ink : game.enabled(row) ? ice : muted;
     const float icon=x-w/2+0.089f;
-    const auto edge=focus ? gold : 0x61818c;
     auto p=[&](float u,float v) -> Point {return {icon+u,y+v,PanelZ};};
     if (row==0)
     {
         action(game,row,label,true,false);
         return;
     }
-    if (row==1)
+    keycap(x,y,w,2*h,row==3 ? .043f : .021f,face,focus);
+    if (row==Game::ArcadeRow)
     {
-        // A round music tab with a pair of joined quavers.
-        rect(x,y,w+0.012f,2*h,edge);
-        rect(x,y,w,2*h-0.012f,face);
-        ring(p(0,0),0.095f,0.095f,ink,255);
-        ring(p(0,0),0.083f,0.006f,edge,255);
+        const bool checked=game.settings.arcade;
+        rounded(icon,y,.088f,.088f,.012f,focus ? ink : checked ? gold : muted);
+        rounded(icon,y,.074f,.074f,.008f,checked ? gold : ink);
+        if (checked)
+        {
+            quad(p(-.03f,.001f),p(-.021f,.010f),p(-.003f,-.009f),p(-.012f,-.020f),ink);
+            quad(p(-.021f,-.011f),p(.021f,.027f),p(.031f,.018f),p(-.011f,-.022f),ink);
+        }
+    }
+    else if (row==1)
+    {
         for (float u : {-0.024f,0.024f})
         {
-            ring(p(u-0.008f,u*0.25f-0.023f),0.016f,0.016f,ice,255,0.8f);
-            rect(icon+u+0.003f,y+u*0.25f+0.008f,0.010f,0.062f,ice);
+            ring(p(u-0.008f,u*0.25f-0.023f),0.016f,0.016f,fg,255,0.8f);
+            rect(icon+u+0.003f,y+u*0.25f+0.008f,0.010f,0.062f,fg);
         }
-        quad(p(-.026f,.016f),p(.032f,.031f),p(.032f,.046f),p(-.026f,.031f),ice);
+        quad(p(-.026f,.016f),p(.032f,.031f),p(.032f,.046f),p(-.026f,.031f),fg);
     }
-    if (row==2)
+    else if (row==2)
     {
-        plate(x,y,w+0.016f,2*h+0.016f,0.044f,edge);
-        plate(x,y,w,2*h,0.039f,face);
         for (int i=-1;i<=1;++i)
         {
             rect(icon,y+i*.029f,.086f,.007f,fg);
             rect(icon+(i ? -.019f : .019f),y+i*.029f,.018f,.023f,fg);
         }
     }
-    if (row==3)
+    else if (row==3)
     {
-        rect(x,y,w,2*h,face);
         ring(p(0,0),.036f,.009f,focus ? ink : 0xff8061,255);
         rect(icon,y+.033f,.034f,.021f,face);
         rect(icon,y+.025f,.009f,.042f,focus ? ink : 0xff8061);
     }
-    menuText(x+.055f,y,row==3 ? .038f : .048f,label,fg,w-.232f);
+    menuText(x+.055f,y,row==3 ? .038f : .048f,label,fg,w-.196f);
 }
 
 void Scene::practiceMenu(const Game& game)
 {
-    bezel(0,0,1.75f,1.26f,0.08f,ink,muted);
+    rounded(0,0,1.75f,1.26f,0.04f,ink);
     marquee(0,0.527f,1.03f,"PRACTICE");
     const auto choices=game.choices();
     auto stamp=[](int seconds) {
@@ -813,7 +833,7 @@ void Scene::practiceMenu(const Game& game)
 void Scene::speedMenu(const Game& game)
 {
     // Project a second, unjudged pass through the real chart onto the menu.
-    bezel(-0.457f,0,0.82f,1.22f,0.061f,ink,muted);
+    rounded(-0.457f,0,0.82f,1.22f,0.04f,ink);
     const TrackLayout layout(game);
     const auto near = layout.deck(0,0), far = layout.deck(0,game.ahead());
     const size_t first = vertices.size();
@@ -827,26 +847,19 @@ void Scene::speedMenu(const Game& game)
         p = {-0.457f+width*p.x,-0.467f+0.867f*t,PanelZ};
     }
     menuText(-0.457f,0.512f,0.044f,game.tutorial ? "Tutorial" : "Elise",ice);
-    bezel(0.435f,0,0.88f,1.22f,0.064f,ink,muted);
+    rounded(0.435f,0,0.88f,1.22f,0.04f,ink);
     marquee(0.435f,0.508f,0.82f,"NOTE SPEED");
     const auto labels = game.choices();
-    for (int i=0;i<int(labels.size());++i)
-    {
-        const float x = game.rowX(i), y = game.rowY(i), w = game.rowWidth(i);
-        const bool focus = game.selected == i;
-        const auto color = focus ? ink : ice;
-        if (i==3) { action(game,i,labels[i],false,true); continue; }
-        if (i==1) { action(game,i,labels[i],false,false); continue; }
-        bezel(x,y,w,2*game.rowHalfHeight(i),0.039f,focus ? gold : panel,focus ? ice : muted);
-        menuText(x,y,i ? 0.045f : 0.077f,labels[i],color,w-0.075f);
-        if (!i)
-        {
-            menuText(x-0.31f,y,0.060f,"<",color);
-            menuText(x+0.31f,y,0.060f,">",color);
-        }
-    }
+    const float x = game.rowX(0), y = game.rowY(0), w = game.rowWidth(0);
+    const bool focus = game.selected == 0;
+    const auto color = focus ? ink : ice;
+    keycap(x,y,w,2*game.rowHalfHeight(0),0.03f,focus ? gold : panel,focus);
+    menuText(x,y,0.077f,labels[0],color,w-0.075f);
+    menuText(x-0.31f,y,0.060f,"<",color);
+    menuText(x+0.31f,y,0.060f,">",color);
+    for (int i=1;i<int(labels.size());++i) action(game,i,labels[i],false,i==3);
     menuText(0.435f,-0.518f,0.034f,
-             std::string(game.customSpeed() ? "This map   " : "All maps   ")+std::to_string(game.noteSpeed())+"%",muted);
+             std::string(game.customSpeed() ? "This chart   " : "All charts   ")+std::to_string(game.noteSpeed())+"%",muted);
 }
 
 void Scene::menu(const Game& game)
@@ -870,26 +883,7 @@ void Scene::menu(const Game& game)
     }
     if (page != Page::Home && page != Page::Results)
     {
-        quad({-0.93f,0.70f,PanelZ},{0.93f,0.70f,PanelZ},{0.93f,-0.70f,PanelZ},
-             {-0.93f,-0.70f,PanelZ},ink,229);
-        rect(-0.46f,0.70f,0.94f,0.006f,gold);
-        rect(0.47f,0.70f,0.92f,0.006f,ice);
-    }
-    if (page == Page::Rehearsal)
-    {
-        menuText(0,0.575f,0.060f,"Laser rehearsal",ice);
-        menuText(0,0.46f,0.038f,std::string(game.settings.modeName()) + "    /    No score",gold);
-        menuText(0,0.365f,0.035f,game.settings.modeTip(),ice);
-        menuText(0,0.27f,0.033f,"A   Repeat     /     X   Mode     /     B   Back",muted);
-        if (game.centerFeedback > 0) centerNotice(game,0.175f);
-        else menuText(0,0.175f,0.032f,"Click either stick to center. Match dots to rings.",ice);
-        const char* cue = !game.ready() ? "Paused: bring both controllers into view" :
-                          game.rehearsalTime >= Game::RehearsalDuration ? "Done! Press A to repeat" :
-                          game.rehearsalTime < 5*Beat ? "Left hand" :
-                          game.rehearsalTime < 9*Beat ? "Right hand" : "Both hands: reverse";
-        menuText(0,0.065f,0.042f,cue,gold);
-        rehearsal(game);
-        return;
+        rounded(0,0,1.86f,1.40f,0.045f,0x10191e);
     }
     if (page == Page::Metronome)
     {
@@ -912,7 +906,7 @@ void Scene::menu(const Game& game)
         return;
     }
     const char* headings[] = {"", "LOCAL SCORES", "SETTINGS", "Elise",
-                              "", "PAUSED", "Results", "", "", "AUDIO TIMING", "", "MENU COMFORT", "DISPLAY", "CONTROLLER INPUT"};
+                              "", "PAUSED", "Results", "", "AUDIO TIMING", "", "MENU COMFORT", "DISPLAY", "CONTROLLER INPUT"};
     if (page != Page::Home && page != Page::Results)
         marquee(0,0.552f,1.02f,headings[int(page)]);
     const auto& score = game.score;
@@ -920,41 +914,19 @@ void Scene::menu(const Game& game)
     {
     case Page::Home:
     {
-        // The title sits inside a rotating instrument dial.
-        const Point hub{-0.42f,0.075f,PanelZ};
-        halo(hub,0.52f,0.52f,0x549aa1,91);
-        ring(hub,.344f,.344f,ink,232);
-        ring(hub,.306f,.008f,muted,158);
-        ring(hub,.259f,.003f,gold,183);
-        for (int i=0;i<80;++i)
-        {
-            const float t=.07854f*i+game.roomTime*.12f;
-            auto mark=[&](float a,float r) -> Point {return {hub.x+r*std::cos(a),hub.y+r*std::sin(a),PanelZ};};
-            float r=i%5 ? .326f : .35f;
-            quad(mark(t,.31f),mark(t+.025f,.31f),mark(t+.025f,r),mark(t,r),i%5 ? muted : gold,201);
-        }
-        // Two banks of swept metal fins frame the title.
+        const float x=Game::HomeLogoX;
+        // A pair of folded ribbons share the colours of the two laser paths.
         for (float side : {-1.f,1.f})
         {
-            auto p = [&](float u, float v) -> Point { return {-0.42f+side*u,0.075f+v,PanelZ}; };
-            const unsigned light = side < 0 ? 0x73b9c7 : 0xed8e20;
-            for (int i = 0; i < 4; ++i)
-            {
-                const float x = 0.407f-0.051f*i, y = 0.272f-0.065f*i;
-                quad(p(0,-0.19f),p(x,y),p(x-0.06f,y-0.132f),p(0,-0.235f),i%2 ? muted : ice);
-                quad(p(0,-0.24f),p(x-0.06f,y-0.132f),p(x-0.09f,y-0.20f),p(0,-0.295f),light);
-            }
-            quad(p(0,0.281f),p(0.148f,0.126f),p(0,-0.281f),p(0,0.04f),light);
-            quad(p(0,0.281f),p(0.148f,0.126f),p(0,0.19f),p(0,0.19f),ice);
+            auto p=[&](float u,float v) -> Point { return {x+side*u,v,PanelZ}; };
+            const auto light=side<0 ? cyan : pink;
+            quad(p(0,.075f),p(.23f,.368f),p(.077f,.291f),p(0,.189f),light);
+            quad(p(.077f,.291f),p(.23f,.368f),p(.154f,.258f),p(.077f,.291f),
+                 side<0 ? 0x218399 : 0xb32b54);
         }
-        bezel(-0.42f,0.075f,0.825f,0.226f,0.05f,ink,ice);
-        vents(-0.782f,0.19f,5,ice);
-        vents(-0.216f,-0.038f,5,gold);
-        const auto face = vertices.size();
-        menuText(-0.43f,0.075f,0.134f,"USP VR",ice,0.71f);
-        for (size_t i = face; i < vertices.size(); ++i) vertices[i].finish = Finish::Foil;
-        halo({-0.42f,0.19f,PanelZ},0.34f,0.021f,ice,195);
-        halo({-0.42f,-0.038f,PanelZ},0.34f,0.021f,gold,195);
+        const float pulse=.5f+.5f*std::sin(game.roomTime*1.6f);
+        halo({x,.23f,PanelZ},.4f,.36f,0x458396,int(26+22*pulse));
+        menuText(x,-.043f,.143f,"USP VR",ice,.753f);
         break;
     }
     case Page::Scores:
@@ -985,7 +957,7 @@ void Scene::menu(const Game& game)
         }
         const auto& run=plays[plays.size()-1-index];
         const auto& r=run.result;
-        bezel(0.399f,-0.019f,0.91f,0.654f,0.054f,ink,muted);
+        rounded(0.399f,-0.019f,0.91f,0.654f,0.03f,ink);
         const int delta=r.points-run.previousBest;
         menuText(0.001f,0.221f,0.046f,ModeNames[int(run.mode)],ice,0.38f,0);
         menuText(0.793f,0.221f,0.041f,difference(delta),delta<0 ? pink : gold,0.39f,1);
@@ -993,14 +965,19 @@ void Scene::menu(const Game& game)
             menuText(0.005f,y,0.038f,name,muted,0.52f,0);
             menuText(0.793f,y,0.045f,std::to_string(value)+"%",ice,0.235f,1);
         };
-        stat(0.119f,"Laser assist",run.assist);
-        stat(0.029f,"Note speed",run.speed);
-        stat(-0.061f,"Playback rate",run.rate);
-        stat(-0.151f,"Gauge",int(r.gauge*100));
-        rect(0.399f,-0.208f,0.81f,0.003f,muted);
+        stat(0.133f,"Laser assist",run.assist);
+        stat(0.059f,"Note speed",run.speed);
+        stat(-0.015f,"Playback rate",run.rate);
+        stat(-0.089f,"Gauge",int(r.gauge*100));
+        rect(0.399f,-0.145f,0.81f,0.003f,muted);
         std::string detail = r.super < 0 ? "" : "SUPER "+std::to_string(r.super)+"    ";
-        menuText(0.399f,-0.269f,0.029f,detail+"CRIT "+std::to_string(r.critical())+"    NEAR "+std::to_string(r.good)+
+        menuText(0.399f,-0.20f,0.029f,detail+"CRIT "+std::to_string(r.critical())+"    NEAR "+std::to_string(r.good)+
                  "    ERR "+std::to_string(r.miss)+"    CHAIN "+std::to_string(r.maxCombo),ice,0.805f);
+        if (r.split.earlyNear>=0)
+        {
+            menuText(0.189f,-0.279f,0.031f,"EARLY NEAR   "+std::to_string(r.split.earlyNear),pink,0.388f);
+            menuText(0.607f,-0.279f,0.031f,"LATE NEAR   "+std::to_string(r.good-r.split.earlyNear),cyan,0.388f);
+        }
         break;
     }
     case Page::Paused:
@@ -1100,7 +1077,7 @@ void Scene::menu(const Game& game)
             action(game,i,label,launch,back);
             continue;
         }
-        plate(x,y,2*w,2*h,0.020f,focus ? menuHighlight(game) : panel);
+        keycap(x,y,2*w,2*h,.014f,focus ? menuHighlight(game) : panel,focus);
         if (focus)
         {
             // A solid chevron leaves the label stationary and clear of the pointer margin.
@@ -1145,71 +1122,6 @@ void Scene::pointer(const Input& input)
     ring(p,0.025f,0.007f,ink,255);
     ring(p,0.021f,0.005f,ice,255);
     rect(p.x,p.y,0.009f,0.009f,ice);
-}
-
-void Scene::rehearsal(const Game& game)
-{
-    const auto targets = game.rehearsalTargets();
-    const bool point = game.trackingSettings().mode == Mode::Point;
-    const bool arc = game.trackingSettings().mode == Mode::Arc;
-    if (point)
-    {
-        // Draw directly on the gameplay aim plane, not a second menu plane.
-        const float y = game.trackingSettings().strikeY();
-        quad({-LaneRadius,y+0.004f,StrikeZ},{LaneRadius,y+0.004f,StrikeZ},
-             {LaneRadius,y-0.004f,StrikeZ},{-LaneRadius,y-0.004f,StrikeZ},ice);
-    }
-    for (int h = 0; h < 2; ++h)
-    {
-        const unsigned color = handColor[h];
-        const float x = h ? 0.43f : -0.43f;
-        text(x,-0.062f,0.035f,h ? "Right" : "Left",color);
-        const float t = targets[h];
-        Point target, actual;
-        bool visible = game.ready();
-        if (point)
-        {
-            target = {LaneRadius*t,game.trackingSettings().strikeY(),StrikeZ};
-            actual = game.input.aim[h];
-            visible = visible && actual.z == StrikeZ && std::abs(actual.x) < 0.70f &&
-                      actual.y < 0 && actual.y > -0.70f;
-        }
-        else
-        {
-            constexpr float span = 0.315f, base = -0.34f;
-            target = {x+span*t,base,PanelZ};
-            actual = {x+span*game.dial[h],base,PanelZ};
-            if (arc)
-            {
-                target.y += heightAt(t);
-                actual.x = x + span*std::clamp((game.input.hands[h].x-game.centers[h].x)/reach,-1.f,1.f);
-                actual.y += std::clamp(game.input.hands[h].y-game.centers[h].y,-0.16f,0.18f);
-                for (int i = -15; i <= 15; ++i)
-                    rect(x+span*i/15,base+heightAt(i/15.f),0.015f,0.008f,muted);
-            }
-            else
-            {
-                rect(x,base,2*span,0.009f,muted);
-                rect(x,base,0.006f,0.048f,muted);
-            }
-        }
-        // Nested sizes keep both hands distinguishable when Point rays cross.
-        const float radius = point && h ? 0.064f : 0.046f;
-        const bool matched = visible && std::hypot(actual.x-target.x,actual.y-target.y) < 0.045f;
-        if (matched) ring(target,radius+0.009f,0.005f,ice,210);
-        ring(target,radius,0.009f,color,255);
-        if (visible)
-        {
-            const float dot = point && !h ? 0.025f : 0.016f;
-            ring(actual,dot,dot,color,255);
-        }
-    }
-    if (!point)
-    {
-        rect(0,-0.59f,1.48f,0.012f,panel);
-        const float width = 1.48f*game.rehearsalTime/Game::RehearsalDuration;
-        rect(-0.74f+width/2,-0.59f,width,0.012f,gold);
-    }
 }
 
 TrackLayout::TrackLayout(const Game& game) : ahead(game.ahead()), y(game.trackingSettings().strikeY())
@@ -1399,7 +1311,7 @@ void Scene::judgments(const Game& game, Point strike, float scale)
     auto stamp = [&](Rating rating, float age, float x, float lift, float size, float attack) {
         if (rating == Rating::None || age >= 0.32f) return;
         constexpr const char* labels[] = {"","CRITICAL","NEAR","ERROR","SUPER"};
-        constexpr unsigned edges[] = {ice,0x63ffdf,cyan,0xff5376,0xffbc32};
+        constexpr unsigned edges[] = {ice,0x63ffdf,cyan,0xff5376,0x52ffd4};
         const std::string_view label = labels[int(rating)];
         const unsigned edge = edges[int(rating)];
         const float fade = (0.24f+0.76f*ease(attack/0.037f))*(1-ease((age-0.115f)/0.205f));
@@ -1420,7 +1332,9 @@ void Scene::judgments(const Game& game, Point strike, float scale)
         {
             auto& v = vertices[i];
             v.a = uint8_t(255*fade);
-            if (i >= face && v.position.y < y)
+            if (i >= face && rating == Rating::Super)
+                v.finish = Finish::Spectrum;
+            else if (i >= face && v.position.y < y)
             {
                 v.r = uint8_t(edge>>16);
                 v.g = uint8_t(edge>>8);
@@ -1446,12 +1360,20 @@ void Scene::judgments(const Game& game, Point strike, float scale)
 }
 
 // All fragments originate on the actual lane at the calibrated judgment plane.
-void Scene::impact(Point center, float radius, unsigned color, float phase, bool sustained)
+// One hue per corner of a SUPER burst, shared by both eyes and the cabinet.
+constexpr unsigned spectrum[] = {0xff4999,0xff993f,0xffed47,0x52ffae,0x25dfff,0x8b83ff};
+
+void Scene::impact(Point center, float radius, unsigned color, float phase, bool sustained, bool chromatic)
 {
     const float tail = sustained ? 0.8f : 1-phase;
     const float flash = sustained ? 0.65f+0.19f*std::sin(6.283185f*phase) : tail*tail;
     auto p = [&](float x, float y) -> Point { return {center.x+radius*x,center.y+radius*y,center.z}; };
-    halo(center,radius*1.83f,radius*1.47f,color,int(245*tail));
+    if (chromatic)
+    {
+        halo(p(-0.51f,0),radius*1.35f,radius*1.36f,cyan,int(205*tail));
+        halo(p(0.51f,0),radius*1.35f,radius*1.36f,pink,int(205*tail));
+    }
+    else halo(center,radius*1.83f,radius*1.47f,color,int(245*tail));
     halo(center,radius*0.52f,radius*1.92f,ice,int(218*flash));
 
     // Two offset facets expand past the hot core. A hold relights one at a time.
@@ -1466,9 +1388,12 @@ void Scene::impact(Point center, float radius, unsigned color, float phase, bool
         for (int i=0;i<6;++i)
         {
             const float a=0.5f*u-0.8660254f*v, b=0.8660254f*u+0.5f*v;
-            const float inner=r-0.044f+0.024f*t;
+            const float inner=r-(chromatic ? 0.065f : 0.044f)+0.024f*t;
+            const auto tint=chromatic ? spectrum[(i+layer*2)%6] : layer ? ice : color;
             quad(corner(r,u,v),corner(r,a,b),corner(inner,a,b),corner(inner,u,v),
-                 layer ? ice : color,uint8_t(250*(1-t)));
+                 tint,uint8_t(250*(1-t)));
+            if (chromatic)
+                halo(corner(r,u,v),radius*0.48f,radius*0.45f,tint,int(175*(1-t)));
             if ((i+layer)%2==0)
                 halo(corner(r,u,v),radius*0.19f,radius*0.17f,ice,int(245*(1-t)));
             u=a;
@@ -1485,7 +1410,7 @@ void Scene::impact(Point center, float radius, unsigned color, float phase, bool
         const float length = w*(i%3 ? 1.45f : 5.f);
         quad(p(x*r-y*w,y*r+x*w),p(x*(r+length),y*(r+length)),
              p(x*r+y*w,y*r-x*w),p(x*(r-length),y*(r-length)),
-             i%3 ? ice : color,uint8_t(255*(1-t)));
+             chromatic && i%4 ? spectrum[i%6] : i%3 ? ice : color,uint8_t(255*(1-t)));
     }
     halo(center,radius*1.68f,radius*0.155f,ice,int(255*tail));
     halo(center,radius*0.95f,radius*0.84f,ice,int(255*tail));
@@ -1570,12 +1495,12 @@ void Scene::highway(const Game& game)
         if (hit.rating == Rating::None || (!hit.held && age >= 0.265f)) continue;
         const float x = laneX(lane), w = lane >= 4 ? 0.106f : 0.077f;
         const float phase = hit.held ? std::fmod(age*4,1.f) : age/0.265f;
-        const unsigned color = hit.rating == Rating::Super ? 0xffbf39 :
+        const unsigned color = hit.rating == Rating::Super ? 0x57ffda :
                                hit.rating == Rating::Good ? cyan : lane >= 4 ? 0xff79c5 : 0x65ffce;
         const float end = ahead*0.19f;
         fadeQuad(track(x-w,0),track(x+w,0),track(x+w,end),track(x-w,end),color,
                  hit.held ? 98 : int(170*(1-phase)*(1-phase)),0);
-        impact(track(x,0),w,color,phase,hit.held);
+        impact(track(x,0),w,color,phase,hit.held,hit.rating==Rating::Super);
         if (hit.rating == Rating::Super)
         {
             Point center = track(x,0);
@@ -1585,7 +1510,7 @@ void Scene::highway(const Game& game)
                 const float reach = w*(0.5f+phase*1.12f);
                 Point star{center.x+std::cos(a)*reach,center.y+std::sin(a)*reach,center.z};
                 halo(star,w*0.31f,w*0.055f,ice,int(250*(1-phase)));
-                halo(star,w*0.056f,w*0.34f,color,int(250*(1-phase)));
+                halo(star,w*0.056f,w*0.34f,spectrum[i%6],int(250*(1-phase)));
             }
         }
     }
@@ -1713,10 +1638,12 @@ void Scene::hands(const Game& game, Point head, Rotation facing)
 {
     for (int h = 0; h < 2; ++h)
     {
-        const bool active = game.onPath[h];
+        const bool preview = game.page == Page::Ready;
+        if (preview && (!game.handReady(h) || !game.input.positioned[h])) continue;
+        const bool active = !preview && game.onPath[h];
         const unsigned color = handColor[h];
         auto hand = game.input.hands[h];
-        if (game.trackingSettings().mode == Mode::Point)
+        if (!preview && game.trackingSettings().mode == Mode::Point)
         {
             auto target = game.input.aim[h];
             if (target.z == StrikeZ)
@@ -1738,7 +1665,7 @@ void Scene::hands(const Game& game, Point head, Rotation facing)
             }
         }
         const bool arc = game.trackingSettings().mode == Mode::Arc && game.ready();
-        if (arc)
+        if (arc && !preview)
         {
             // Match trace(): each hand's neutral height maps to the same
             // clamped strike line, even with uneven arm heights or reach.
@@ -1748,16 +1675,37 @@ void Scene::hands(const Game& game, Point head, Rotation facing)
             hand = layout.deck(hand.x,0);
             hand.y += game.input.hands[h].y-center.y;
         }
-        else hand.y += 0.06f;
+        else if (!preview) hand.y += 0.06f;
         // Keep the indicators distinct even with both hands against the headset.
         Point p = rotate(inverse(facing),{hand.x-head.x,hand.y-head.y,hand.z-head.z});
+        const size_t first = vertices.size();
+        // Face the viewer, then transform both eyes' shared geometry back to
+        // stage coordinates. A head tilt must not turn a dial edge-on.
+        auto faceViewer = [&] {
+            for (size_t i = first; i < vertices.size(); ++i)
+            {
+                Point v = rotate(facing,vertices[i].position);
+                vertices[i].position = {head.x+v.x,head.y+v.y,head.z+v.z};
+            }
+        };
+        // In menus the dial follows the physical grip. Shrink it near the
+        // headset instead of docking it over the chart or the pointer.
+        if (preview)
+        {
+            if (p.z > -0.10f) continue;
+            const float radius = std::min(0.021f,-p.z*0.043f);
+            const float angle = game.dial[h]*2.2f;
+            ring(p,radius,radius*0.19f,color,186);
+            ring({p.x+radius*std::sin(angle),p.y+radius*std::cos(angle),p.z},radius*0.23f,radius*0.23f,ice,240);
+            faceViewer();
+            continue;
+        }
         float close = game.input.positioned[h] ? std::clamp((p.z+0.38f)/0.14f,0.f,1.f) : 1.f;
         close = close*close*(3-2*close);
         p.x += ((h ? 0.235f : -0.235f)-p.x)*close;
         p.y += (-0.113f-p.y)*close;
         p.z += (-0.53f-p.z)*close;
         const float hitGlow = std::max(0.f,1-(game.time-game.hitTime[h])/0.23f);
-        const size_t first = vertices.size();
         ring(p,arc ? 0.019f : 0.026f+0.013f*(active ? 1.f : hitGlow),arc ? 0.0035f : 0.006f,color,190);
         if (!arc)
         {
@@ -1780,20 +1728,14 @@ void Scene::hands(const Game& game, Point head, Rotation facing)
                      uint8_t(255*(1-phase)));
             }
         }
-        // Face the viewer, then transform both eyes' shared geometry back to
-        // stage coordinates. A head tilt must not turn a dial edge-on.
-        for (size_t i = first; i < vertices.size(); ++i)
-        {
-            Point v = rotate(facing,vertices[i].position);
-            vertices[i].position = {head.x+v.x,head.y+v.y,head.z+v.z};
-        }
+        faceViewer();
     }
 }
 
 void Scene::draw(const Game& game, Point head, Rotation facing)
 {
     vertices.clear();
-    if (game.settings.arcade)
+    if (game.arcadeVisible())
     {
         booth(game.roomTime);
         if (game.page == Page::Playing)
@@ -1810,16 +1752,22 @@ void Scene::draw(const Game& game, Point head, Rotation facing)
         const size_t first = vertices.size();
         menu(game);
         // Both eyes project the same stage-space panel. Exclude the backdrop,
-        // controller poses and Point rehearsal's actual strike-plane targets.
+        // controller poses and the full-eye fade.
         const auto& layout = game.menuLayout();
         const float z = layout.z(), scale = layout.scale();
         if (z != PanelZ || scale != 1.f)
             for (size_t i = first; i < vertices.size(); ++i)
             {
                 auto& p = vertices[i].position;
-                if (p.z == PanelZ) p = {p.x*scale,p.y*scale,z};
+                if (p.z == PanelZ || vertices[i].finish == Finish::MenuDepth)
+                    p = {p.x*scale,p.y*scale,z+(p.z-PanelZ)*scale};
             }
+        if (const auto alpha = game.blackout())
+        {
+            quad({-1,1,0},{1,1,0},{1,-1,0},{-1,-1,0},0,alpha);
+            for (size_t i=vertices.size()-6; i<vertices.size(); ++i) vertices[i].finish = Finish::Blackout;
+        }
     }
-    if (game.page == Page::Playing && !game.padLasers()) hands(game,head,facing);
+    if ((game.page == Page::Playing || game.page == Page::Ready) && !game.padLasers()) hands(game,head,facing);
 }
 }
