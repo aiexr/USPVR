@@ -6,7 +6,7 @@
 
 namespace vr
 {
-Audio::Audio(float duration) : music(synthesize(duration)) { open(); }
+Audio::Audio(std::vector<float> track) : music(std::move(track)) { open(); }
 Audio::~Audio() { if (stream) AAudioStream_close(stream); }
 
 void Audio::open()

@@ -47,7 +47,10 @@ void Renderer::init(XrInstance instance, XrSystemId system, AAssetManager* asset
         layout(location=0) in vec3 position;
         layout(location=1) in vec4 color;
         layout(location=2) in vec2 uv;
-        out vec2 atlas;
+        layout(location=3) in uint finish;
+        flat out highp uint material;
+        out highp vec2 atlas;
+        out highp vec2 stage;
         uniform vec4 q, fov;
         uniform vec3 offset;
         out vec4 tint;
@@ -56,17 +59,53 @@ void Renderer::init(XrInstance instance, XrSystemId system, AAssetManager* asset
             vec2 xy = (2.0*p.xy + p.z*(fov.zw+fov.xy))/(fov.zw-fov.xy);
             gl_Position = vec4(xy, -p.z-0.10, -p.z);
             atlas = uv;
+            stage = position.xy;
+            material = finish;
             tint = vec4(pow(color.rgb, vec3(2.2)), color.a);
         })");
     GLuint fs = shader(GL_FRAGMENT_SHADER, R"(#version 300 es
         precision mediump float;
         in highp vec2 atlas;
+        in highp vec2 stage;
+        flat in highp uint material;
+        uniform highp float shimmer;
         uniform sampler2D glyphs;
         in vec4 tint;
         out vec4 pixel;
         void main() {
-            float coverage = atlas.x < 0.0 ? 1.0 : texture(glyphs, atlas).r;
-            pixel = vec4(tint.rgb, tint.a * coverage);
+            // Local UVs on the plate and world-space highlights shared by both eyes.
+            vec2 p = atlas + vec2(2.0, 0.0);
+            vec3 rgb = tint.rgb;
+            float a = tint.a;
+            if (material == 2u) { // Halo
+                float falloff = max(0.0, 1.0 - dot(p,p));
+                a *= falloff * falloff * falloff;
+            } else if (material == 1u || material == 4u) { // Alloy and enamel
+                float band = abs(fract(stage.x*0.42 - stage.y*0.22 - shimmer) - 0.5);
+                float shine = 1.0 - smoothstep(0.0, 0.078, band);
+                float bevel = smoothstep(0.88, 0.98, abs(p.y));
+                float reflection = smoothstep(0.0, 0.04, p.y + 0.10*p.x);
+                if (material == 1u) {
+                    vec2 cell = stage * 52.0;
+                    cell.x += mod(floor(cell.y), 2.0)*0.5;
+                    float mesh = smoothstep(0.14, 0.36, length(fract(cell)-0.5));
+                    rgb *= (0.57 + 0.43*mesh + 0.4*reflection);
+                    rgb += vec3(0.36,0.63,1.0)*(0.032*shine + 0.024*reflection + 0.16*bevel);
+                } else {
+                    rgb *= 0.56 + 0.30*reflection + 0.12*p.y*p.y;
+                    rgb += vec3(0.75,0.86,1.0)*(0.12*reflection + 0.3*shine + 0.38*bevel);
+                }
+            } else {
+                if (atlas.x >= 0.0) a *= texture(glyphs,atlas).r;
+                if (material == 3u) { // Foil on the face of a glyph or a facet
+                    float stripe = abs(fract(stage.x*0.52 - stage.y*0.31 - shimmer) - 0.5);
+                    float glint = 1.0 - smoothstep(0.0,0.10,stripe);
+                    float edge = fract(stage.y*7.0 - stage.x*0.32);
+                    rgb *= 0.52 + 0.46*smoothstep(0.42,0.46,edge) + 0.28*edge;
+                    rgb += vec3(0.66,0.82,1.0)*(0.42*glint + 0.30*(1.0-smoothstep(0.0,0.07,abs(edge-0.46))));
+                }
+            }
+            pixel = vec4(rgb,a);
         })");
     glAttachShader(program, vs);
     glAttachShader(program, fs);
@@ -80,6 +119,7 @@ void Renderer::init(XrInstance instance, XrSystemId system, AAssetManager* asset
     orientation = glGetUniformLocation(program,"q");
     translation = glGetUniformLocation(program,"offset");
     tangents = glGetUniformLocation(program,"fov");
+    shimmer = glGetUniformLocation(program,"shimmer");
     glGenFramebuffers(1,&fbo);
     glGenVertexArrays(1,&vao);
     glBindVertexArray(vao);
@@ -88,6 +128,8 @@ void Renderer::init(XrInstance instance, XrSystemId system, AAssetManager* asset
     glEnableVertexAttribArray(0);
     glEnableVertexAttribArray(1);
     glEnableVertexAttribArray(2);
+    glEnableVertexAttribArray(3);
+    glVertexAttribIPointer(3,1,GL_UNSIGNED_INT,sizeof(Vertex),(void*)offsetof(Vertex,finish));
     glVertexAttribPointer(2,2,GL_FLOAT,GL_FALSE,sizeof(Vertex),(void*)offsetof(Vertex,u));
     AAsset* font = AAssetManager_open(assets,"type.bin",AASSET_MODE_BUFFER);
     if (!font || AAsset_getLength(font) != 192 + 1536*1152) throw std::runtime_error("Missing font atlas");
@@ -170,6 +212,7 @@ void Renderer::render(const Game& game, const XrPosef& origin, const XrView* vie
         auto inv = inverse(rotation(view.pose.orientation));
         auto q = inv * rotation(origin.orientation);
         auto delta = rotate(inv, relative(origin.position,view.pose.position));
+        glUniform1f(shimmer,std::fmod(game.menuTime*0.16f,1.f));
         glUniform4f(orientation,q.x,q.y,q.z,q.w);
         glUniform3f(translation,delta.x,delta.y,delta.z);
         glUniform4f(tangents,std::tan(view.fov.angleLeft),std::tan(view.fov.angleDown),

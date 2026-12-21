@@ -1,5 +1,5 @@
-title=Afterglow
-artist=USC VR
+title=Elise
+artist=L. van Beethoven / V. Gao (USC VR edit)
 t=120
 level=4
 o=0

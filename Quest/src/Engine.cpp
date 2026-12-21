@@ -25,7 +25,7 @@ static std::shared_ptr<Beatmap> readMap(const std::string& source, int bars)
     auto map = std::make_shared<Beatmap>();
     MemoryReader reader(bytes);
     if (separators != bars+1 || !map->Load(reader) || !map->HasObjectState())
-        throw std::runtime_error("Invalid Afterglow chart");
+        throw std::runtime_error("Invalid KSH chart");
     return map;
 }
 
@@ -59,19 +59,26 @@ public:
     ::Input controls;
     Scoring scoring;
     std::array<float,2> pulses{};
+    std::array<LaneHit,6> hits{};
 
-    void buttonHit(::Input::Button button, ScoreHitRating rating, ObjectState*, MapTime)
+    void buttonHit(::Input::Button button, ScoreHitRating rating, ObjectState* note, MapTime)
     {
         if (rating != ScoreHitRating::Perfect && rating != ScoreHitRating::Good) return;
         const int lane = static_cast<int>(button);
+        if (!note || lane < 0 || lane >= 6) return;
+        hits[lane] = {playback.GetLastTime()/1000.f,note->time/1000.f,
+                      rating == ScoreHitRating::Perfect ? Rating::Perfect : Rating::Good};
         const int hand = lane < 4 ? lane / 2 : lane - 4;
-        if (hand < 2) pulses[hand] = lane < 4 ? 0.32f : 0.62f;
+        pulses[hand] = std::max(pulses[hand],lane < 4 ? 0.32f : 0.62f);
     }
 
-    void hold(::Input::Button button, ObjectState*)
+    void hold(::Input::Button button, ObjectState* note)
     {
         const int lane = static_cast<int>(button);
-        if (lane < 6) pulses[lane < 4 ? lane / 2 : lane - 4] = 0.48f;
+        if (lane < 0 || lane >= 6) return;
+        hits[lane] = {playback.GetLastTime()/1000.f,note->time/1000.f,Rating::Perfect};
+        const int hand = lane < 4 ? lane/2 : lane-4;
+        pulses[hand] = std::max(pulses[hand],0.48f);
     }
 
     Session(const Beatmap& map, int length) : playback(map)
@@ -100,14 +107,16 @@ void Game::start()
         lastPose = input.grips;
         dial = movement = residual = {};
     }
+    hits = {};
     hitTime = {-10,-10};
     lasers = {};
     onPath = {};
     score = {};
     effects = {};
     time = 0;
+    const auto& chart = activeChart();
     session = std::make_unique<Session>(full ? *chart.full : *chart.practice, std::lround(chart.length(full)*1000));
-    if (!settings.relativeLasers()) session->scoring.laserDistanceLeniency = 0.115f;
+    session->scoring.ScaleLaserAssist(settings.assist/50.f);
     score.total = session->scoring.mapTotals.maxScore / 2;
     show(Page::Playing);
 }
@@ -115,10 +124,12 @@ void Game::start()
 void Game::trace(int h, float& knob)
 {
     auto& usc = session->scoring;
-    const bool arc = settings.mode == Mode::Arc;
+    const auto& chart = activeChart();
+    const auto& controls = trackingSettings();
+    const bool arc = controls.mode == Mode::Arc;
     const auto aim = input.aim[h];
     const float x = arc ? (input.hands[h].x-centers[h].x)/reach : aim.x/LaneRadius;
-    const float y = arc ? input.hands[h].y-centers[h].y : aim.y-settings.strikeY();
+    const float y = arc ? input.hands[h].y-centers[h].y : aim.y-controls.strikeY();
     const bool valid = arc ? std::abs(x) <= 1.f+0.04f/reach : aim.z == StrikeZ && std::abs(x) <= 1.25f;
     usc.laserInReach[h] = false;
     proximity[h] = 0;
@@ -175,7 +186,12 @@ void Game::trace(int h, float& knob)
                 height = 0.085f;
             }
         }
-        const float radius = (onPath[h] ? 0.38f : 0.30f) + bonus;
+        // At zero the player must physically intersect the ribbon. Keep
+        // the original radius, turn and swipe allowance at the midpoint.
+        const float strength = settings.assist/50.f;
+        const float contact = arc ? 0.027f/reach : 0.047f/LaneRadius;
+        const float radius = contact + strength*((onPath[h] ? 0.38f : 0.30f) + bonus-contact);
+        height = 0.035f + strength*(height-0.035f);
         float distance = std::max(std::abs(x-target)/radius,
                                   std::abs(y-(arc ? heightAt(target) : 0))/height);
         proximity[h] = std::clamp(1.8f-distance,0.f,1.f);
@@ -183,7 +199,7 @@ void Game::trace(int h, float& knob)
         {
             // Keep the measured pose independent. Only the contact marker and
             // the position passed to USC lock to the chart while in range.
-            usc.absolutePosition[h] = 0.5f*(target+1);
+            usc.absolutePosition[h] = 0.5f*(settings.assist ? target+1 : x+1);
             usc.laserInReach[h] = true;
         }
         break;
@@ -198,16 +214,23 @@ void Game::tick()
     float dt = std::max(0,now - playback.GetLastTime()) / 1000.f;
     session->pulses = {};
     playback.Update(now);
-    usc.absoluteLasers = !settings.relativeLasers();
+    const auto& controls = trackingSettings();
+    usc.absoluteLasers = !controls.relativeLasers();
+    const bool tracing = controls.mode == Mode::Arc || controls.mode == Mode::Point;
+    usc.laserDistanceLeniency = tracing ? 0.115f :
+        (usc.absoluteLasers ? 0.115f : 1.f/12.f)*(0.6f+settings.assist*0.008f);
     auto knobs = movement;
     for (int h = 0; h < 2; ++h)
     {
         usc.absolutePosition[h] = 0.5f*(dial[h]+1);
-        if (settings.mode == Mode::Arc || settings.mode == Mode::Point)
-            trace(h,knobs[h]);
+        usc.laserInReach[h] = true;
+        if (tracing) trace(h,knobs[h]);
     }
     session->controls.Update(buttons,knobs);
     usc.Tick(dt);
+    hits = session->hits;
+    for (unsigned lane = 0; lane < hits.size(); ++lane)
+        hits[lane].held = buttons[lane] && usc.IsObjectHeld(lane);
     for (int h = 0; h < 2; ++h)
     {
         pulse[h] = std::max(pulse[h],session->pulses[h]);
@@ -216,7 +239,7 @@ void Game::tick()
         if (session->pulses[h]) hitTime[h] = time;
         lasers[h] = usc.laserPositions[h]*2-1;
         const bool held = usc.IsLaserHeld(h);
-        if (held && !onPath[h]) pulse[h] = 0.25f;
+        if (held && !onPath[h]) pulse[h] = std::max(pulse[h],0.25f);
         onPath[h] = held;
     }
     effects = {};

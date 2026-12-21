@@ -19,13 +19,14 @@ void check(XrResult result, const char* operation)
         throw std::runtime_error(std::string(operation) + " failed " + std::to_string(result));
 }
 
-static Chart loadSong(AAssetManager* manager)
+static std::string loadAsset(AAssetManager* manager, const char* name)
 {
-    auto file = AAssetManager_open(manager,"Afterglow.ksh", AASSET_MODE_BUFFER);
-    if (!file) throw std::runtime_error("Missing chart");
-    std::string data(static_cast<const char*>(AAsset_getBuffer(file)), AAsset_getLength(file));
-    AAsset_close(file);
-    return parseChart(data);
+    auto file = AAssetManager_open(manager,name, AASSET_MODE_BUFFER);
+    if (!file) throw std::runtime_error(std::string("Missing asset ")+name);
+    std::unique_ptr<AAsset,decltype(&AAsset_close)> asset(file,AAsset_close);
+    auto bytes = static_cast<const char*>(AAsset_getBuffer(asset.get()));
+    if (!bytes) throw std::runtime_error(std::string("Unreadable asset ")+name);
+    return std::string(bytes,AAsset_getLength(asset.get()));
 }
 
 static XrPath path(XrInstance instance, const char* name)
@@ -38,7 +39,7 @@ static XrPath path(XrInstance instance, const char* name)
 struct Controls
 {
     XrActionSet set{};
-    XrAction trigger[2]{}, grip[2]{}, face[2]{}, posture[2]{}, aim[2]{}, center{}, click[2]{}, stick{}, horizontal{}, back{}, haptic[2]{};
+    XrAction trigger[2]{}, grip[2]{}, face[2]{}, posture[2]{}, aim[2]{}, center{}, click[2]{}, stick{}, rightStick{}, horizontal{}, back{}, haptic[2]{};
     XrSpace hands[2]{}, pointer[2]{};
 
     void init(XrInstance instance, XrSession session)
@@ -75,6 +76,7 @@ struct Controls
         center = bind(0,"center","y/click",XR_ACTION_TYPE_BOOLEAN_INPUT);
         back = bind(1,"back","b/click",XR_ACTION_TYPE_BOOLEAN_INPUT);
         horizontal = bind(0,"adjust","thumbstick/x",XR_ACTION_TYPE_FLOAT_INPUT);
+        rightStick = bind(1,"scroll","thumbstick/y",XR_ACTION_TYPE_FLOAT_INPUT);
         stick = bind(0,"scroll","thumbstick/y",XR_ACTION_TYPE_FLOAT_INPUT);
         XrInteractionProfileSuggestedBinding suggested{XR_TYPE_INTERACTION_PROFILE_SUGGESTED_BINDING};
         suggested.interactionProfile = path(instance,"/interaction_profiles/oculus/touch_controller");
@@ -124,6 +126,7 @@ struct Controls
         if (button(click[1])) input.center |= Input::RightStick;
         if (button(center)) input.center |= Input::Y;
         input.scroll = analog(stick);
+        input.rightScroll = analog(rightStick);
         input.horizontal = analog(horizontal);
         for (int h = 0; h < 2; ++h)
         {
@@ -240,9 +243,15 @@ class App
         if (game.page == Page::Playing)
             LOG("USC %d judgments, speed %d, mode %s",game.score.total,game.settings.speed,game.settings.modeName());
         if (game.page == Page::Results)
+        {
+            std::ofstream log(config+".scores",std::ios::app);
+            game.scores[game.full].back().write(log,game.full);
+            log.close();
+            game.saveFailed = !log;
             LOG("USC score %d, crit %d near %d error %d",game.score.points,game.score.perfect,game.score.good,game.score.miss);
+        }
         LOG("Page %d -> %d, song %.3f, combo %d",int(page),int(game.page),game.time,game.score.combo);
-        if (game.usesAudio()) audio.play(game.page,page != Page::Paused);
+        if (game.usesAudio()) audio.play(game.page,page != Page::Paused || (game.tutorial && game.time == 0));
         if (game.page == Page::Results || page == Page::Settings || page == Page::Ready || page == Page::Paused) save();
         if (game.page == Page::Quit) exit = true;
     }
@@ -290,11 +299,16 @@ class App
 
 public:
     explicit App(ANativeActivity* activity) :
-        game(loadSong(activity->assetManager)), audio(game.chart.duration),
-        config(std::string(activity->internalDataPath) + "/settings")
+        game(parseChart(loadAsset(activity->assetManager,"Elise.ksh"))),
+        audio(prepareTrack(loadAsset(activity->assetManager,"Elise.pcm"),game.chart.duration)),
+        config(std::string(activity->internalDataPath) + "/settings-elise")
     {
         std::ifstream stored(config);
+        // Migrate calibration without overwriting the old song's local bests.
+        if (!stored) stored.open(std::string(activity->internalDataPath)+"/settings");
         game.settings.load(stored);
+        std::ifstream scores(config+".scores");
+        game.loadScores(scores);
         LOG("Audio ready, %zu notes, %zu laser segments",game.chart.notes.size(),game.chart.sweeps.size());
     }
 

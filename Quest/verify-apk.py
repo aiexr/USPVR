@@ -7,7 +7,8 @@ import zipfile
 
 quest = Path(__file__).resolve().parent
 expected = {
-    'assets/Afterglow.ksh': quest / 'Afterglow.ksh',
+    'assets/Elise.ksh': quest / 'Elise.ksh',
+    'assets/Elise.pcm': quest / 'Elise.pcm',
     'assets/licenses/LICENSE.md': quest.parent / 'LICENSE.md',
     'assets/licenses/THIRD_PARTY_NOTICES.md': quest.parent / 'THIRD_PARTY_NOTICES.md',
 }

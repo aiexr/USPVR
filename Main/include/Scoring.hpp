@@ -281,6 +281,10 @@ public:
 	bool laserInReach[2] = { true, true };
 
 	float laserDistanceLeniency = 1.0f / 12.0f;
+#ifdef USC_HEADLESS
+	// Scale the encoder assistance window after Reset initializes it.
+	void ScaleLaserAssist(float scale) { m_assistLevel *= scale; }
+#endif
 
 	// Actual positions of the laser
 	float laserPositions[2];

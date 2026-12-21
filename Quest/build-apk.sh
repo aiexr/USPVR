@@ -38,7 +38,7 @@ lib="$stage/lib/arm64-v8a"
 cp "$stage/xr/jni/arm64-v8a/libopenxr_loader.so" "$lib/"
 "$ndk"/toolchains/llvm/prebuilt/*/bin/llvm-strip --strip-unneeded \
     -o "$lib/libuscvr.so" build/android/libuscvr.so
-cp Afterglow.ksh "$stage/assets/"
+cp Elise.ksh Elise.pcm "$stage/assets/"
 java -Djava.awt.headless=true FontAtlas.java fonts/ChakraPetch-Medium.ttf fonts/RussoOne-Regular.ttf "$stage/assets/type.bin"
 notices="$stage/assets/licenses"
 cmp "$stage/xr/META-INF/LICENSE" licenses/Apache-2.0.txt

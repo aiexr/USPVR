@@ -46,7 +46,7 @@ struct Sweep
 };
 struct Chart
 {
-    // Both Afterglow cuts include the opening measure of count-in.
+    // Both Elise cuts include the opening measure of count-in.
     static constexpr int PracticeBars = 9, FullBars = 25;
     static constexpr float PracticeDuration = PracticeBars * 4 * Beat;
     std::shared_ptr<Beatmap> practice, full;
@@ -57,7 +57,7 @@ struct Chart
     std::vector<Sweep> sweeps;
 };
 Chart parseChart(const std::string& ksh);
-std::vector<float> synthesize(float duration);
+std::vector<float> prepareTrack(const std::string& pcm, float duration);
 
 // Menus are authored in panel-local metres. The gameplay HUD and strike
 // plane always use their original stage coordinates.
@@ -83,23 +83,12 @@ struct Input
     float frameSeconds = 1.f / 72;
     std::array<bool, 2> tracked{};
     bool back = false;
-    float scroll = 0, horizontal = 0;
+    float scroll = 0, rightScroll = 0, horizontal = 0;
     bool pointing = false;
     Point cursor, pointerOrigin;
     // Each aim ray intersects the vertical plane through the strike line.
     std::array<Point,2> aim{};
     void setAim(int hand, Point origin, const MenuLayout& menu);
-};
-
-struct ButtonGuide
-{
-    enum Exercise { Taps, Holds, Chords, Count };
-    Exercise exercise = Taps;
-    int step = 0;
-    float held = 0;
-    bool matched = false;
-    unsigned target() const;
-    void update(unsigned pressed, unsigned previous, float seconds);
 };
 
 struct TimingExercise
@@ -133,7 +122,7 @@ private:
     size_t cursor = 0;
 };
 
-enum class Page { Home, Songs, Help, Settings, Ready, Playing, Paused, Results, Quit, Rehearsal, Timing, Metronome, Comfort };
+enum class Page { Home, Songs, Scores, Settings, Ready, Playing, Paused, Results, Quit, Rehearsal, Timing, Metronome, Comfort };
 // Existing mode numbers are stored in Quest settings.
 enum class Mode { Wrist, Dial, Arc, Point, Knob };
 constexpr const char* ModeNames[] = {"Wrist", "Dial", "Arc", "Point", "Knob"};
@@ -143,7 +132,7 @@ constexpr float reach = 0.155f;
 inline float heightAt(float x) { return 0.12f*x*x; }
 struct Settings
 {
-    int range = 30, deadZone = 2, offsetMs = 0, speed = 100;
+    int range = 30, deadZone = 2, offsetMs = 0, speed = 100, assist = 50;
     Mode mode = Mode::Wrist;
     MenuLayout menu;
     const char* modeName() const { return ModeNames[int(mode)]; }
@@ -183,6 +172,21 @@ struct Score
     float lastTime = -1;
 };
 
+struct LaneHit
+{
+    float time = -10, noteTime = -10;
+    Rating rating = Rating::None;
+    bool held = false;
+};
+
+struct LocalScore
+{
+    Score result;
+    Mode mode;
+    int speed, assist, previousBest;
+    void write(std::ostream& out, bool full) const;
+};
+
 struct Effects
 {
     int gate = 0, crush = 0;
@@ -214,9 +218,15 @@ public:
     std::array<float, 2> dial{};
     float time = 0;
     static constexpr float RehearsalDuration = 16*Beat;
-    ButtonGuide guide;
-    bool laserLesson() const { return page == Page::Help && lesson >= ButtonGuide::Count; }
-    const Settings& trackingSettings() const { return laserLesson() ? demo : settings; }
+    bool tutorial = false;
+    const Settings& trackingSettings() const { return tutorial ? demo : settings; }
+    const Chart& activeChart() const { return tutorial ? tutorialMap : chart; }
+    std::array<LaneHit,6> hits{};
+    std::array<std::vector<LocalScore>,2> scores;
+    std::array<int,2> topPlay{}, clears{};
+    int previousBest = 0, scoreIndex = 0;
+    bool scoreChart = false, saveFailed = false;
+    void loadScores(std::istream& in);
     TimingExercise timing;
     bool usesAudio() const { return page == Page::Playing || page == Page::Metronome; }
     const MenuLayout& menuLayout() const { return page == Page::Comfort ? preview : settings.menu; }
@@ -263,9 +273,12 @@ private:
     void track();
     void restartRehearsal();
     void rehearse(const Input& previous);
-    int lesson = 0;
     Settings demo;
-    void tutorial(const Input& previous);
+    Chart tutorialMap;
+    void startTutorial();
+    void record(bool mix, const LocalScore& play);
+    void browseScore(int delta);
+    void updateTutorial(float seconds);
     enum class Stick { Idle, Up, Down, Left, Right, Blocked };
     Stick stick = Stick::Idle;
     float repeatIn = 0;

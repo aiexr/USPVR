@@ -18,4 +18,10 @@ The source archive includes the unmodified fonts. The APK includes a generated g
 - [OpenXR SDK 1.1.49](https://github.com/KhronosGroup/OpenXR-SDK/tree/release-1.1.49), Khronos Group, Apache-2.0.txt. Copyright (c) 2017-2025 The Khronos Group Inc., 2017-2019 Valve Corporation and LunarG, Inc., 2019-2021 Collabora, Ltd., and 2016 Oculus VR, LLC. The unmodified Android loader includes JsonCpp (public domain or MIT, JsonCpp.txt), jnipp (MIT, jnipp.txt) and Android JNI wrappers (Boost Software License 1.0, android-jni-wrappers.txt).
 - Android NDK 28.2.13676358. Native app glue is covered by native_app_glue.txt and Apache-2.0.txt. NOTICE and NOTICE.toolchain include runtime and toolchain notices, including LLVM and libc++. Both are stored as gzip files in source and plain text in the APK. The complete NDK notices also cover tools outside the app.
 
-Afterglow uses the chart in Quest/Afterglow.ksh and synthesis in Quest/src/Music.cpp. The app draws its own interface and launcher icon. No desktop skins or external song packs ship in the Quest build. Project and product names belong to their respective owners. This is an independent project.
+## Music and artwork
+
+*Elise* is a USC VR arrangement of Ludwig van Beethoven’s *Für Elise*, WoO 59. The piano comes from [V. Gao’s performance, 18 July 2006](https://commons.wikimedia.org/wiki/File:FurElise.ogg), dedicated to the public domain under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The [original Ogg recording](https://upload.wikimedia.org/wikipedia/commons/7/7b/FurElise.ogg) has SHA-256 `8deefb57df989a2b53a6bdd3e59813b6c34d61dca666caa39e53fa9597b378e3`.
+
+The edit in `Quest/Elise.pcm` excerpts and retimes the piano, rearranges phrases and adds percussion, bass, synths and delay. The project supplies its own KSH chart, tutorial, jacket, launcher icon and effects. No external chart packs or desktop skins ship in the Quest build.
+
+Project and product names belong to their respective owners. This is an independent project.

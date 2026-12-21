@@ -3,6 +3,7 @@
 #include <cmath>
 #include <istream>
 #include <ostream>
+#include <sstream>
 
 namespace vr
 {
@@ -44,11 +45,13 @@ float twist(Rotation neutral, Rotation grip, int range, int deadZone)
     return std::copysign(distance, degrees);
 }
 
+static constexpr char chartId[] = "elise-v1";
+
 void Settings::save(std::ostream& out) const
 {
     out << range << ' ' << deadZone << ' ' << offsetMs << ' ' << best[0] << ' '
         << best[1] << ' ' << speed << ' ' << int(mode) << ' '
-        << menu.distanceCm << ' ' << menu.scalePercent << '\n';
+        << menu.distanceCm << ' ' << menu.scalePercent << ' ' << assist << ' ' << chartId << '\n';
 }
 
 void Settings::load(std::istream& in)
@@ -65,7 +68,56 @@ void Settings::load(std::istream& in)
             layout.distanceCm >= MenuLayout::NearCm && layout.distanceCm <= MenuLayout::FarCm &&
             layout.scalePercent >= MenuLayout::MinScale && layout.scalePercent <= MenuLayout::MaxScale)
             s.menu = layout;
+        if (in >> value && value >= 0 && value <= 100 && value%10 == 0) s.assist = value;
+        std::string song;
+        // Earlier builds used a different song.
+        if (!(in >> song) || song != chartId || s.best[0] < 0 || s.best[0] > 10000000 ||
+            s.best[1] < 0 || s.best[1] > 10000000) s.best = {};
         *this = s;
+    }
+}
+
+// Append one complete play per line. A bad row must not hide later scores.
+void LocalScore::write(std::ostream& out, bool full) const
+{
+    out << chartId << ' ' << full << ' ' << result.points << ' ' << result.grade << ' '
+        << result.clear << ' ' << result.gauge << ' ' << result.maxCombo << ' '
+        << result.perfect << ' ' << result.good << ' ' << result.miss << ' '
+        << int(mode) << ' ' << speed << ' ' << assist << ' ' << previousBest << '\n';
+}
+
+void Game::record(bool mix, const LocalScore& play)
+{
+    auto& plays = scores[mix];
+    if (plays.empty() || play.result.points >= plays[topPlay[mix]].result.points)
+        topPlay[mix] = int(plays.size());
+    clears[mix] += play.result.clear;
+    settings.best[mix] = std::max(settings.best[mix],play.result.points);
+    plays.push_back(play);
+}
+
+void Game::loadScores(std::istream& in)
+{
+    scores = {};
+    topPlay = clears = {};
+    std::string row;
+    while (std::getline(in,row))
+    {
+        std::istringstream line(row);
+        std::string song;
+        LocalScore entry{};
+        auto& r = entry.result;
+        int mode;
+        bool mix;
+        if (!(line >> song >> mix >> r.points >> r.grade >> r.clear >> r.gauge >> r.maxCombo
+                   >> r.perfect >> r.good >> r.miss >> mode >> entry.speed >> entry.assist >> entry.previousBest)) continue;
+        if (song != chartId || entry.previousBest < 0 || entry.previousBest > 10000000 || mode < 0 || mode >= ModeCount ||
+            r.points < 0 || r.points > 10000000 || r.grade.size() > 5 ||
+            !(r.gauge >= 0 && r.gauge <= 1) || r.maxCombo < 0 || r.perfect < 0 ||
+            r.good < 0 || r.miss < 0 || entry.speed < 50 || entry.speed > 250 ||
+            entry.assist < 0 || entry.assist > 100) continue;
+        entry.mode = Mode(mode);
+        record(mix,entry);
     }
 }
 
@@ -123,6 +175,8 @@ bool Game::handReady(int hand) const
 
 bool Game::enabled(int row) const
 {
+    if (page == Page::Scores && row != 2)
+        return row == 0 ? scoreIndex > 0 : scoreIndex+1 < int(scores[scoreChart].size());
     if (page == Page::Timing && row != 2) return input.tracked[0] && input.tracked[1];
     return row != 0 || (page != Page::Ready && page != Page::Paused) || ready();
 }
@@ -261,7 +315,8 @@ std::vector<std::string> Game::choices() const
     switch (page)
     {
     case Page::Home: return {"Play", "Tutorial", "Settings", "Quit"};
-    case Page::Songs: return {Chart::name(false), Chart::name(true), "Back"};
+    case Page::Songs: return {Chart::name(false), Chart::name(true), "Local scores", "Back"};
+    case Page::Scores: return {"Newer", "Older", "Back"};
     case Page::Settings:
     {
         const bool point = settings.mode == Mode::Point;
@@ -271,7 +326,8 @@ std::vector<std::string> Game::choices() const
                         std::to_string(settings.range) + " deg",
                 point ? "Reset Height" : "Dead zone     " + std::to_string(settings.deadZone) + " deg",
                 "Calibrate timing     " + std::to_string(settings.offsetMs) + " ms",
-                std::string("Laser   ") + settings.modeName(), "Menu comfort", "Back"};
+                std::string("Laser   ") + settings.modeName(), "Menu comfort",
+                "Laser assist    "+std::to_string(settings.assist)+"%", "Back"};
     }
     case Page::Comfort:
         return {"Distance    " + std::to_string(preview.distanceCm) + " cm",
@@ -283,7 +339,7 @@ std::vector<std::string> Game::choices() const
     case Page::Ready: return {"Play",
                               std::string(full ? "Laser mode    " : "Laser preview    ") + settings.modeName(),
                               "Rehearse lasers", "Back"};
-    case Page::Paused: return {ready() ? "Resume" : "Resume unavailable", "Restart", "Song select"};
+    case Page::Paused: return {ready() ? "Resume" : "Resume unavailable", "Restart", tutorial ? "Home" : "Song select"};
     case Page::Results: return {"Retry", "Song select", "Home"};
     default: return {};
     }
@@ -293,6 +349,7 @@ std::vector<std::string> Game::choices() const
 // Use the same panel coordinates for drawing and controller hit testing.
 float Game::rowX(int index) const
 {
+    if (page == Page::Scores) return (index-1)*0.53f;
     if (page == Page::Ready)
         return index == 0 ? 0.238f : index == 2 ? 0.564f : index == 3 ? -0.668f : 0.f;
     if (page == Page::Songs || page == Page::Results) return 0.37f;
@@ -301,6 +358,7 @@ float Game::rowX(int index) const
 
 float Game::rowWidth(int index) const
 {
+    if (page == Page::Scores) return 0.48f;
     if (page == Page::Ready)
         return index == 0 ? 1.11f : index == 2 ? 0.55f : index == 3 ? 0.342f : ModeWidth*ModeCount;
     return page == Page::Home ? 0.72f : (page == Page::Songs || page == Page::Results) ? 1.04f : 1.10f;
@@ -309,12 +367,13 @@ float Game::rowWidth(int index) const
 float Game::rowY(int index) const
 {
     float top = page == Page::Home ? 0.26f : 0.15f;
-    if (page == Page::Settings) return 0.275f - index*0.129f;
+    if (page == Page::Settings) return 0.275f - index*0.125f;
+    if (page == Page::Scores) return -0.525f;
     if (page == Page::Comfort) return 0.20f - index*0.163f;
     if (page == Page::Ready) return index == 0 ? 0.23f : index == 1 ? -0.143f : -0.54f;
     if (page == Page::Results) return -0.174f - index*0.178f;
     if (page == Page::Timing) top = -0.08f;
-    if (page == Page::Songs) return 0.19f - index*0.235f;
+    if (page == Page::Songs) return index == 3 ? -0.46f : 0.19f - index*0.235f;
     return top - index * 0.175f;
 }
 
@@ -390,6 +449,7 @@ void Game::selectRow(int row)
 {
     if (selected == row) return;
     selected = row;
+    if (page == Page::Songs && row < 2) scoreChart = row == 1;
     cue = MenuCue::Move;
     focusFeedback = 1;
     activationFeedback = 0;
@@ -402,12 +462,6 @@ void Game::show(Page next)
                       (next == Page::Settings && page != Page::Home) || page == Page::Rehearsal;
     cue = next == Page::Playing || next == Page::Metronome ? MenuCue::None :
           next == Page::Results ? MenuCue::Complete : back ? MenuCue::Back : MenuCue::Select;
-    if (next == Page::Help)
-    {
-        guide = {};
-        lesson = 0;
-        demo = settings;
-    }
     if ((next == Page::Ready && page != Page::Rehearsal) || next == Page::Settings)
     {
         calibrated = manualCenter = false;
@@ -424,10 +478,19 @@ void Game::show(Page next)
     selected = 0;
     if (next == Page::Home)
     {
-        if (page == Page::Help) selected = 1;
+        if (tutorial) { selected = 1; tutorial = false; full = scoreChart; }
         if (page == Page::Settings) selected = 2;
     }
-    else if (next == Page::Songs) selected = full ? 1 : 0;
+    else if (next == Page::Songs)
+    {
+        if (page != Page::Scores) scoreChart = full;
+        selected = scoreChart ? 1 : 0;
+    }
+    else if (next == Page::Scores)
+    {
+        scoreIndex = 0;
+        selected = scores[scoreChart].size() > 1 ? 1 : 2;
+    }
     else if (next == Page::Comfort) preview = settings.menu;
     else if (next == Page::Settings && page == Page::Comfort)
     {
@@ -515,6 +578,7 @@ void Game::adjust(int setting, int direction)
         else cycle(settings.deadZone,1,0,8);
         break;
     case 3: cycle(settings.offsetMs,10,-Settings::OffsetLimit,Settings::OffsetLimit); break;
+    case 6: cycle(settings.assist,10,0,100); break;
     case 4:
         chooseMode(Mode((int(settings.mode)+direction+ModeCount)%ModeCount));
         return;
@@ -545,11 +609,18 @@ void Game::activate(bool pointer)
     switch (page)
     {
     case Page::Home:
-        show(std::array{Page::Songs, Page::Help, Page::Settings, Page::Quit}[selected]);
+        if (selected == 1) startTutorial();
+        else if (selected == 0) show(Page::Songs);
+        else show(selected == 2 ? Page::Settings : Page::Quit);
         break;
     case Page::Songs:
-        if (selected == 2) show(Page::Home);
+        if (selected == 3) show(Page::Home);
+        else if (selected == 2) show(Page::Scores);
         else { full = selected == 1; show(Page::Ready); }
+        break;
+    case Page::Scores:
+        if (selected == 2) show(Page::Songs);
+        else browseScore(selected == 1 ? 1 : -1);
         break;
     case Page::Comfort:
         if (selected < 2) adjust(selected,pointer && input.cursor.x < rowX() ? -1 : 1);
@@ -561,7 +632,7 @@ void Game::activate(bool pointer)
         }
         break;
     case Page::Settings:
-        if (selected == 6) show(Page::Home);
+        if (selected == 7) show(Page::Home);
         else if (selected == 5) show(Page::Comfort);
         else if (selected == 3) show(Page::Timing);
         else adjust(selected,1);
@@ -598,7 +669,9 @@ void Game::activate(bool pointer)
         else start();
         break;
     case Page::Paused:
-        show(std::array{Page::Playing, Page::Ready, Page::Songs}[selected]);
+        if (tutorial && selected == 1) startTutorial();
+        else if (tutorial && selected == 2) show(Page::Home);
+        else show(std::array{Page::Playing, Page::Ready, Page::Songs}[selected]);
         break;
     case Page::Results:
         show(std::array{Page::Ready, Page::Songs, Page::Home}[selected]);
@@ -607,100 +680,59 @@ void Game::activate(bool pointer)
     }
 }
 
-unsigned ButtonGuide::target() const
+void Game::browseScore(int delta)
 {
-    // Each bit is an actual gameplay lane. Zero ends an exercise.
-    static constexpr unsigned patterns[Count][7] = {
-        {1u<<Input::LeftGrip, 1u<<Input::LeftTrigger, 1u<<Input::RightTrigger,
-         1u<<Input::RightGrip, 1u<<Input::X, 1u<<Input::A},
-        {1u<<Input::LeftTrigger, 1u<<Input::RightGrip, 1u<<Input::X, 1u<<Input::A},
-        {(1u<<Input::LeftGrip) | (1u<<Input::RightGrip),
-         (1u<<Input::LeftTrigger) | (1u<<Input::RightTrigger), (1u<<Input::X) | (1u<<Input::A)}
-    };
-    return patterns[exercise][step];
+    const int count = int(scores[scoreChart].size());
+    if (!count) return;
+    const int next = std::clamp(scoreIndex+delta,0,count-1);
+    if (next != scoreIndex) cue = MenuCue::Move;
+    scoreIndex = next;
+    if (!enabled(selected) && count > 1) selected = scoreIndex ? 0 : 1;
 }
 
-void ButtonGuide::update(unsigned pressed, unsigned previous, float seconds)
+// One 25-measure KSH chart uses the normal song clock and USC session.
+// A rest before each laser pair allows a change of gesture and neutral pose.
+void Game::startTutorial()
 {
-    const unsigned wanted = target();
-    if (!wanted) return;
-    // A chord must overlap, but its buttons need not be released in one frame.
-    if (matched)
+    if (!tutorialMap.full)
     {
-        if (!pressed)
-        {
-            ++step;
-            held = 0;
-            matched = false;
-        }
-        return;
+        std::string ksh =
+            "title=Tutorial\nt=120\nlevel=1\no=0\n--\n"
+            "0000|00|--\n--\n"
+            "1000|00|--\n0100|00|--\n--\n"
+            "0010|00|--\n0001|00|--\n--\n"
+            "0000|20|--\n0000|02|--\n--\n"
+            "1001|00|--\n0000|00|--\n--\n"
+            "0200|00|--\n0200|00|--\n0200|00|--\n0000|00|--\n--\n"
+            "0020|00|--\n0020|00|--\n0020|00|--\n0000|00|--\n--\n"
+            "0000|I0|--\n0000|I0|--\n0000|I0|--\n0000|00|--\n--\n"
+            "0000|0B|--\n0000|0B|--\n0000|0B|--\n0000|00|--\n--\n";
+        for (int i = 0; i < ModeCount; ++i)
+            ksh += "0000|00|--\n--\n"
+                   "0000|00|P-\n0000|00|B-\n0000|00|:-\n0000|00|P-\n--\n"
+                   "0000|00|-P\n0000|00|-b\n0000|00|-:\n0000|00|-P\n--\n";
+        tutorialMap = parseChart(ksh+"0000|00|--\n--\n");
     }
-    if (pressed != wanted) { held = 0; return; }
-    if (exercise == Holds)
-    {
-        if (previous == wanted) held = std::min(1.f,held+std::clamp(seconds,0.f,0.1f));
-        matched = held >= 1.f;
-    }
-    else matched = (pressed & ~previous) != 0; // Releasing a wrong key is not a tap.
+    if (!tutorial) scoreChart = full;
+    buttons = {};
+    tutorial = full = true;
+    demo = settings;
+    demo.mode = Mode::Wrist;
+    manualCenter = false;
+    centerFeedback = 0;
+    start();
 }
 
-void Game::tutorial(const Input& previous)
+void Game::updateTutorial(float seconds)
 {
-    // The trigger and A are notes here, never menu confirmations.
-    if (input.back && !previous.back) { show(Page::Home); return; }
-    auto lanes = [](const Input& sample) {
-        unsigned mask = 0;
-        for (size_t lane = 0; lane < sample.down.size(); ++lane)
-            if (sample.down[lane]) mask |= 1u << lane;
-        return mask;
-    };
-    const unsigned pressed = lanes(input);
-    const Stick action = input.tracked[0] ? stickStep() : Stick::Idle;
-    if (action != Stick::Idle)
-    {
-        resetStick(); // One command per flick, even for vertical directions.
-        if (action == Stick::Down)
-        {
-            full = false;
-            show(Page::Ready);
-            return;
-        }
-        const int direction = action == Stick::Left ? -1 : action == Stick::Right ? 1 : 0;
-        constexpr int lessons = ButtonGuide::Count + ModeCount;
-        lesson = (lesson+direction+lessons)%lessons;
-        cue = direction ? MenuCue::Move : MenuCue::Change;
-        armed = false;
-        if (laserLesson())
-        {
-            demo.mode = Mode(lesson-ButtonGuide::Count);
-            calibrated = manualCenter = false;
-            restartRehearsal();
-        }
-        else guide = {ButtonGuide::Exercise(lesson)};
-    }
-    if (laserLesson())
-    {
-        if (!ready()) { armed = false; return; }
-        if (!armed)
-        {
-            lastPose = input.grips;
-            armed = !pressed && !input.center;
-            return;
-        }
-        track();
-        rehearsalTime += std::clamp(input.frameSeconds,0.f,0.1f);
-        if (rehearsalTime >= RehearsalDuration) rehearsalTime -= RehearsalDuration;
-        return;
-    }
-    if (!input.tracked[0] || !input.tracked[1]) armed = false;
-    if (!armed)
-    {
-        guide.held = 0;
-        guide.matched = false;
-        armed = !pressed && input.tracked[0] && input.tracked[1];
-        return;
-    }
-    guide.update(pressed,lanes(previous),input.frameSeconds);
+    const int section = std::clamp(int((seconds-18)/6),0,ModeCount-1);
+    if (demo.mode == Mode(section)) return;
+    demo.mode = Mode(section);
+    calibrated = manualCenter = false;
+    centerFeedback = 0;
+    swipes = {};
+    proximity = {};
+    onPath = {};
 }
 
 std::array<float,2> Game::rehearsalTargets() const
@@ -778,6 +810,9 @@ void Game::update(const Input& next, float audioSeconds)
     const bool hadLeft = handReady(0), hadRight = handReady(1);
     Input previous = input;
     input = next;
+    if ((page == Page::Songs || page == Page::Scores) && std::abs(input.rightScroll) > std::abs(input.scroll))
+        input.scroll = input.rightScroll;
+    if (tutorial && page == Page::Playing) updateTutorial(audioSeconds-settings.offsetMs*0.001f);
     const bool left = handReady(0), right = handReady(1);
     const bool tracked = left && right;
     const bool back = input.back && !previous.back;
@@ -801,7 +836,7 @@ void Game::update(const Input& next, float audioSeconds)
     // Freeze before tracking can invalidate calibration or USC can judge this frame.
     if (page == Page::Playing && !tracked) { suspend(); return; }
     // Inactive actions can read as released, then reappear held on recovery.
-    if ((page == Page::Paused || page == Page::Ready || page == Page::Rehearsal || laserLesson()) &&
+    if ((page == Page::Paused || page == Page::Ready || page == Page::Rehearsal) &&
         (left != hadLeft || right != hadRight))
     {
         resetStick();
@@ -809,7 +844,7 @@ void Game::update(const Input& next, float audioSeconds)
     }
     centered = (input.center & ~previous.center) && tracked &&
                (page == Page::Playing || page == Page::Ready ||
-                ((page == Page::Paused || page == Page::Rehearsal || laserLesson()) && armed));
+                ((page == Page::Paused || page == Page::Rehearsal) && armed));
     if (centered)
     {
         recenter();
@@ -817,7 +852,6 @@ void Game::update(const Input& next, float audioSeconds)
         centerFeedback = CenterDuration;
         pulse = {0.24f,0.24f};
     }
-    if (page == Page::Help) { tutorial(previous); return; }
     if (page == Page::Timing && timing.hasPreview() && (!input.tracked[0] || !input.tracked[1]))
     {
         suspend();
@@ -845,9 +879,11 @@ void Game::update(const Input& next, float audioSeconds)
             buttons[i] = input.down[i] && (buttons[i] || !previous.down[i]);
         time = audioSeconds - settings.offsetMs * 0.001f;
         tick();
-        if (time >= chart.length(full))
+        if (time >= activeChart().length(full))
         {
-            settings.best[full] = std::max(settings.best[full], score.points);
+            if (tutorial) { show(Page::Home); return; }
+            previousBest = settings.best[full];
+            record(full,{score,settings.mode,settings.speed,settings.assist,previousBest});
             show(Page::Results);
         }
         return;
@@ -890,6 +926,11 @@ void Game::update(const Input& next, float audioSeconds)
             return;
         }
     }
+    if (buttonsReady && page == Page::Songs && selected <= 2 && input.down[Input::X] && !previous.down[Input::X])
+    {
+        show(Page::Scores);
+        return;
+    }
     if (buttonsReady && page == Page::Ready && input.down[Input::X] && !previous.down[Input::X])
     {
         selectRow(0);
@@ -906,7 +947,7 @@ void Game::update(const Input& next, float audioSeconds)
             if (tracked) show(Page::Playing);
         }
         else if (page == Page::Timing || page == Page::Comfort) show(Page::Settings);
-        else if (page == Page::Ready || page == Page::Results) show(Page::Songs);
+        else if (page == Page::Ready || page == Page::Results || page == Page::Scores) show(Page::Songs);
         else if (page != Page::Home) show(Page::Home);
         return;
     }
@@ -946,10 +987,13 @@ void Game::update(const Input& next, float audioSeconds)
     {
         ray = false;
         lastStickCursor = input.cursor;
-        if (step == Stick::Up || step == Stick::Down)
+        if (page == Page::Scores && (step == Stick::Up || step == Stick::Down))
+            browseScore(step == Stick::Down ? 1 : -1);
+        else if (step == Stick::Up || step == Stick::Down ||
+                 (page == Page::Scores && (step == Stick::Left || step == Stick::Right)))
         {
             const int count = static_cast<int>(choices().size());
-            const int direction = step == Stick::Up ? -1 : 1;
+            const int direction = step == Stick::Up || step == Stick::Left ? -1 : 1;
             int row = selected;
             do row = (row + count + direction) % count;
             while (!enabled(row));

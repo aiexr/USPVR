@@ -18,9 +18,15 @@ Reverse the stick to change direction immediately. Let it return to center after
 
 ## Tutorial
 
-Flick the left stick right to move through taps, holds, chords and the five laser modes. Flick left to go back one lesson, up to repeat or down to open Practice. **B** returns home.
+Choose **Tutorial** to play a 50-second chart. Follow the captions above the track for BT, FX, chords and holds. The game then switches through Wrist, Dial, Arc, Point and Knob. Each change gives you two seconds to rest your hands before the next pair of lasers.
 
-In the laser lessons, match your dots to the moving rings. The captions follow the left hand, the right hand and then both together. Click either stick to recenter. Each demo loops until you change lessons. Trying a mode here leaves your saved mode unchanged.
+Press **B** to pause, restart or return home. The tutorial leaves your laser mode and local scores alone.
+
+## Local scores
+
+On chart select, move either thumbstick up or down to scroll. Highlight a chart and press **X** to open its scores. You can also point at the scores button below the charts. Scroll vertically through plays or use **Newer** and **Older**. Press **B** to return.
+
+Practice and Full mix have separate records on the headset. Results compare the run with your best before that play. The first run starts from zero. On chart select, **BEST** shows the updated record and **LAST** shows the difference from your most recent run. The clear rate counts completed plays. Changing laser assist or speed keeps the same record, and each run lists the settings used.
 
 ## Practice
 
@@ -38,14 +44,14 @@ Hold long notes through the end. Track progress and note speed appear at the upp
 
 ## Play Full mix
 
-From the Practice results, choose **Song select → Full mix** for the 50-second *Afterglow* chart. From the home menu, choose **Play → Full mix**.
+From the Practice results, choose **Song select → Full mix** for the 50-second *Elise* chart. From the home menu, choose **Play → Full mix**.
 
 1. On the song screen, aim at a laser mode and pull the right trigger, or press **X** to cycle through the five modes. The filled tile marks the active mode. The preview rings show your left controller in cyan and your right in pink.
 2. Try the movements described below. Rest your hands comfortably and select **Play**.
 3. Play the opening buttons after the four-beat count-in. The first lasers arrive at **18 seconds**. Follow cyan with your left hand and pink with your right.
 4. At **34 seconds**, watch for buttons and lasers together. Keep tracing while you hit the notes.
 
-<img src="images/ready.png" width="680" alt="Afterglow with Full mix and Arc selected">
+<img src="images/ready.png" width="680" alt="Elise with Full mix and Arc selected">
 
 ## Rehearse before starting
 
@@ -63,7 +69,9 @@ Press **A** to repeat at any time, **X** to try the next mode, or **B** to retur
 - **Point** uses both controllers as pointers. Aim left at cyan and right at pink where each ribbon meets the white line. No button is needed for tracing. Keep the triggers and grips free for notes.
 - **Knob** turns each laser like a tabletop knob. Keep your hands in place and twist around a vertical axis. Looking down, turn clockwise to move right or counterclockwise to move left.
 
-In Arc and Point, a nearby ribbon glows. Your marker snaps onto it with a short pulse. A **diamond** beside the ribbon means you're holding it. Follow the arrow as it changes direction. The diamond disappears as soon as you release, even if the ribbon is still close enough to glow.
+Select **Settings → Laser assist** and move the left stick sideways to adjust it in 10% steps. The default is 50%. Higher settings make it easier to catch and hold a laser. At 0% in Arc and Point, the marker follows your hand or aim without snapping.
+
+In Arc and Point, a nearby ribbon glows. With assist on, your marker snaps onto it with a short pulse. A **diamond** beside the ribbon means you're holding it. Follow the arrow as it changes direction. The diamond disappears as soon as you release, even if the ribbon is still close enough to glow.
 
 To change where you aim, choose **Settings**, select the **Point** tile, then flick the left stick sideways on **Laser Height**. The white line and ribbons move together in 5 cm steps, up to 15 cm above or below the default. **Reset Height** restores the original position.
 

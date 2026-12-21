@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <stdexcept>
 
 namespace vr
 {
@@ -43,7 +44,7 @@ void MenuSounds::render(float* stereo, int frames, MenuCue trigger)
         stereo[2*i] = stereo[2*i+1] = cursor < clip.size() ? clip[cursor++] : 0.f;
 }
 
-// Reuse Afterglow's synthesized count-in, then repeat its first click on
+// Reuse Elise's synthesized count-in, then repeat its first click on
 // exact beat boundaries. Render silence after the last beat while the output
 // queue drains so the presentation clock can reach the end of the exercise.
 void renderMetronome(float* stereo, int start, int frames, const std::vector<float>& music)
@@ -58,56 +59,30 @@ void renderMetronome(float* stereo, int start, int frames, const std::vector<flo
     }
 }
 
-// Render the score once. The real-time callback only copies samples.
-std::vector<float> synthesize(float duration)
+// Decode the mono 48 kHz signed little-endian mix before opening AAudio.
+// Keep the count-in separate from the music for metronome calibration.
+std::vector<float> prepareTrack(const std::string& pcm, float duration)
 {
-    constexpr float tau = 6.2831853f;
-    constexpr int beat = SampleRate * Beat;
-    const int roots[] = {38, 34, 41, 36, 38, 34, 33, 36};
-    const int lead[] = {74, 69, 65, 69, 72, 69, 77, 76, 74, 69, 65, 67, 69, 72, 69, 65};
-    std::vector<float> samples(int((duration + 1) * SampleRate));
-    auto voice = [&](int start, int length, int key, float gain, float decay)
+    constexpr int beat = SampleRate * Beat, intro = CountInBeats * beat;
+    const int frames = int(duration * SampleRate);
+    if (frames <= intro || pcm.size() != size_t(frames-intro)*2)
+        throw std::runtime_error("Chart and audio lengths differ");
+    std::vector<float> samples(frames+SampleRate); // silence for late timing offsets
+    for (int b = 0; b < CountInBeats; ++b)
     {
-        float frequency = 440 * std::exp2((key - 69) / 12.f);
-        for (int i = 0; i < length && start+i < int(samples.size()); ++i)
+        const float hz = b == CountInBeats-1 ? 1318.51f : 880.f;
+        for (int i = 0; i < beat/4; ++i)
         {
-            float t = float(i) / SampleRate, p = tau * frequency * t;
-            float env = std::min({1.f, i / 200.f, (length-i) / 800.f}) * std::exp(-decay*t);
-            samples[start+i] += gain * env * (std::sin(p) + 0.28f * std::sin(2.003f*p));
-        }
-    };
-    uint32_t noise = 7;
-    for (int b = 0; b < int(duration / Beat); ++b)
-    {
-        int start = b * beat;
-        if (b < CountInBeats)
-        {
-            voice(start, beat / 4, b == CountInBeats-1 ? 88 : 81, 0.3f, 32);
-            continue;
-        }
-        int bar = (b-CountInBeats) / 4;
-        int root = roots[bar % 8];
-        int key = lead[(b-CountInBeats) % 16];
-        voice(start, beat, root, 0.21f, 3);
-        voice(start, beat, key, 0.12f, 6);
-        voice(start + beat * 3/4, beat, key, 0.04f, 7);
-        if (bar >= 4)
-        {
-            voice(start + beat/2, beat/2, root + 19, 0.085f, 8);
-            if (bar >= 12) voice(start + beat/2, beat/2, key + 12, 0.065f, 9);
-        }
-        for (int i = 0; i < beat / 2; ++i)
-        {
-            noise = noise * 1664525u + 1013904223u;
-            float n = (noise >> 8) / 8388608.f - 1;
-            float t = float(i) / SampleRate;
-            float kick = std::sin(tau * (49*t + 2.6f*(1-std::exp(-46*t))));
-            samples[start+i] += 0.46f * kick * std::exp(-16*t);
-            if (b % 2) samples[start+i] += 0.25f*n*std::exp(-19*t);
-            samples[start+beat/2+i] += 0.1f*n*std::exp(-68*t);
+            float t = float(i)/SampleRate, p = 6.2831853f*hz*t;
+            float env = std::min({1.f,i/200.f,(beat/4-i)/800.f})*std::exp(-32*t);
+            samples[b*beat+i] = 0.3f*env*(std::sin(p)+0.28f*std::sin(2.003f*p));
         }
     }
-    for (auto& s : samples) s = std::clamp(s, -0.95f, 0.95f);
+    for (size_t i = 0; i < pcm.size(); i += 2)
+    {
+        const int value = uint8_t(pcm[i]) + 256*uint8_t(pcm[i+1]);
+        samples[intro+i/2] = (value >= 32768 ? value-65536 : value)/32768.f;
+    }
     return samples;
 }
 }

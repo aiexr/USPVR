@@ -40,6 +40,6 @@ private:
     Scene scene;
     EGLSurface surface = EGL_NO_SURFACE;
     GLuint program = 0, buffer = 0, fbo = 0, texture = 0, vao = 0;
-    GLint orientation, translation, tangents;
+    GLint orientation, translation, tangents, shimmer;
 };
 }

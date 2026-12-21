@@ -10,7 +10,7 @@ namespace vr
 class Audio
 {
 public:
-    explicit Audio(float duration);
+    explicit Audio(std::vector<float> track);
     ~Audio();
     void play(Page page, bool restart);
     void pause();

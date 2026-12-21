@@ -5,11 +5,15 @@
 
 namespace vr
 {
+// Matches the single-pass materials in Renderer.cpp.
+enum class Finish : uint32_t { Flat, Alloy, Halo, Foil, Enamel };
+
 struct Vertex
 {
     Point position;
     uint8_t r, g, b, a;
     float u = -1, v = -1;
+    Finish finish = Finish::Flat;
 };
 
 struct TrackLayout
@@ -33,7 +37,11 @@ private:
     void ring(Point center, float radius, float width, unsigned color, uint8_t alpha, float aspect = 1.f);
     void modeIcon(Mode mode, float x, float y, unsigned color);
     void walls(float seconds);
-    void skyline(float seconds);
+    void chamber(float seconds);
+    void fadeQuad(Point a, Point b, Point c, Point d, unsigned color, int start, int end);
+    void halo(Point center, float rx, float ry, unsigned color, int opacity);
+    void surface(size_t start, float x, float y, float width, float height, Finish finish);
+    void impact(Point center, float radius, unsigned color, float phase, bool sustained);
     void backdrop(const Game& game);
     void trails(const Game& game, const TrackLayout& layout);
     void captureMark(Point target, float width, const Sweep& sweep, bool rightSide, Mode mode);
@@ -43,6 +51,7 @@ private:
     void centerNotice(const Game& game, float y);
     void rehearsal(const Game& game);
     void countIn(const Game& game);
+    void tutorialCaption(const Game& game);
     void hud(const Game& game, bool counting);
     void highway(const Game& game);
     void rounded(float x, float y, float width, float height, float radius, unsigned color);
@@ -50,6 +59,7 @@ private:
     void bezel(float x, float y, float w, float h, float cut, unsigned fill, unsigned trim);
     void vents(float x, float y, int count, unsigned color);
     void cover(float cx, float cy, float width);
+    void sleeve(float x, unsigned accent);
     void results(const Game& game);
     void marquee(float x, float y, float width, std::string_view label);
     void songMenu(const Game& game);

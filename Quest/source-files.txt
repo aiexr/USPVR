@@ -34,7 +34,8 @@ Main/src/HitStat.cpp
 Main/src/Replay.cpp
 Main/src/Scoring.cpp
 Quest/.gitignore
-Quest/Afterglow.ksh
+Quest/Elise.ksh
+Quest/Elise.pcm
 Quest/AndroidManifest.xml
 Quest/CMakeLists.txt
 Quest/FontAtlas.java
@@ -127,5 +128,6 @@ Shared/src/TextStream.cpp
 Shared/src/UTF8.cpp
 THIRD_PARTY_NOTICES.md
 docs/controls.md
+docs/images/launcher.svg
 docs/vr-port.md
 third_party/nlohmann_json/json.hpp
