@@ -1,0 +1,18 @@
+# USC VR · Quest notices
+
+These credits cover the standalone Quest app and its source archive. The APK contains the texts under `assets/licenses/`. In the source tree see [Quest/licenses](Quest/licenses/), [LICENSE.md](LICENSE.md) and [Noto-OFL.txt](Quest/Noto-OFL.txt).
+
+## Game and text
+
+- [USC](https://github.com/Drewol/unnamed-sdvx-clone/tree/6c3a33f9c66460f13934df034dca7ae3f9a130f9) by Guus Waals, Emil Draws and contributors. MIT, reproduced as LICENSE.md. This fork adapts the engine to standalone VR.
+- LineGraph derives from [masaka's KSH parser](https://github.com/kshootmania/legacy-cpp-ksh-parser/tree/e57032f4ace94e25de3b622976a807b5065192df). MIT, KSH.txt.
+- Shared Timer and Transform include code by Jan de Graaf, ISC, jlib.txt. UTF8.cpp includes code by SegFault aka ErV, UTF8.txt.
+- JSON for Modern C++ 3.6.1 by Niels Lohmann, MIT, JSON.txt. Includes work copyright (c) 2009 Florian Loitsch and copyright (c) 2008-2009 Bjoern Hoehrmann <bjoern@hoehrmann.de> under the MIT license.
+- Noto Sans Regular, copyright 2015 Google Inc., SIL Open Font License 1.1. The APK contains a generated glyph atlas. The source archive includes the original font.
+
+## Android runtime
+
+- [OpenXR SDK 1.1.49](https://github.com/KhronosGroup/OpenXR-SDK/tree/release-1.1.49), Khronos Group, Apache-2.0.txt. Copyright (c) 2017-2025 The Khronos Group Inc., 2017-2019 Valve Corporation and LunarG, Inc., 2019-2021 Collabora, Ltd., and 2016 Oculus VR, LLC. The unmodified Android loader includes JsonCpp (public domain or MIT, JsonCpp.txt), jnipp (MIT, jnipp.txt) and Android JNI wrappers (Boost Software License 1.0, android-jni-wrappers.txt).
+- Android NDK 28.2.13676358. Native app glue is covered by native_app_glue.txt and Apache-2.0.txt. NOTICE and NOTICE.toolchain include runtime and toolchain notices, including LLVM and libc++. Both are stored as gzip files in source and plain text in the APK. The complete NDK notices also cover tools outside the app.
+
+Afterglow uses the chart in Quest/Afterglow.ksh and synthesis in Quest/src/Music.cpp. The app draws its own interface and launcher icon. No desktop skins or external song packs ship in the Quest build. Project and product names belong to their respective owners. This is an independent project.

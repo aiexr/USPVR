@@ -1,10 +1,10 @@
 # VR port notes
 
-Base: [Drewol/unnamed-sdvx-clone](https://github.com/Drewol/unnamed-sdvx-clone), commit `6c3a33f9c66460f13934df034dca7ae3f9a130f9` on upstream `develop`. The original README and full source history are preserved in Git.
+Base: [Drewol/unnamed-sdvx-clone](https://github.com/Drewol/unnamed-sdvx-clone), commit `6c3a33f9c66460f13934df034dca7ae3f9a130f9` on upstream `develop`.
 
 ## Standalone Quest build
 
-Run from the repo root on macOS with a JDK (tested with 21), Android platform 36, Build Tools 35.0.0, Android CMake 3.22.1 and NDK 28.2.13676358. The SDK defaults to `~/Library/Android/sdk`. Set `ANDROID_HOME` or `ANDROID_NDK_HOME` to override its location or NDK. The first build fetches the Khronos OpenXR 1.1.49 AAR from Maven Central and verifies its SHA-256.
+Run from the repo root on macOS or Ubuntu with a C++ compiler, CMake 3.18+, Python 3.9+, curl, zip, unzip, shasum, a JDK (tested with 21), Android platform 36, Build Tools 35.0.0, Android CMake 3.22.1 and NDK 28.2.13676358. The SDK defaults to `~/Library/Android/sdk`. Set `ANDROID_HOME` or `ANDROID_NDK_HOME` to override its location or NDK. The first build fetches the Khronos OpenXR 1.1.49 AAR from Maven Central and verifies its SHA-256.
 
 ```sh
 ./Quest/build-apk.sh
@@ -13,6 +13,14 @@ Run from the repo root on macOS with a JDK (tested with 21), Android platform 36
 The output is `Quest/build/USC-VR.apk`, package `dev.uscvr.rhythm`. The build targets arm64, Android API 34 with minimum 32, and [Meta's supported Khronos loader path](https://developers.meta.com/vr/documentation/native/android/mobile-openxr/). The local test build uses the Android debug key, falling back to a generated test key in the ignored build directory. Keep the same key for in-place updates.
 
 [SideQuest Desktop](https://sidequestvr.com/setup-howto) can install a local APK. A public listing requires separate distribution and review. This repo contains no release key or published app link. The APK includes USC's MIT notice, OpenXR and Android notices, and the license for the glyphs baked from the repository's Noto Sans font. The music is synthesized locally from `Quest/src/Music.cpp`. No desktop skin, commercial recordings, external song packs or third-party game branding are packaged.
+
+### Packaging and signing
+
+Run `python3 Quest/package-source.py` to produce `Quest/build/USC-VR-source.zip`. It contains only the files listed in `Quest/source-files.txt`, including the engine files needed by Quest. Add new build inputs there. CI builds from the extracted ZIP. The default GitHub source archive of the full desktop fork is a different artifact.
+
+For a release candidate, set `USCVR_KEYSTORE` to the absolute path of a keystore outside the checkout and `USCVR_KEY_ALIAS` to the signing alias. Run `./Quest/build-apk.sh --release` and enter passwords at the prompts. Only use a newly verified `Quest/build/USC-VR-release.apk` from a successful build. Protect and back up the signing key. Keep the application ID and signing identity stable and increase versionCode before each update. See [Android signing](https://developer.android.com/studio/publish/app-signing).
+
+The build compares the pinned notices with the SDK and checks the packaged files, signature and ZIP alignment. Review license changes with every dependency upgrade. Verify on a real headset before distribution. The screenshots in the README use the game scene, font atlas and shaders with a desktop OpenGL profile and simulated controller poses.
 
 ## Engine and platform boundary
 
@@ -32,9 +40,3 @@ ctest --test-dir Quest/build/host --output-on-failure
 The host tests cover menu inputs, hand mapping, calibration, speed changes, synchronized Arc geometry, magnetic capture and release, directional swipes, independent aim rays, USC scoring and DSP output, simulated plays at 72/90/120 Hz, pause, tracking loss and retry. On the headset, check both eyes, actual audio timing, left and right rolls, losing and regaining focus, and the feel of the 3D paths. Filter Android logs by the `USC-VR` tag for session, mode and result events.
 
 On Quest, interrupt each controller in turn during Practice and during a Full mix laser. Check that the song stops once, the pause panel explains recovery, and you can still reach Restart and Song select with either remaining controller. Keep a button held on the missing controller while testing both exits. Restore tracking with a menu control held and check that it cannot activate on its own. In both charts, interrupt the right-trigger hold at 13.5 seconds and the A hold at 15.5 seconds. Keep each note held and press B after recovery. Listen for a single continuation at the same beat and check for unchanged combo, no stray hits and no change of hand center. Repeat after a second interruption.
-
-## Original port references
-
-- **USC:** KSH parsing, laser interpolation, judgments, scoring, and real-time effects.
-- **Dialfall:** commits `3739bfa2` and `1643e7e2` are local references for audio-clocked input, shared judgments, and hold/tick/slam scoring. No Dialfall changes were merged into this repo.
-- **osu!lazer and osu!framework:** timing, replay, beatmap handling, and UI architecture. **McEngine:** VR rendering and interaction approaches. These are references, not added dependencies. Check each project's license before bringing in code.

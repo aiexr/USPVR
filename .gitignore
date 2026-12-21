@@ -67,3 +67,17 @@ Makefile
 # Document build files
 docs/build
 docs/source/_build
+
+# Local Android builds and signing material
+*.apk
+*.aab
+*.idsig
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.pem
+*.key
+local.properties
+.env
+.env.*
