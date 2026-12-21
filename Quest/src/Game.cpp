@@ -51,7 +51,7 @@ void Settings::save(std::ostream& out) const
 {
     out << range << ' ' << deadZone << ' ' << offsetMs << ' ' << 0 << ' '
         << best << ' ' << speed << ' ' << int(mode) << ' '
-        << menu.distanceCm << ' ' << menu.scalePercent << ' ' << assist << ' ' << chartId << ' ' << tilt << ' ' << arcade << '\n';
+        << menu.distanceCm << ' ' << menu.scalePercent << ' ' << assist << ' ' << chartId << ' ' << tilt << ' ' << arcade << ' ' << screenCm << '\n';
 }
 
 void Settings::load(std::istream& in)
@@ -75,6 +75,7 @@ void Settings::load(std::istream& in)
         if (!(in >> song) || song != chartId || s.best < 0 || s.best > 10000000) s.best = 0;
         if (in >> value && value >= -8 && value <= 8) s.tilt = value;
         if (in >> value) s.arcade = value == 1;
+        if (in >> value && value >= MinScreenCm && value <= MaxScreenCm) s.screenCm = value;
         *this = s;
     }
 }
@@ -286,7 +287,7 @@ float Sweep::at(float time) const
     return from + (to - from) * std::clamp((time - start) / (end - start), 0.f, 1.f);
 }
 
-void Input::setAim(int hand, Point origin, const MenuLayout& menu, bool arcade)
+void Input::setAim(int hand, Point origin, const MenuLayout& menu, float aimZ)
 {
     // A tracked controller can point away from both gameplay and menu planes.
     aimPositioned[hand] = true;
@@ -302,12 +303,12 @@ void Input::setAim(int hand, Point origin, const MenuLayout& menu, bool arcade)
         return {origin.x+t*d.x,origin.y+t*d.y,z};
     };
     if (d.z >= -0.001f) return;
-    if (arcade && origin.z > MonitorZ)
+    if (origin.z > aimZ)
     {
-        const Point hit = project(MonitorZ);
-        aim[hand] = {hit.x/MonitorScale, StrikeY+(hit.y-MonitorStrike)/MonitorScale, StrikeZ};
+        const Point hit = project(aimZ);
+        aim[hand] = aimZ == StrikeZ ? hit :
+            Point{hit.x/MonitorScale, StrikeY+(hit.y-MonitorStrike)/MonitorScale, StrikeZ};
     }
-    else if (!arcade && origin.z > StrikeZ) aim[hand] = project(StrikeZ);
     if (hand == 1 && origin.z > menu.z())
     {
         const auto hit = project(menu.z());
@@ -354,6 +355,7 @@ std::vector<std::string> Game::choices() const
                               "Rehearse lasers","Back","Scores"};
     case Page::Cabinet: return {std::string("View    ")+(settings.arcade ? "Arcade" : "Immersive"),
                                 "Track tilt    "+std::string(settings.tilt>0 ? "+" : "")+std::to_string(settings.tilt)+" deg",
+                                "Screen    "+std::to_string(settings.screenCm)+" cm",
                                 gamepad.active() ? "Use Touch controllers" : "Set up gamepad", "Back"};
     case Page::Paused: return {ready() ? "Resume" : "Resume unavailable", "Restart", tutorial ? "Home" : "Song select"};
     case Page::Results: return {"Retry", "Song select", "Home"};
@@ -385,6 +387,7 @@ float Game::rowY(int index) const
     float top = page == Page::Home ? 0.26f : 0.15f;
     if (page == Page::Settings) return 0.298f - index*0.113f;
     if (page == Page::Scores) return -0.525f;
+    if (page == Page::Cabinet) return 0.29f - index*0.17f;
     if (page == Page::Comfort) return 0.20f - index*0.163f;
     if (page == Page::Ready) return index == 0 ? 0.166f : index == 1 ? -0.143f : -0.54f;
     if (page == Page::Results) return -0.174f - index*0.178f;
@@ -561,6 +564,8 @@ void Game::adjust(int setting, int direction)
     {
         if (setting == 0) settings.arcade = !settings.arcade;
         else if (setting == 1) settings.tilt = std::clamp(settings.tilt+direction*2,-8,8);
+        else if (setting == 2) settings.screenCm = std::clamp(settings.screenCm+direction*4,
+                                                            Settings::MinScreenCm,Settings::MaxScreenCm);
         else return;
         cue = MenuCue::Change;
         return;
@@ -631,13 +636,13 @@ void Game::activate(bool pointer)
         else show(selected == 2 ? Page::Settings : Page::Quit);
         break;
     case Page::Cabinet:
-        if (selected == 3) show(Page::Settings);
-        else if (selected == 2)
+        if (selected == 4) show(Page::Settings);
+        else if (selected == 3)
         {
             if (gamepad.active()) gamepad = {};
             else gamepad.begin();
         }
-        else adjust(selected,1);
+        else adjust(selected,pointer && input.cursor.x < rowX() ? -1 : 1);
         break;
     case Page::Scores:
         if (selected == 2) show(Page::Ready);

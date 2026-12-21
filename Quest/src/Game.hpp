@@ -19,7 +19,7 @@ constexpr float Beat = 0.5f;
 constexpr int CountInBeats = 4;
 constexpr float CountInDuration = CountInBeats * Beat;
 constexpr float PanelZ = -1.65f;
-constexpr float MonitorZ = -0.96f, MonitorStrike = -0.357f, MonitorScale = 0.476f;
+constexpr float MonitorStrike = -0.357f, MonitorScale = 0.476f;
 constexpr float StrikeY = -0.34f, StrikeZ = -1.33f, LaneRadius = 0.34f;
 
 struct Rotation
@@ -88,7 +88,7 @@ struct Input
     Point cursor, pointerOrigin;
     // Each aim ray intersects the vertical plane through the strike line.
     std::array<Point,2> aim{};
-    void setAim(int hand, Point origin, const MenuLayout& menu, bool arcade = false);
+    void setAim(int hand, Point origin, const MenuLayout& menu, float aimZ = StrikeZ);
 };
 
 struct TimingExercise
@@ -140,6 +140,9 @@ struct Settings
     bool relativeLasers() const { return mode == Mode::Dial || mode == Mode::Knob; }
     int best = 0, tilt = 0;
     bool arcade = false;
+    static constexpr int MinScreenCm = 68, MaxScreenCm = 100;
+    int screenCm = 76;
+    float monitorZ() const { return -0.01f*screenCm; }
     static constexpr int OffsetLimit = 150;
     void save(std::ostream& out) const;
     void load(std::istream& in);

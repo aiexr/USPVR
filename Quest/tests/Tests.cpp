@@ -1843,23 +1843,27 @@ static void cabinetTests(const Chart& chart)
     const auto after = TrackLayout(game);
     require(before.deck(0,0).y == after.deck(0,0).y && before.deck(0,0).z == after.deck(0,0).z &&
             after.deck(0,game.ahead()).y > before.deck(0,game.ahead()).y,"tilt pivots at strike");
+    aim(game,2,-0.35f);
+    require(game.settings.screenCm==72,"select a closer cabinet screen");
     std::stringstream stored;
     game.settings.save(stored);
     Settings loaded;
     loaded.load(stored);
-    require(loaded.arcade && loaded.tilt == 2,"display settings persist");
+    require(loaded.arcade && loaded.tilt == 2 && loaded.screenCm==72,"display settings persist");
     Input ray;
-    ray.setAim(0,{MonitorScale*LaneRadius,MonitorStrike,0},{},true);
+    ray.grips[0]=yaw(15);
+    const float originX=MonitorScale*LaneRadius+loaded.monitorZ()*std::tan(15.f*3.14159265f/180.f);
+    ray.setAim(0,{originX,MonitorStrike,0},{},loaded.monitorZ());
     require(std::abs(ray.aim[0].x-LaneRadius)<0.0001f && ray.aim[0].y == StrikeY,
             "Point maps a cabinet hit back to the judge plane");
     for (float v : chart.radar) require(v>0 && v<=1,"demo has six normalized skill measurements");
 
-    aim(game,2);
+    aim(game,3);
     auto& pad = game.gamepad;
     require(pad.learning(),"gamepad setup");
     step(game,0,true);
     require(!pad.learning() && !pad.active() && game.page == Page::Cabinet,"cancel setup");
-    aim(game,2);
+    aim(game,3);
     for (int i=0;i<7;++i)
     {
         pad.key(12,96+i,true);
@@ -1911,7 +1915,7 @@ static void cabinetTests(const Chart& chart)
     int glyphs=0;
     for(const auto& v : scene.vertices)
     {
-        if (v.u<0 || v.position.y>0.49f || v.position.z!=MonitorZ) continue;
+        if (v.u<0 || v.position.y>0.49f || v.position.z!=game.settings.monitorZ()) continue;
         require(std::abs(v.position.x)<0.268f && std::abs(v.position.y)<0.476f,"HUD fits monitor");
         ++glyphs;
     }

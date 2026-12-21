@@ -899,7 +899,7 @@ void Scene::menu(const Game& game)
         }
         else if (value == std::string_view::npos)
             menuText(x,y,size,row,foreground,2*(w-inset));
-        else if (page == Page::Comfort)
+        else if (page == Page::Comfort || (page == Page::Cabinet && i > 0))
         {
             const unsigned accent = focus ? ink : cyan;
             menuText(x-w+0.13f,y,size,"-",accent);

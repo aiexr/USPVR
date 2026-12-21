@@ -24,11 +24,13 @@ Press **B** to pause, restart or return home. The tutorial leaves your laser mod
 
 ## Display and track tilt
 
-Under **Settings → Display / Gamepad**, select **View** to switch between **Immersive** and **Arcade**. Move the left stick sideways on **Track tilt** to adjust the slope from −8° to +8° in 2° steps. The strike line stays in place. Both settings persist between sessions.
+Under **Settings → Display / Gamepad**, select **View** to switch between **Immersive** and **Arcade**. Move the left stick sideways on **Track tilt** to adjust the slope from −8° to +8° in 2° steps. The strike line stays in place. Your display settings persist between sessions.
 
-In Arcade, the track and judgments appear on the cabinet monitor. The score and gauge sit above the lanes. The deck lights respond to your inputs. Use Touch or a bound gamepad to play.
+In Arcade, adjust **Screen** from 68 to 100 cm with the left stick or the − and + controls. The monitor starts 76 cm from your initial eye position. The control deck stays put as you move the monitor.
 
-<img src="images/arcade.png" width="680" alt="Portrait monitor and illuminated control deck in Arcade view">
+The score sits at the upper right, with a vertical gauge alongside the lanes. BPM and note speed appear at the upper left. The deck lights respond to your inputs. Use Touch or a bound gamepad to play.
+
+<img src="images/arcade-hud.png" width="680" alt="Arcade view showing the side gauge, score, BPM and speed">
 
 ## USB gamepad
 

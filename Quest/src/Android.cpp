@@ -147,7 +147,7 @@ struct Controls
             input.grips[h] = inv * rotation(ray.pose.orientation);
             if ((ray.locationFlags & position) == position)
                 input.setAim(h,rotate(inv,relative(ray.pose.position,origin.position)),game.menuLayout(),
-                             game.page == Page::Playing && game.settings.arcade);
+                             game.page == Page::Playing && game.settings.arcade ? game.settings.monitorZ() : StrikeZ);
         }
         return input;
     }
