@@ -6,8 +6,7 @@
 
 namespace vr
 {
-// USC's reader expects CRLF. Practice is its own map so USC computes the
-// gauge and maximum score from exactly the eight playable measures.
+// USC's reader expects CRLF.
 static std::shared_ptr<Beatmap> readMap(const std::string& source, int bars)
 {
     std::istringstream input(source);
@@ -32,7 +31,6 @@ static std::shared_ptr<Beatmap> readMap(const std::string& source, int bars)
 Chart parseChart(const std::string& source)
 {
     Chart chart;
-    chart.practice = readMap(source,Chart::PracticeBars);
     chart.full = readMap(source,Chart::FullBars);
     for (const auto& state : chart.full->GetObjectStates())
     {
@@ -49,6 +47,27 @@ Chart parseChart(const std::string& source)
                                     laser.points[0]*2-1,laser.points[1]*2-1});
         }
     }
+    // Compute once, in chart time. Chords count each BT/FX start in the group.
+    const float seconds = chart.duration-CountInDuration;
+    size_t first = 0, peak = 0, chords = 0, mixed = 0;
+    float holds = 0, lasers = 0;
+    for (const auto& sweep : chart.sweeps) lasers += sweep.end-sweep.start;
+    for (size_t i = 0; i < chart.notes.size(); ++i)
+    {
+        const auto& n = chart.notes[i];
+        while (chart.notes[first].start <= n.start-1.f) ++first;
+        peak = std::max(peak,i-first+1);
+        if ((i && chart.notes[i-1].start == n.start) ||
+            (i+1 < chart.notes.size() && chart.notes[i+1].start == n.start)) ++chords;
+        holds += n.end-n.start;
+        if (std::any_of(chart.sweeps.begin(),chart.sweeps.end(),[&](const Sweep& s) {
+            return n.start >= s.start && n.start < s.end;
+        })) ++mixed;
+    }
+    const float count = float(std::max<size_t>(1,chart.notes.size()));
+    chart.radar = {chart.notes.size()/(seconds*4),peak/8.f,chords/count,holds/seconds,
+                   lasers/seconds,mixed/count};
+    for (float& value : chart.radar) value = std::min(1.f,value);
     return chart;
 }
 
@@ -100,6 +119,7 @@ Game::~Game() = default;
 
 void Game::start()
 {
+    buttons = {};
     if (!manualCenter) recenter();
     else
     {
@@ -115,7 +135,7 @@ void Game::start()
     effects = {};
     time = 0;
     const auto& chart = activeChart();
-    session = std::make_unique<Session>(full ? *chart.full : *chart.practice, std::lround(chart.length(full)*1000));
+    session = std::make_unique<Session>(*chart.full, std::lround(chart.duration*1000));
     session->scoring.ScaleLaserAssist(settings.assist/50.f);
     score.total = session->scoring.mapTotals.maxScore / 2;
     show(Page::Playing);
@@ -138,7 +158,7 @@ void Game::trace(int h, float& knob)
     // segment begins. Only send gestures near the play surface.
     if (arc) knob = swipes[h].direction;
     if (!valid || std::abs(y-(arc ? heightAt(dial[h]) : 0)) > (arc ? 0.08f : 0.15f)) knob = 0;
-    if (!valid || !full) return;
+    if (!valid) return;
 
     const Sweep* previous = nullptr;
     for (auto it = chart.sweeps.begin(); it != chart.sweeps.end(); ++it)

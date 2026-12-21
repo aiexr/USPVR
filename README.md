@@ -2,11 +2,11 @@
 
 USC VR started as a fork of [Unnamed SDVX Clone (USC)](https://github.com/Drewol/unnamed-sdvx-clone) by Guus Waals, Emil Draws and [the USC contributors](https://github.com/Drewol/unnamed-sdvx-clone/graphs/contributors).
 
-Play USC on a standalone Meta Quest. Use the grips and triggers for BT, X and A for FX, and each controller for a laser. USC handles KSH playback, judgments, gauge and effects.
+Play USC on a standalone Meta Quest. In **Immersive**, the lanes run up to your hands. In **Arcade**, you play on a portrait monitor with a six-button deck and two knobs. Switch views under **Settings → Display / Gamepad**.
 
-The demo includes *Elise*, a 120 BPM edit of Beethoven’s *Für Elise*. You can play the full chart or just the opening BT and FX section. Custom song imports aren’t available yet.
+<img src="docs/images/arcade.png" width="49%" alt="Arcade view with Elise running on the cabinet monitor"> <img src="docs/images/arc.png" width="49%" alt="Immersive view with both Arc lasers active">
 
-<img src="docs/images/arc.png" width="49%" alt="USC VR gameplay in Arc mode with both lasers active"> <img src="docs/images/results.png" width="49%" alt="Results for a simulated perfect run of the full chart">
+The demo has one 50-second KSH chart, *Elise* (120 BPM), and a playable tutorial. USC handles playback, judgments, gauge and effects. Custom song imports aren’t available yet.
 
 ## Install on Quest
 
@@ -25,10 +25,14 @@ Test builds expire after 14 days and may use different signing keys. Uninstallin
 | Face button | X · FX-L | A · FX-R |
 | Motion | VOL-L | VOL-R |
 
-Use either thumbstick to scroll through charts. Press **A** to select or **X** to see local scores for the highlighted chart. Results show how many points you gained or lost against your previous best.
+Select **Play** to see the chart radar and your local best. Use either stick to move through the options, **A** to select, **X** to cycle laser modes and **B** to go back or pause. Move the left stick sideways to change note speed. Click either stick to recenter.
 
-On the setup screen, press **X** to change laser modes and move the left stick sideways to adjust note speed. Click either stick to recenter. **B** pauses.
+**Tutorial** walks you through all five laser modes. **Settings → Laser assist** adjusts how strongly your markers snap to the ribbons.
 
-**Tutorial** runs through all five laser modes in one chart. Adjust the pull under **Settings → Laser assist**.
+<img src="docs/images/songs.png" width="49%" alt="Elise with the skill radar and a simulated personal best"> <img src="docs/images/results.png" width="49%" alt="Score difference after a simulated perfect play">
+
+### USB controllers · experimental
+
+For a controller in gamepad mode with analog knobs, select **Settings → Display / Gamepad → Set up gamepad**. Bind the buttons and turn each knob clockwise when prompted. [Setup and limitations](docs/controls.md#usb-gamepad)
 
 [Laser modes and calibration](docs/controls.md) · [MIT license](LICENSE.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)

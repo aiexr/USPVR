@@ -2,6 +2,7 @@
 #include "Renderer.hpp"
 #include <android/asset_manager.h>
 #include <android/log.h>
+#include <android/input.h>
 #include <android_native_app_glue.h>
 #include <cmath>
 #include <cstdio>
@@ -145,7 +146,8 @@ struct Controls
             if (!input.tracked[h]) continue;
             input.grips[h] = inv * rotation(ray.pose.orientation);
             if ((ray.locationFlags & position) == position)
-                input.setAim(h,rotate(inv,relative(ray.pose.position,origin.position)),game.menuLayout());
+                input.setAim(h,rotate(inv,relative(ray.pose.position,origin.position)),game.menuLayout(),
+                             game.page == Page::Playing && game.settings.arcade);
         }
         return input;
     }
@@ -245,14 +247,14 @@ class App
         if (game.page == Page::Results)
         {
             std::ofstream log(config+".scores",std::ios::app);
-            game.scores[game.full].back().write(log,game.full);
+            game.scores.back().write(log);
             log.close();
             game.saveFailed = !log;
             LOG("USC score %d, crit %d near %d error %d",game.score.points,game.score.perfect,game.score.good,game.score.miss);
         }
         LOG("Page %d -> %d, song %.3f, combo %d",int(page),int(game.page),game.time,game.score.combo);
-        if (game.usesAudio()) audio.play(game.page,page != Page::Paused || (game.tutorial && game.time == 0));
-        if (game.page == Page::Results || page == Page::Settings || page == Page::Ready || page == Page::Paused) save();
+        if (game.usesAudio()) audio.play(game.page,page != Page::Paused || game.time == 0);
+        if (game.page == Page::Results || page == Page::Cabinet || page == Page::Settings || page == Page::Ready || page == Page::Paused) save();
         if (game.page == Page::Quit) exit = true;
     }
 
@@ -341,9 +343,37 @@ public:
         controls.init(instance,session);
         renderer->createEyes(instance,system,session);
         app->userData = this;
+        app->onInputEvent = [](android_app* app, AInputEvent* event) -> int32_t {
+            auto& pad = static_cast<App*>(app->userData)->game.gamepad;
+            if (!pad.learning() && !pad.active()) return 0;
+            const int source = AInputEvent_getSource(event);
+            if ((source & AINPUT_SOURCE_GAMEPAD) != AINPUT_SOURCE_GAMEPAD &&
+                (source & AINPUT_SOURCE_JOYSTICK) != AINPUT_SOURCE_JOYSTICK) return 0;
+            const int id = AInputEvent_getDeviceId(event);
+            if (AInputEvent_getType(event) == AINPUT_EVENT_TYPE_KEY)
+            {
+                const int action = AKeyEvent_getAction(event);
+                if (action != AKEY_EVENT_ACTION_DOWN && action != AKEY_EVENT_ACTION_UP) return 0;
+                return pad.key(id,AKeyEvent_getKeyCode(event),action == AKEY_EVENT_ACTION_DOWN);
+            }
+            if (AInputEvent_getType(event) != AINPUT_EVENT_TYPE_MOTION ||
+                AMotionEvent_getAction(event) != AMOTION_EVENT_ACTION_MOVE) return 0;
+            Gamepad::Axes axes{};
+            const auto history = AMotionEvent_getHistorySize(event);
+            for (size_t sample = 0; sample <= history; ++sample)
+            {
+                for (int i=0;i<int(axes.size());++i)
+                    axes[i] = sample == history ? AMotionEvent_getAxisValue(event,i,0) :
+                              AMotionEvent_getHistoricalAxisValue(event,i,0,sample);
+                if (!pad.motion(id,axes)) return 0;
+            }
+            return 1;
+        };
         app->onAppCmd = [](android_app* app, int32_t cmd)
         {
-            if (cmd == APP_CMD_PAUSE) static_cast<App*>(app->userData)->pause();
+            auto& self = *static_cast<App*>(app->userData);
+            if (cmd == APP_CMD_PAUSE || cmd == APP_CMD_INPUT_CHANGED) self.game.gamepad.release();
+            if (cmd == APP_CMD_PAUSE) self.pause();
         };
         while (!app->destroyRequested && !exit)
         {
@@ -382,6 +412,7 @@ void android_main(android_app* app)
     {
         __android_log_print(ANDROID_LOG_ERROR,"USC-VR","%s",e.what());
     }
+    app->onInputEvent = nullptr;
     app->onAppCmd = nullptr;
     activity->vm->DetachCurrentThread();
     if (!app->destroyRequested) ANativeActivity_finish(activity);

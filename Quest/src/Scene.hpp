@@ -23,7 +23,7 @@ struct TrackLayout
     Point arc(Point center, float x, float seconds) const;
 
 private:
-    float ahead, y, z = StrikeZ;
+    float ahead, y, z = StrikeZ, dy, dz;
 };
 
 class Scene
@@ -38,6 +38,9 @@ private:
     void modeIcon(Mode mode, float x, float y, unsigned color);
     void walls(float seconds);
     void chamber(float seconds);
+    void booth(float seconds);
+    void cabinet(const Game& game);
+    void monitor(const Game& game);
     void fadeQuad(Point a, Point b, Point c, Point d, unsigned color, int start, int end);
     void halo(Point center, float rx, float ry, unsigned color, int opacity);
     void surface(size_t start, float x, float y, float width, float height, Finish finish);
@@ -62,7 +65,7 @@ private:
     void sleeve(float x, unsigned accent);
     void results(const Game& game);
     void marquee(float x, float y, float width, std::string_view label);
-    void songMenu(const Game& game);
+    void radar(const Chart& chart, float x, float y, float reveal);
     void chain(const Game& game, const TrackLayout& layout);
     void modePicker(const Game& game, int row);
     void readyMenu(const Game& game);

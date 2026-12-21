@@ -1,4 +1,5 @@
 #pragma once
+#include "Gamepad.hpp"
 
 #include <algorithm>
 #include <array>
@@ -18,6 +19,7 @@ constexpr float Beat = 0.5f;
 constexpr int CountInBeats = 4;
 constexpr float CountInDuration = CountInBeats * Beat;
 constexpr float PanelZ = -1.65f;
+constexpr float MonitorZ = -0.96f, MonitorStrike = -0.357f, MonitorScale = 0.476f;
 constexpr float StrikeY = -0.34f, StrikeZ = -1.33f, LaneRadius = 0.34f;
 
 struct Rotation
@@ -46,13 +48,11 @@ struct Sweep
 };
 struct Chart
 {
-    // Both Elise cuts include the opening measure of count-in.
-    static constexpr int PracticeBars = 9, FullBars = 25;
-    static constexpr float PracticeDuration = PracticeBars * 4 * Beat;
-    std::shared_ptr<Beatmap> practice, full;
+    static constexpr int FullBars = 25;
+    std::shared_ptr<Beatmap> full;
     float duration = FullBars * 4 * Beat;
-    float length(bool fullMix) const { return fullMix ? duration : PracticeDuration; }
-    static const char* name(bool fullMix) { return fullMix ? "Full mix" : "Practice"; }
+    // Normalized density, burst, chord, hold, laser and simultaneous play.
+    std::array<float,6> radar{};
     std::vector<Note> notes;
     std::vector<Sweep> sweeps;
 };
@@ -88,7 +88,7 @@ struct Input
     Point cursor, pointerOrigin;
     // Each aim ray intersects the vertical plane through the strike line.
     std::array<Point,2> aim{};
-    void setAim(int hand, Point origin, const MenuLayout& menu);
+    void setAim(int hand, Point origin, const MenuLayout& menu, bool arcade = false);
 };
 
 struct TimingExercise
@@ -122,7 +122,7 @@ private:
     size_t cursor = 0;
 };
 
-enum class Page { Home, Songs, Scores, Settings, Ready, Playing, Paused, Results, Quit, Rehearsal, Timing, Metronome, Comfort };
+enum class Page { Home, Scores, Settings, Ready, Playing, Paused, Results, Quit, Rehearsal, Timing, Metronome, Comfort, Cabinet };
 // Existing mode numbers are stored in Quest settings.
 enum class Mode { Wrist, Dial, Arc, Point, Knob };
 constexpr const char* ModeNames[] = {"Wrist", "Dial", "Arc", "Point", "Knob"};
@@ -138,7 +138,8 @@ struct Settings
     const char* modeName() const { return ModeNames[int(mode)]; }
     const char* modeTip() const;
     bool relativeLasers() const { return mode == Mode::Dial || mode == Mode::Knob; }
-    std::array<int, 2> best{};
+    int best = 0, tilt = 0;
+    bool arcade = false;
     static constexpr int OffsetLimit = 150;
     void save(std::ostream& out) const;
     void load(std::istream& in);
@@ -184,7 +185,7 @@ struct LocalScore
     Score result;
     Mode mode;
     int speed, assist, previousBest;
-    void write(std::ostream& out, bool full) const;
+    void write(std::ostream& out) const;
 };
 
 struct Effects
@@ -205,27 +206,33 @@ public:
     int selected = 0;
     // Normalized, one-shot menu accents. Neither controls input or song time.
     float focusFeedback = 1, activationFeedback = 0;
-    float menuTime = 0, pageEntered = 0;
+    float menuTime = 0, pageEntered = 0, roomTime = 0;
     MenuCue cue = MenuCue::None;
-    bool full = false;
     bool ray = false;
     bool centered = false;
     static constexpr float CenterDuration = 0.72f;
     float centerFeedback = 0;
     Input input;
+    Gamepad gamepad;
     // Gameplay lanes exclude presses carried over from menu actions.
     std::array<bool, 6> buttons{};
     std::array<float, 2> dial{};
     float time = 0;
     static constexpr float RehearsalDuration = 16*Beat;
     bool tutorial = false;
-    const Settings& trackingSettings() const { return tutorial ? demo : settings; }
+    Settings trackingSettings() const
+    {
+        if (tutorial) return demo;
+        auto result = settings;
+        if (gamepad.active()) result.mode = Mode::Knob;
+        return result;
+    }
     const Chart& activeChart() const { return tutorial ? tutorialMap : chart; }
     std::array<LaneHit,6> hits{};
-    std::array<std::vector<LocalScore>,2> scores;
-    std::array<int,2> topPlay{}, clears{};
+    std::vector<LocalScore> scores;
+    int topPlay = 0, clears = 0;
     int previousBest = 0, scoreIndex = 0;
-    bool scoreChart = false, saveFailed = false;
+    bool saveFailed = false;
     void loadScores(std::istream& in);
     TimingExercise timing;
     bool usesAudio() const { return page == Page::Playing || page == Page::Metronome; }
@@ -247,7 +254,7 @@ public:
     std::vector<std::string> choices() const;
     float rowY(int index) const;
     float rowHalfHeight(int index) const;
-    bool modeRow(int index) const { return (page == Page::Ready && index == 1) || (page == Page::Settings && index == 4); }
+    bool modeRow(int index) const { return !gamepad.active() && ((page == Page::Ready && index == 1) || (page == Page::Settings && index == 4)); }
     static constexpr float ModeWidth = 1.60f / ModeCount, TileWidth = ModeWidth-0.012f;
     static constexpr float modeX(int i) { return (i-(ModeCount-1)*0.5f)*ModeWidth; }
     int pointedMode() const;
@@ -271,12 +278,14 @@ private:
     bool calibrated = false, manualCenter = false;
     void recenter();
     void track();
+    void readGamepad();
+    std::array<float,2> turns{};
     void restartRehearsal();
     void rehearse(const Input& previous);
     Settings demo;
     Chart tutorialMap;
     void startTutorial();
-    void record(bool mix, const LocalScore& play);
+    void record(const LocalScore& play);
     void browseScore(int delta);
     void updateTutorial(float seconds);
     enum class Stick { Idle, Up, Down, Left, Right, Blocked };

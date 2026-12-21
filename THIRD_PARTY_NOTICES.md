@@ -5,6 +5,7 @@ These credits cover the standalone Quest app and its source archive. The APK con
 ## Game and text
 
 - [USC](https://github.com/Drewol/unnamed-sdvx-clone/tree/6c3a33f9c66460f13934df034dca7ae3f9a130f9) by Guus Waals, Emil Draws and contributors. MIT, reproduced as LICENSE.md. This fork adapts the engine to standalone VR.
+- The arcade room in Quest/src/Arcade.cpp adapts the procedural booth from WashingVR (ArcadeBooth.cs). Copyright (c) 2026 WashingVR contributors. [MIT license](Quest/licenses/WashingVR.txt).
 - LineGraph derives from [masaka's KSH parser](https://github.com/kshootmania/legacy-cpp-ksh-parser/tree/e57032f4ace94e25de3b622976a807b5065192df). MIT, KSH.txt.
 - Shared Timer and Transform include code by Jan de Graaf, ISC, jlib.txt. UTF8.cpp includes code by SegFault aka ErV, UTF8.txt.
 - JSON for Modern C++ 3.6.1 by Niels Lohmann, MIT, JSON.txt. Includes work copyright (c) 2009 Florian Loitsch and copyright (c) 2008-2009 Bjoern Hoehrmann <bjoern@hoehrmann.de> under the MIT license.

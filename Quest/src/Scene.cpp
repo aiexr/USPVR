@@ -192,21 +192,13 @@ void Scene::backdrop(const Game& game)
     }
 }
 
-static unsigned chartColor(bool full) { return full ? pink : cyan; }
-static const char* chartControls(bool full) { return full ? "Buttons + two lasers" : "Buttons only"; }
-
 static unsigned menuHighlight(const Game& game)
 {
-    // Keep the selected row light enough for dark text even on the first
-    // frame. Keep each chart's tint after the initial focus animation.
-    const bool chart = game.page == Page::Songs && game.selected < 2;
     const bool pressed = game.activationFeedback > 0;
     const float t = pressed ? game.activationFeedback : game.focusFeedback;
-    if (!chart && t == 0) return ice;
-    const float ease = t*t*(3-2*t);
-    const float amount = chart ? 0.20f + 0.28f*ease : ease*(pressed ? 0.65f : 0.48f);
-    const bool full = game.selected == 1;
-    const unsigned accent = chart ? chartColor(full) : pressed ? gold : cyan;
+    if (t == 0) return ice;
+    const float amount = t*t*(3-2*t)*(pressed ? 0.65f : 0.48f);
+    const unsigned accent = pressed ? gold : cyan;
     auto channel = [&](int shift) {
         const float base = (ice >> shift) & 255;
         return unsigned(base + (((accent >> shift) & 255)-base)*amount + 0.5f) << shift;
@@ -441,7 +433,7 @@ void Scene::results(const Game& game)
     const float jacket = -0.565f;
     // Keep the grade separate from the gauge. A high grade can still fail.
     sleeve(jacket,accent);
-    menuText(jacket,-0.057f,0.047f,Chart::name(game.full),chartColor(game.full),0.57f);
+    menuText(jacket,-0.057f,0.047f,"ELISE",pink,0.57f);
     vents(jacket-0.314f,-0.054f,4,accent);
     vents(jacket+0.198f,-0.054f,4,accent);
     halo({jacket,-0.35f,PanelZ},0.37f,0.29f,accent,145);
@@ -515,101 +507,36 @@ void Scene::results(const Game& game)
     }
 }
 
-void Scene::songMenu(const Game& game)
+void Scene::radar(const Chart& chart, float x, float y, float reveal)
 {
-    const size_t first = vertices.size();
-    const float open = arrival(game);
-    const int mix = game.scoreChart;
-    const auto& history = game.scores[mix];
-    const unsigned tint = chartColor(mix);
-    const float jacket = -0.56f-0.036f*(1-open);
-    sleeve(jacket,tint);
-    menuText(jacket-0.29f,-0.057f,0.034f,"Beethoven",ice,0.351f,0);
-    menuText(jacket+0.29f,-0.057f,0.033f,"120 BPM",tint,0.176f,1);
-    menuText(jacket,-0.163f,0.035f,std::string(Chart::name(mix))+"   /   BEST",tint,0.54f);
-    menuText(jacket,-0.269f,0.077f,points8(game.settings.best[mix]),ice,0.552f);
-    if (history.empty())
+    constexpr const char* labels[] = {"DENSITY","PEAK","CHORD","HOLD","LASER","MIX"};
+    constexpr float r = 0.130f;
+    auto point = [&](int i, float radius) -> Point {
+        const float a = i*1.04719755f;
+        return {x+r*radius*std::sin(a),y+r*radius*std::cos(a),PanelZ};
+    };
+    auto line = [&](Point a, Point b, float w, unsigned color) {
+        float dx = b.x-a.x, dy = b.y-a.y, scale = w/std::max(0.0001f,std::hypot(dx,dy));
+        dx *= scale;
+        dy *= scale;
+        quad({a.x-dy,a.y+dx,PanelZ},{b.x-dy,b.y+dx,PanelZ},
+             {b.x+dy,b.y-dx,PanelZ},{a.x+dy,a.y-dx,PanelZ},color);
+    };
+    for (int i = 0; i < 6; ++i)
     {
-        menuText(jacket,-0.397f,0.034f,"Piano    V. Gao",muted);
-        menuText(jacket,-0.493f,0.034f,"USC VR edit",ice);
+        const int j = (i+1)%6;
+        Point c{x,y,PanelZ};
+        quad(c,point(i,1),point(j,1),c,ink);
+        line(c,point(i,1),0.0017f,0x405485);
+        for (float k : {0.33f,0.67f,1.f})
+            line(point(i,k),point(j,k),0.002f,k == 1 ? muted : 0x405485);
+        auto a = point(i,chart.radar[i]*reveal), b = point(j,chart.radar[j]*reveal);
+        quad(c,a,b,c,cyan,130);
+        line(a,b,0.004f,cyan);
+        auto label = point(i,1.26f);
+        const float align = i%3 == 0 ? 0.5f : i < 3 ? 0.f : 1.f;
+        menuText(label.x,label.y,0.028f,labels[i],ice,0.13f,align);
     }
-    else
-    {
-        plate(jacket,-0.398f,0.68f,0.104f,0.046f,ink);
-        const auto& recent = history.back();
-        int delta = recent.result.points-recent.previousBest;
-        menuText(jacket-0.278f,-0.398f,0.032f,"LAST",muted,0.13f,0);
-        menuText(jacket+0.278f,-0.398f,0.045f,difference(delta),delta < 0 ? pink : gold,0.37f,1);
-        menuText(jacket,-0.508f,0.032f,"CLEAR RATE    "+std::to_string(game.clears[mix]*100/history.size())+"%",ice,0.47f);
-    }
-
-    const float x = game.rowX(), w = game.rowWidth(), l = x-w/2, r = x+w/2;
-    marquee(x-0.127f,0.466f,0.79f,"CHART SELECT");
-    for (int i = 0; i < 14; ++i)
-    {
-        const float h = 0.024f+0.052f*std::abs(std::sin(game.menuTime*5+i*0.74f));
-        rect(r-0.024f-0.015f*i,0.428f+h/2,0.010f,h,i < 7 ? pink : cyan);
-    }
-    const auto choices = game.choices();
-    for (int i = 0; i < 4; ++i)
-    {
-        const bool focus = game.selected == i, full = i == 1;
-        const float y = game.rowY(i), h = 2*game.rowHalfHeight(i);
-        const unsigned accent = i >= 2 ? muted : chartColor(full);
-        if (focus)
-        {
-            halo({x,y,PanelZ},0.84f,0.224f,accent,193);
-            plate(x,y,w+0.044f,h+0.043f,0.067f,accent);
-        }
-        bezel(x,y,w,h,0.053f,focus ? menuHighlight(game) : ink,focus ? ice : 0x557697);
-        if (i >= 2)
-        {
-            vents(r-0.174f,y-h/2+0.008f,4,accent);
-            const auto label = i == 2 ? std::string(Chart::name(mix))+" scores" : choices[i];
-            if (i == 2)
-            {
-                ring({l+0.095f,y,PanelZ},0.044f,0.005f,focus ? ink : tint,255);
-                menuText(l+0.095f,y,0.034f,"X",focus ? ink : tint);
-            }
-            menuText(x,y,0.042f,label,focus ? ink : ice);
-            continue;
-        }
-        auto p = [&](float u, float v) -> Point { return {l+u,y+v,PanelZ}; };
-        quad(p(0,0.1f),p(0.26f,0.1f),p(0.17f,-0.1f),p(0.067f,-0.1f),accent);
-        cover(l+0.111f,y,0.177f);
-        quad(p(0.206f,-0.007f),p(1.04f,-0.007f),p(1.04f,-0.1f),p(0.165f,-0.1f),0x070d21);
-        menuText(l+0.26f,y+0.045f,0.055f,choices[i],focus ? ink : ice,0.387f,0);
-        menuText(l+0.234f,y-0.051f,0.033f,chartControls(full),ice,0.429f,0);
-        menuText(r-0.047f,y-0.051f,0.033f,std::to_string(std::lround(game.chart.length(full)))+" sec",accent,0.16f,1);
-        const auto& plays = game.scores[i];
-        const bool clear = game.clears[i] > 0;
-        if (plays.empty())
-        {
-            plate(r-0.20f,y+0.041f,0.258f,0.070f,0.032f,ink);
-            menuText(r-0.20f,y+0.041f,0.030f,"NO PLAY",muted,0.18f);
-            continue;
-        }
-        for (int j = 0; j < 2; ++j)
-        {
-            const float cx = r-0.282f+j*0.16f;
-            auto badge = [&](float d, unsigned color) {
-                for (float side : {-1.f,1.f})
-                    quad({cx-d,y+0.034f,PanelZ},{cx+d,y+0.034f,PanelZ},
-                         {cx+d*0.58f,y+0.034f+side*d*0.67f,PanelZ},
-                         {cx-d*0.58f,y+0.034f+side*d*0.67f,PanelZ},color);
-            };
-            const unsigned metal = j ? gold : clear ? cyan : pink;
-            badge(0.085f,metal);
-            badge(0.077f,ink);
-            std::string label = j ? plays[game.topPlay[i]].result.grade : clear ? "CLR" : "FAIL";
-            menuText(cx,y+0.034f,0.043f,label,metal,0.114f);
-        }
-    }
-
-    // Fade in the chart list without moving targets or dimming the pointer.
-    if (open < 1)
-        for (size_t i = first; i < vertices.size(); ++i)
-            vertices[i].a = uint8_t(vertices[i].a*(0.45f+0.55f*open));
 }
 
 // The filled tile indicates the current mode. The outline follows focus.
@@ -636,18 +563,25 @@ void Scene::readyMenu(const Game& game)
 {
     const auto choices = game.choices();
     const bool ready = game.ready();
-    bezel(0,0.36f,1.72f,0.53f,0.06f,ink,muted);
-    vents(0.55f,0.62f,7,ice);
-    rect(-0.02f,0.625f,1.62f*arrival(game),0.006f,chartColor(game.full));
-    cover(-0.595f,0.36f,0.355f+0.057f*arrival(game));
-    menuText(-0.317f,0.51f,0.083f,"Elise",ice,0.77f,0);
-    menuText(0.79f,0.505f,0.033f,"120 BPM",muted,0.28f,1);
-    menuText(-0.317f,0.382f,0.042f,Chart::name(game.full),chartColor(game.full),0.31f,0);
-    menuText(0.01f,0.382f,0.032f,chartControls(game.full),muted,0.53f,0);
-    menuText(0.79f,0.382f,0.033f,std::to_string(std::lround(game.chart.length(game.full)))+" sec",ice,0.2f,1);
-
-    // Primary action and the two smaller footer targets share focus behavior.
-    for (int row : {0,2,3})
+    const float open = arrival(game);
+    bezel(0,0.371f,1.76f,0.582f,0.078f,ink,muted);
+    rect(-0.048f,0.666f,1.65f*open,0.009f,pink);
+    cover(-0.586f,0.379f,0.495f+0.044f*open);
+    menuText(-0.26f,0.543f,0.089f,"Elise",ice,0.403f,0);
+    menuText(-0.255f,0.432f,0.032f,"Beethoven    120 BPM",muted,0.436f,0);
+    plate(-0.124f,0.335f,0.445f,0.071f,0.032f,0x070e22);
+    menuText(-0.274f,0.335f,0.029f,"BEST",cyan,0.103f,0);
+    menuText(0.108f,0.335f,0.039f,points8(game.settings.best),ice,0.244f,1);
+    if (!game.scores.empty())
+    {
+        const auto& recent = game.scores.back();
+        int delta = recent.result.points-recent.previousBest;
+        menuText(-0.26f,0.243f,0.031f,"LAST",muted,0.114f,0);
+        menuText(0.108f,0.243f,0.033f,difference(delta),delta < 0 ? pink : gold,0.225f,1);
+        menuText(-0.262f,0.151f,0.051f,game.scores[game.topPlay].result.grade,gold,0.13f,0);
+    }
+    radar(game.chart,0.51f,0.453f,open);
+    for (int row : {0,2,3,4})
     {
         const bool primary = row == 0, focus = game.selected == row && game.enabled(row);
         float x = game.rowX(row), y = game.rowY(row), w = game.rowWidth(row), h = 2*game.rowHalfHeight(row);
@@ -663,9 +597,13 @@ void Scene::readyMenu(const Game& game)
     }
 
     bezel(0,-0.18f,1.72f,0.48f,0.056f,ink,muted);
-    ring({-0.754f,-0.014f,PanelZ},0.037f,0.004f,muted,255);
-    text(-0.754f,-0.014f,0.032f,"X",ice);
-    menuText(-0.68f,-0.014f,0.036f,game.full ? "Laser mode" : "Laser preview",ice,0.61f,0);
+    if (game.gamepad.active()) menuText(-0.5f,-0.014f,0.038f,"Gamepad",cyan);
+    else
+    {
+        ring({-0.754f,-0.014f,PanelZ},0.037f,0.004f,muted,255);
+        text(-0.754f,-0.014f,0.032f,"X",ice);
+        menuText(-0.68f,-0.014f,0.036f,"Laser mode",ice,0.61f,0);
+    }
     menuText(0.345f,Game::SpeedY,0.032f,"Note speed",muted,0.38f,1);
     menuText(Game::SpeedX,Game::SpeedY,0.033f,std::to_string(game.settings.speed)+"%",ice,0.18f);
     for (int direction : {-1,1})
@@ -674,6 +612,17 @@ void Scene::readyMenu(const Game& game)
         const bool hover = game.pointedSpeed() == direction;
         rounded(x,Game::SpeedY,0.102f,0.094f,0.026f,hover ? cyan : panel);
         text(x,Game::SpeedY,0.038f,direction < 0 ? "<" : ">",hover ? ink : ice);
+    }
+    if (game.gamepad.active())
+    {
+        for (int i=0;i<2;++i)
+        {
+            float x=i ? 0.44f : -0.44f;
+            menuText(x,-0.143f,0.048f,i ? "VOL-R" : "VOL-L",handColor[i]);
+            rect(x,-0.275f,0.60f,0.019f,panel);
+            rect(x+0.295f*game.dial[i],-0.275f,0.027f,0.070f,handColor[i]);
+        }
+        return;
     }
     modePicker(game,1);
 
@@ -704,17 +653,23 @@ void Scene::readyMenu(const Game& game)
             "Trace the ribbons in the air", "Aim at the strike line", "Turn like tabletop knobs"};
         menuText(0,-0.311f,0.033f,tips[int(game.settings.mode)],ice,0.87f);
     }
-    rounded(-0.105f,game.rowY(3),0.74f,0.11f,0.035f,ink);
-    menuText(-0.105f,game.rowY(3),0.030f,"Click either stick to center",muted,0.70f);
+
 }
 
 void Scene::menu(const Game& game)
 {
     const auto page = game.page;
-    if (page == Page::Ready || page == Page::Songs)
+    if (game.gamepad.learning())
     {
-        if (page == Page::Ready) readyMenu(game);
-        else songMenu(game);
+        bezel(0,0,1.58f,0.67f,0.075f,ink,cyan);
+        marquee(0,0.25f,0.94f,"GAMEPAD");
+        menuText(0,0,0.073f,game.gamepad.prompt(),ice,1.39f);
+        menuText(0,-0.207f,0.042f,"B   Cancel",muted);
+        return;
+    }
+    if (page == Page::Ready)
+    {
+        readyMenu(game);
         pointer(game.input);
         return;
     }
@@ -761,8 +716,8 @@ void Scene::menu(const Game& game)
         menuText(0,-0.59f,0.035f,"B   Cancel",ice);
         return;
     }
-    const char* headings[] = {"", "Elise", "LOCAL SCORES", "SETTINGS", "Get ready",
-                              "", "PAUSED", "Results", "", "", "AUDIO TIMING", "", "MENU COMFORT"};
+    const char* headings[] = {"", "LOCAL SCORES", "SETTINGS", "Elise",
+                              "", "PAUSED", "Results", "", "", "AUDIO TIMING", "", "MENU COMFORT", "DISPLAY / GAMEPAD"};
     if (page != Page::Home && page != Page::Results)
         marquee(0,0.552f,1.02f,headings[int(page)]);
     const auto& score = game.score;
@@ -796,9 +751,9 @@ void Scene::menu(const Game& game)
     }
     case Page::Scores:
     {
-        const auto& plays = game.scores[game.scoreChart];
-        menuText(0,0.39f,0.053f,std::string("Elise   /   ")+Chart::name(game.scoreChart),chartColor(game.scoreChart));
-        const int best = game.settings.best[game.scoreChart];
+        const auto& plays = game.scores;
+        menuText(0,0.39f,0.053f,"Elise",pink);
+        const int best = game.settings.best;
         if (best) menuText(0,0.284f,0.038f,"PERSONAL BEST    "+std::to_string(best),gold);
         if (plays.empty())
         {
@@ -815,13 +770,14 @@ void Scene::menu(const Game& game)
         menuText(0.55f,0.069f,0.045f,r.clear ? "CLEAR" : "FAILED",r.clear ? cyan : pink,0.34f);
         menuText(0,-0.066f,0.035f,"CRITICAL "+std::to_string(r.perfect)+"    NEAR "+std::to_string(r.good)+
                  "    ERROR "+std::to_string(r.miss)+"    CHAIN "+std::to_string(r.maxCombo),ice,1.43f);
-        std::string setup = game.scoreChart ? std::string(ModeNames[int(run.mode)])+"    Assist "+std::to_string(run.assist)+"%    " : "";
+        std::string setup = std::string(ModeNames[int(run.mode)])+"    Assist "+std::to_string(run.assist)+"%    ";
         menuText(0,-0.196f,0.034f,setup+"Speed "+std::to_string(run.speed)+"%    Rate "+std::to_string(int(r.gauge*100))+"%",muted);
         menuText(0,-0.383f,0.031f,"Play "+std::to_string(plays.size()-game.scoreIndex)+" / "+std::to_string(plays.size()),ice);
         break;
     }
     case Page::Paused:
-        if (!game.ready())
+        if (game.gamepad.active()) menuText(0,-0.39f,0.038f,"START   Resume",gold);
+        else if (!game.ready())
         {
             menuText(0,0.412f,0.036f,"Tracking lost. Bring both controllers into view.",gold);
             menuText(0,-0.39f,0.033f,"Resume and centering need both controllers",ice);
@@ -847,8 +803,14 @@ void Scene::menu(const Game& game)
     case Page::Comfort:
         menuText(0,0.38f,0.036f,"Live preview    /    The play area stays fixed",cyan);
         break;
+    case Page::Cabinet:
+        if (game.gamepad.active())
+            menuText(0,-0.54f,0.035f,"BT-A / D   Scroll     BT-B / C   Adjust     START   Select     FX-L   Back",cyan);
+        break;
     case Page::Settings:
-        if (game.selected == 4)
+        if (game.gamepad.active())
+            menuText(0,0.405f,0.034f,"BT-B / C   Adjust     START   Select     FX-L   Back",cyan);
+        else if (game.selected == 4)
             menuText(0,0.405f,0.034f,std::string(game.settings.modeName()) + ": " + game.settings.modeTip(),ice);
         else menuText(0,0.405f,0.034f,game.selected == 3 ? "A   Guided timing test     /     Left or right   Adjust 10 ms" :
                       game.selected == 6 ? "Higher values widen laser capture and hold it longer." :
@@ -878,7 +840,7 @@ void Scene::menu(const Game& game)
     }
     if (page == Page::Paused && game.handReady(0))
         menuText(0,-0.50f,0.032f,
-                 "Stick left / right     Note speed " + std::to_string(game.settings.speed) + "%",muted);
+                 std::string(game.gamepad.active() ? "BT-B / BT-C     Note speed " : "Stick left / right     Note speed ") + std::to_string(game.settings.speed) + "%",muted);
 
     const float size = page == Page::Settings ? 0.044f : 0.048f;
     constexpr float inset = 0.10f;
@@ -914,7 +876,7 @@ void Scene::menu(const Game& game)
             const float width = (2*w-0.06f)*arrival(game);
             rect(x-w+width/2,y+h,width,0.005f,focus ? cyan : 0x385078);
         }
-        else plate(x,y,2*w,2*h,0.029f,focus ? menuHighlight(game) : panel);
+        else plate(x,y,2*w,2*h,0.023f,focus ? menuHighlight(game) : panel);
         if (focus)
         {
             // A solid chevron leaves the label stationary and clear of the pointer margin.
@@ -1035,11 +997,17 @@ void Scene::rehearsal(const Game& game)
 
 TrackLayout::TrackLayout(const Game& game) : ahead(game.ahead()), y(game.trackingSettings().strikeY())
 {
-    if (game.trackingSettings().mode != Mode::Arc) return;
-    // A single strike line for both hands, stationary between recenters.
-    const auto& c = game.centers;
-    z = std::clamp((c[0].z+c[1].z)*0.5f - 0.06f,-0.80f,-0.55f);
-    y = std::clamp((c[0].y+c[1].y)*0.5f + 0.06f,0.54f*z,-0.15f);
+    if (game.trackingSettings().mode == Mode::Arc)
+    {
+        // A single strike line for both hands, stationary between recenters.
+        const auto& c = game.centers;
+        z = std::clamp((c[0].z+c[1].z)*0.5f - 0.06f,-0.80f,-0.55f);
+        y = std::clamp((c[0].y+c[1].y)*0.5f + 0.06f,0.54f*z,-0.15f);
+    }
+    const float angle = game.settings.tilt*0.017453293f;
+    const float rise = 0.47675f-y, run = 3.673f+z;
+    dy = rise*std::cos(angle)+run*std::sin(angle);
+    dz = rise*std::sin(angle)-run*std::cos(angle);
 }
 
 Point TrackLayout::deck(float x, float seconds) const
@@ -1047,7 +1015,7 @@ Point TrackLayout::deck(float x, float seconds) const
     // Preserve the original apparent scroll rate as the near edge moves closer.
     float t = seconds / ahead;
     float d = t / (t + (1-t)*(StrikeZ/z));
-    return {x, y + (0.47675f-y)*d, z + (-3.673f-z)*d};
+    return {x, y + dy*d, z + dz*d};
 }
 
 Point TrackLayout::arc(Point center, float x, float seconds) const
@@ -1079,7 +1047,7 @@ void Scene::countIn(const Game& game)
     // Keep the cue in the HUD, above the far end of the highway.
     static constexpr const char* first[] = {"First: Left grip", "First: Left trigger", "First: Right trigger",
                                              "First: Right grip", "First: X", "First: A"};
-    text(0,0.435f,0.036f,first[game.activeChart().notes.front().lane],remaining == 1 ? cyan : ice);
+    if (!game.gamepad.active()) text(0,0.435f,0.036f,first[game.activeChart().notes.front().lane],remaining == 1 ? cyan : ice);
 }
 
 void Scene::tutorialCaption(const Game& game)
@@ -1124,7 +1092,7 @@ void Scene::hud(const Game& game, bool counting)
     cover(-1.093f,0.547f,0.182f);
     menuText(-0.965f,0.592f,0.052f,"Elise",ice,0.425f,0);
     menuText(-0.965f,0.507f,0.032f,"120 BPM    /    "+std::to_string(game.settings.speed)+"%",cyan,0.45f,0);
-    const float progress = std::clamp(game.time/game.activeChart().length(game.full),0.f,1.f);
+    const float progress = std::clamp(game.time/game.activeChart().duration,0.f,1.f);
     rect(-0.74f,0.45f,0.45f,0.009f,panel);
     if (progress > 0) rect(-0.965f+progress*0.225f,0.45f,0.45f*progress,0.009f,cyan);
 
@@ -1190,7 +1158,7 @@ void Scene::chain(const Game& game, const TrackLayout& layout)
     }
 
     // Outline the glyphs where flat laser ribbons can pass behind them.
-    if (game.full && game.trackingSettings().mode != Mode::Arc)
+    if (game.trackingSettings().mode != Mode::Arc)
     {
         const size_t end = vertices.size();
         for (float dy : {-0.003f,0.003f})
@@ -1238,7 +1206,7 @@ void Scene::highway(const Game& game)
     const float unit = ahead / 1.65f;
     const bool counting = game.time < CountInDuration && game.score.last == Rating::None && !game.activeChart().notes.empty();
     // Draw the deck over the outer panels and the notes over the chain.
-    hud(game,counting);
+    if (!game.settings.arcade) hud(game,counting);
     strip(0,0,0.96f,0,ahead,ink);
     for (int i = -2; i <= 2; ++i) strip(i*0.17f,i*0.17f,0.006f,0,ahead,panel);
     for (float t = std::ceil(game.time/Beat)*Beat-game.time; t < ahead; t += Beat)
@@ -1249,26 +1217,25 @@ void Scene::highway(const Game& game)
         strip(edge,edge,0.085f,0,ahead,panel);
         strip(edge,edge,0.012f,0,ahead,handColor[h]);
     }
-    if (game.full && !arc) trails(game,layout);
-    if (!counting) chain(game,layout);
-    if (game.full && arc) trails(game,layout);
+    if (!arc) trails(game,layout);
+    if (!counting && !game.settings.arcade) chain(game,layout);
+    if (arc) trails(game,layout);
     strip(0,0,0.96f,-0.021f*unit,0.021f*unit,0xcf6542);
     strip(0,0,0.96f,-0.012f*unit,0.012f*unit,ice);
     // A single luminous contact sits across the line, under approaching chips.
-    if (game.full)
-        for (int h = 0; h < 2; ++h)
-        {
-            if (!game.onPath[h]) continue;
-            const float x = game.lasers[h];
-            Point p = arc ? layout.arc(game.centers[h],x,0) : track(LaneRadius*x,0);
-            const float w = arc ? 0.027f : 0.047f;
-            const float pulse = 1.f + 0.085f*std::sin(25*game.time);
-            halo(p,w*3.1f,w*2.45f,handColor[h],165);
-            halo(p,w*1.65f,w*1.45f,handColor[h],245);
-            halo(p,w*2.45f,w*0.14f,ice,235);
-            halo(p,w*0.19f,w*1.48f*pulse,ice,190);
-            halo(p,w*0.82f*pulse,w*0.71f*pulse,ice,255);
-        }
+    for (int h = 0; h < 2; ++h)
+    {
+        if (!game.onPath[h]) continue;
+        const float x = game.lasers[h];
+        Point p = arc ? layout.arc(game.centers[h],x,0) : track(LaneRadius*x,0);
+        const float w = arc ? 0.027f : 0.047f;
+        const float pulse = 1.f + 0.085f*std::sin(25*game.time);
+        halo(p,w*3.1f,w*2.45f,handColor[h],165);
+        halo(p,w*1.65f,w*1.45f,handColor[h],245);
+        halo(p,w*2.45f,w*0.14f,ice,235);
+        halo(p,w*0.19f,w*1.48f*pulse,ice,190);
+        halo(p,w*0.82f*pulse,w*0.71f*pulse,ice,255);
+    }
     for (int lane = 5; lane >= 0; --lane)
     {
         bool fx = lane >= 4;
@@ -1277,7 +1244,7 @@ void Scene::highway(const Game& game)
         const auto& hit = game.hits[lane];
         for (auto& note : game.activeChart().notes)
         {
-            if (note.lane != lane || note.end < game.time || (!game.full && note.start >= Chart::PracticeDuration) || note.start > game.time+ahead) continue;
+            if (note.lane != lane || note.end < game.time || note.start > game.time+ahead) continue;
             if (note.end == note.start && note.start == hit.noteTime) continue;
             float t = std::max(0.f, note.start-game.time);
             if (note.end > note.start)
@@ -1302,7 +1269,7 @@ void Scene::highway(const Game& game)
         impact(track(x,0),lane >= 4 ? 0.121f : 0.077f,hit.rating == Rating::Good ? cyan : gold,
                hit.held ? std::fmod(age*4,1.f) : age/0.21f,hit.held);
     }
-    if (game.full && !arc && game.trackingSettings().mode != Mode::Point)
+    if (!arc && game.trackingSettings().mode != Mode::Point)
         for (int h = 0; h < 2; ++h)
         {
             float x = LaneRadius*game.lasers[h];
@@ -1426,7 +1393,7 @@ void Scene::hands(const Game& game, Point head, Rotation facing)
         const bool active = game.onPath[h];
         const unsigned color = handColor[h];
         auto hand = game.input.hands[h];
-        if (game.trackingSettings().mode == Mode::Point && game.full)
+        if (game.trackingSettings().mode == Mode::Point)
         {
             auto target = game.input.aim[h];
             if (target.z == StrikeZ)
@@ -1503,7 +1470,17 @@ void Scene::hands(const Game& game, Point head, Rotation facing)
 void Scene::draw(const Game& game, Point head, Rotation facing)
 {
     vertices.clear();
-    backdrop(game);
+    if (game.settings.arcade)
+    {
+        booth(game.roomTime);
+        if (game.page == Page::Playing)
+        {
+            cabinet(game);
+            monitor(game);
+            return;
+        }
+    }
+    else backdrop(game);
     if (game.page == Page::Playing) highway(game);
     else
     {
@@ -1520,6 +1497,6 @@ void Scene::draw(const Game& game, Point head, Rotation facing)
                 if (p.z == PanelZ) p = {p.x*scale,p.y*scale,z};
             }
     }
-    if (game.page == Page::Playing) hands(game,head,facing);
+    if (game.page == Page::Playing && !game.gamepad.active()) hands(game,head,facing);
 }
 }

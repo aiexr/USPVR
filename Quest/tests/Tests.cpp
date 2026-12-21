@@ -255,7 +255,7 @@ static std::string drawText(Scene& scene, const Game& game)
 static void menuComfortTests(const Chart& chart)
 {
     Game game(chart);
-    game.settings.best = {123,456};
+    game.settings.best = 456;
     game.settings.assist = 80;
     game.settings.offsetMs = -40;
     game.settings.mode = Mode::Point;
@@ -335,13 +335,13 @@ static void menuComfortTests(const Chart& chart)
         std::istringstream legacy(data);
         loaded.load(legacy);
         require(loaded.menu.z() == PanelZ && loaded.menu.scale() == 1 && loaded.mode == Mode::Knob &&
-                loaded.offsetMs == 40 && loaded.best[1] == 0,"retain old preferences without importing scores from another song");
+                loaded.offsetMs == 40 && loaded.best == 0,"retain old preferences without importing scores from another song");
     }
 
     for (int cm : {145,165,195}) for (int percent : {90,100,110})
     {
         game.settings.menu = {cm,percent};
-        click(7);
+        click(8);
         require(game.page == Page::Home,"scaled Settings Back remains clickable");
         const float scale = percent/100.f, depth = cm/100.f;
         const float x = game.rowX()+game.rowWidth()/2-0.002f;
@@ -404,57 +404,21 @@ static void menuSounds(const Chart& chart)
     }
 }
 
-static void songCards(const Chart& chart)
+static void songSelect(const Chart& chart)
 {
     Game game(chart);
-    game.settings.best = {123456,987654};
+    step(game);
+    require(game.page == Page::Ready && game.selected == 0,"Play opens the chart directly");
     Scene scene;
     scene.advance.fill(36);
-    auto visibleText = [&] { return drawText(scene,game); };
-    step(game);
-    game.update(rest(),0);
-    auto text = visibleText();
-    require(text.find("ELISE") != std::string::npos &&
-            text.find("PracticeButtonsonly18sec") != std::string::npos &&
-            text.find("FullmixButtons+twolasers50sec") != std::string::npos &&
-            text.find("Practice/BEST00123456") != std::string::npos,"compare both cuts before choosing");
-    step(game,-1);
-    require(visibleText().find("Fullmix/BEST00987654") != std::string::npos && !game.full,
-            "highlight previews the right best before committing a chart");
-    step(game,-1);
-    require(visibleText().find("Fullmixscores") != std::string::npos,"history identifies its chart");
-    for (int row : {1,0})
-    {
-        game.update(rest(),0);
-        Input in = rest();
-        in.pointing = true;
-        // Click near the lower corner, outside the old single-line target.
-        in.cursor = {0.60f,game.rowY(row)-0.09f,PanelZ};
-        game.update(in,0);
-        require(game.selected == row,"pointer highlights the full visible card");
-        in.down[Input::RightTrigger] = true;
-        game.update(in,0);
-        require(game.page == Page::Ready && game.full == (row == 1),"card opens the matching chart");
-        text = visibleText();
-        require(text.find(row ? "FullmixButtons+twolasers50sec" : "PracticeButtonsonly18sec") != std::string::npos &&
-                text.find("Play") != std::string::npos,
-                "ready summary identifies the committed chart beside Play");
-        auto click = rest();
-        click.pointing = true;
-        for (int side : {1,-1})
-        {
-            click.cursor = {Game::SpeedX+side*Game::SpeedStep,Game::SpeedY,PanelZ};
-            click.down[Input::RightTrigger] = false;
-            game.update(click,0);
-            click.down[Input::RightTrigger] = true;
-            game.update(click,0);
-            game.update(click,0);
-            require(game.settings.speed == (side == 1 ? 110 : 100) && game.page == Page::Ready,
-                    "one speed step per trigger press without starting the song");
-        }
-        step(game,0,true);
-        require(game.page == Page::Songs && game.selected == row,"Back retains the chosen card");
-    }
+    require(drawText(scene,game).find("BEST") != std::string::npos,"song select shows local best");
+    auto in = rest();
+    game.update(in,0);
+    in.rightScroll = -1;
+    game.update(in,0);
+    require(game.selected == 1,"right stick moves to laser mode");
+    step(game,0,true);
+    require(game.page == Page::Home,"song select returns home");
 }
 
 static void menuFocus(const Chart& chart)
@@ -471,30 +435,14 @@ static void menuFocus(const Chart& chart)
     press.down[Input::A] = true;
     game.update(press,0);
     require(game.settings.speed == speed+10,"overlapping trigger and A commit once");
-    aim(game,7);
+    aim(game,8);
     require(game.page == Page::Home && game.selected == 2,"pointer Back restores Settings focus");
     aim(game,0);
-    step(game,-1);
-    step(game);
-    step(game,0,true);
-    require(game.page == Page::Songs && game.selected == 1,"B restores Full mix");
-    step(game);
-    aim(game,3,game.rowX(3));
-    require(game.page == Page::Songs && game.selected == 1,"Ready Back restores Full mix");
-    step(game);
-    step(game);
+    aim(game,0,game.rowX(0));
+    require(game.page == Page::Playing,"start from song select");
     game.suspend();
     aim(game,2);
-    require(game.page == Page::Songs && game.selected == 1,"pause returns to the current chart");
-    step(game);
-    step(game);
-    for (int frame = 0; frame <= 72*chart.duration; ++frame) game.update(rest(),frame/72.f);
-    require(game.page == Page::Results,"completed run opens results");
-    step(game,-1);
-    step(game);
-    require(game.page == Page::Songs && game.selected == 1,"results return to the current chart");
-    step(game,0,true);
-    require(game.page == Page::Home && game.selected == 0,"song list returns to Play");
+    require(game.page == Page::Ready,"pause returns to song select");
 }
 
 static Rotation roll(float degrees)
@@ -513,7 +461,7 @@ static void playableTutorial(const Chart& chart)
 {
     Game game(chart);
     game.settings.mode = Mode::Arc;
-    game.settings.best = {111,222};
+    game.settings.best = 222;
     aim(game,1);
     require(game.tutorial && game.page == Page::Playing && game.usesAudio(),"tutorial launches a map");
     Scene scene;
@@ -548,15 +496,15 @@ static void playableTutorial(const Chart& chart)
         }
     }
     require(lessons == 5 && game.score.perfect > 12 && game.page == Page::Home && game.selected == 1 &&
-            !game.tutorial && game.settings.best == std::array<int,2>{111,222} && game.scores[1].empty(),
+            !game.tutorial && game.settings.best == 222 && game.scores.empty(),
             "tutorial ends without entering a record or saving a mode");
 }
 
 static void localScores(const Chart& chart)
 {
     Game game(chart);
-    game.settings.best[0] = 12000;
-    step(game); step(game); step(game);
+    game.settings.best = 12000;
+    step(game); step(game);
     auto in = rest();
     in.down[0] = true;
     game.update(in,1.f);
@@ -565,49 +513,40 @@ static void localScores(const Chart& chart)
     game.update(in,1.98f);
     require(game.hits[0].rating == Rating::Perfect && game.hits[0].noteTime == 2.f &&
             game.hits[1].rating == Rating::None,"early hit consumes the matching chip on the correct lane");
-    for (int i = 200; i <= 1800; ++i) game.update(rest(),i/100.f);
-    require(game.scores[0].size() == 1 && game.scores[1].empty() && game.previousBest == 12000,
+    for (int i = 200; i <= 5000; ++i) game.update(rest(),i/100.f);
+    require(game.scores.size() == 1 && game.previousBest == 12000,
             "one record per completed chart");
     std::stringstream store;
     store << "malformed record\n";
-    game.scores[0][0].write(store,false);
+    game.scores[0].write(store);
     Game loaded(chart);
     loaded.loadScores(store);
-    require(loaded.scores[0].size() == 1 && loaded.settings.best[0] == game.score.points &&
-            loaded.scores[0][0].previousBest == 12000 && loaded.scores[0][0].result.miss == game.score.miss,"restore local scores and judgments");
+    require(loaded.scores.size() == 1 && loaded.settings.best == game.score.points &&
+            loaded.scores[0].previousBest == 12000 && loaded.scores[0].result.miss == game.score.miss,"restore local scores and judgments");
     Scene scene;
     scene.advance.fill(36);
     auto display = drawText(scene,game);
     require(display.find("BEST00012000NEW+") != std::string::npos,"record compares with the pre-play best");
-    auto worse = game.scores[0].back();
+    auto worse = game.scores.back();
     worse.previousBest = worse.result.points;
     worse.result.points -= 1000;
     store.clear();
-    worse.write(store,false);
+    worse.write(store);
     store.seekg(0);
     loaded.loadScores(store);
     step(loaded);
     loaded.update(rest(),0);
-    require(loaded.scores[0].size() == 2 && loaded.topPlay[0] == 0 &&
+    require(loaded.scores.size() == 2 && loaded.topPlay == 0 &&
             drawText(scene,loaded).find("LAST-00001000") != std::string::npos,"latest delta survives a restart");
-    Input inspect = rest();
-    inspect.down[Input::X] = true;
-    loaded.update(inspect,0);
-    require(loaded.page == Page::Scores && !loaded.scoreChart,"X opens Practice scores directly");
+    aim(loaded,4,loaded.rowX(4));
+    require(loaded.page == Page::Scores,"song select opens local scores");
     loaded.update(rest(),0);
-    inspect = rest();
+    auto inspect = rest();
     inspect.rightScroll = -1;
     loaded.update(inspect,0);
     require(loaded.scoreIndex == 1 && loaded.enabled(loaded.selected),"scroll to older score with right stick");
     step(loaded,0,true);
-    loaded.update(rest(),0);
-    auto right = rest();
-    right.rightScroll = -1;
-    loaded.update(right,0);
-    require(loaded.selected == 1 && loaded.scoreChart,"right stick scrolls the chart list");
-    step(loaded,-1);
-    step(loaded);
-    require(loaded.page == Page::Scores && loaded.scoreChart,"history follows the selected chart");
+    require(loaded.page == Page::Ready,"scores return to song select");
 }
 
 static void modeSelectionTests(const Chart& chart)
@@ -633,8 +572,7 @@ static void modeSelectionTests(const Chart& chart)
     require(game.settings.mode == Mode::Knob,"left flick wraps back to Knob");
     step(game,0,true);
     aim(game,0);
-    aim(game,1);
-    require(game.page == Page::Ready && game.full && drawText(scene,game).find("tabletop") != std::string::npos,
+    require(game.page == Page::Ready && drawText(scene,game).find("tabletop") != std::string::npos,
             "Ready immediately identifies the mode from Settings");
     aim(game,1,Game::modeX(int(Mode::Point)));
     in = rest();
@@ -685,8 +623,6 @@ static void centerTests(const Chart& chart, int hz)
     Game game(chart);
     game.settings.menu = {195,90};
     game.settings.mode = Mode::Arc;
-    step(game);
-    step(game,-1);
     step(game);
     Input in = rest();
     in.frameSeconds = 1.f/hz;
@@ -762,12 +698,10 @@ static void centerTests(const Chart& chart, int hz)
 static void rehearsalTests(const Chart& chart)
 {
     Game game(chart);
-    game.settings.best = {123456,987654};
-    step(game);
-    step(game,-1);
+    game.settings.best = 987654;
     step(game);
     aim(game,2,game.rowX(2));
-    require(game.page == Page::Rehearsal && game.full,"rehearsal enters from Ready without starting Full mix");
+    require(game.page == Page::Rehearsal,"rehearsal enters from Ready without starting the chart");
     Input in = rest();
     in.frameSeconds = 1.f/100;
     auto advance = [&](int frames) { while (frames--) game.update(in,60); };
@@ -830,12 +764,12 @@ static void rehearsalTests(const Chart& chart)
     advance(200);
     require(game.page == Page::Rehearsal && game.rehearsalTime == Game::RehearsalDuration &&
             game.time == 0 && game.score.total == 0 && game.score.miss == 0 && game.score.points == 0 &&
-            game.settings.best == std::array<int,2>{123456,987654},"missed targets never enter song scoring");
+            game.settings.best == 987654,"missed targets never enter song scoring");
     in.down[Input::A] = true;
     advance(1);
     require(game.rehearsalTime == 0,"repeat after completion");
     step(game,0,true);
-    require(game.page == Page::Ready && game.full && game.settings.mode == Mode::Knob,
+    require(game.page == Page::Ready && game.settings.mode == Mode::Knob,
             "return retains chart and rehearsed mode");
 }
 
@@ -862,7 +796,7 @@ static void timingTests(const Chart& chart, const std::vector<float>& pcm)
             "four audible count-in clicks and eight tap beats");
 
     Game game(chart);
-    const std::array<int,2> best{345678,987654};
+    const int best = 987654;
     game.settings.best = best;
     game.settings.mode = Mode::Knob;
     game.settings.offsetMs = 30;
@@ -946,19 +880,16 @@ static void timingTests(const Chart& chart, const std::vector<float>& pcm)
         loaded.load(stored);
         require(loaded.offsetMs == std::clamp(offset,-150,150) && loaded.best == best && loaded.mode == Mode::Knob,
                 "confirmed offset persists without changing either best or mode");
-        for (bool full : {false,true})
         {
             Game song(chart);
             song.settings = loaded;
-            step(song);
-            if (full) step(song,-1);
             step(song);
             step(song);
             auto first = rest();
             first.down[Input::LeftGrip] = true;
             song.update(first,2.f+loaded.offsetMs*0.001f);
             require(song.score.perfect == 1 && song.score.combo == 1 && std::abs(song.time-2.f)<0.00001f,
-                    "both charts apply the confirmed correction exactly once");
+                    "the chart applies the confirmed correction exactly once");
         }
     }
     step(game);
@@ -973,11 +904,9 @@ static void timingTests(const Chart& chart, const std::vector<float>& pcm)
             game.score.total == 0,"confirmed reset clears only timing; exercise has no score");
 }
 
-static void hudTests(const Chart& chart, bool full)
+static void hudTests(const Chart& chart)
 {
     Game game(chart);
-    step(game);
-    if (full) step(game,-1);
     step(game);
     step(game);
     Scene scene;
@@ -1024,12 +953,10 @@ static void hudTests(const Chart& chart, bool full)
             text.find("CHAIN"+std::to_string(game.score.total)) != std::string::npos,"maximum values remain readable");
 }
 
-static void countInTests(const Chart& chart, bool full, int hz)
+static void countInTests(const Chart& chart, int hz)
 {
     Game game(chart);
     game.settings.speed = hz == 72 ? 50 : hz == 90 ? 100 : 250;
-    step(game);
-    if (full) step(game,-1);
     step(game);
     step(game);
     Scene scene;
@@ -1073,7 +1000,7 @@ static void countInTests(const Chart& chart, bool full, int hz)
         game.suspend();
         aim(game,1);
         step(game);
-        require(game.page == Page::Playing && game.full == full && game.score.combo == 0,"restart keeps the chart and resets combo");
+        require(game.page == Page::Playing && game.score.combo == 0,"restart keeps the chart and resets combo");
         check(4);
         in.down[Input::LeftGrip] = false;
         game.update(in,1.1f); // Dropped frames skip directly to the audible beat.
@@ -1089,21 +1016,19 @@ static void countInTests(const Chart& chart, bool full, int hz)
     }
 }
 
-static void perfectRun(const Chart& chart, bool full, int hz, Mode mode = Mode::Wrist)
+static void perfectRun(const Chart& chart, int hz, Mode mode = Mode::Wrist)
 {
     Game game(chart);
     game.settings.mode = mode;
     game.settings.speed = hz == 72 ? 50 : hz == 90 ? 100 : 250;
     bool gate = false, crusher = false, laser = false;
     step(game);
-    if (full) step(game,-1);
-    step(game);
     if (mode == Mode::Knob)
     {
         step(game,-1);
         step(game,-1);
         step(game);
-        require(game.page == Page::Rehearsal,"stick and A enter rehearsal on either chart");
+        require(game.page == Page::Rehearsal,"stick and A enter rehearsal on the chart");
         auto turn = rest();
         turn.grips[1] = yaw(20);
         game.update(rest(),0);
@@ -1112,9 +1037,9 @@ static void perfectRun(const Chart& chart, bool full, int hz, Mode mode = Mode::
         step(game,0,true);
     }
     step(game);
-    require(game.page == Page::Playing && game.full == full,"menu start");
+    require(game.page == Page::Playing,"menu start");
     Scene scene;
-    for (int frame = 0; frame <= hz * (full ? 50 : 18); ++frame)
+    for (int frame = 0; frame <= hz * 50; ++frame)
     {
         float t = frame / float(hz);
         Input in = rest();
@@ -1144,7 +1069,7 @@ static void perfectRun(const Chart& chart, bool full, int hz, Mode mode = Mode::
             in.setHand(1,t >= 13 ? pressure : 0,t >= 11 && t < 12 ? pressure : 0,false,game.input);
         };
         if (analog) sampleHold();
-        if ((analog && frame % hz == hz/2) || (hz == 90 && (t == 15.5f || (full && t == 18.5f))))
+        if ((analog && frame % hz == hz/2) || (hz == 90 && (t == 15.5f || t == 18.5f)))
         {
             const int combo = game.score.combo;
             const float pausedAt = game.time;
@@ -1185,14 +1110,13 @@ static void perfectRun(const Chart& chart, bool full, int hz, Mode mode = Mode::
             require(!scene.vertices.empty() && scene.vertices.size()%6 == 0,"scene geometry");
         }
     }
-    require(gate && crusher && laser == full,"chart drives USC effects");
+    require(gate && crusher && laser,"chart drives USC effects");
     auto& score = game.score;
     require(score.clear && score.gauge >= 0.7f && score.grade == "PUC","normal clear");
     std::cerr << "hits " << score.perfect << "/" << score.total << " near " << score.good << " errors " << score.miss << '\n';
     require(game.page == Page::Results && score.perfect == score.total,"perfect replay");
-    require(score.points == 10000000 && game.settings.best[full] == 10000000,"high score");
-    std::cout << hz << " Hz " << (full ? "full" : "practice") << " perfect " << score.perfect << '\n';
-    step(game);
+    require(score.points == 10000000 && game.settings.best == 10000000,"high score");
+    std::cout << hz << " Hz " << "Elise" << " perfect " << score.perfect << '\n';
     step(game);
     require(game.page == Page::Playing && game.score.combo == 0,"retry resets game");
     game.update(rest(),2.36f);
@@ -1210,17 +1134,15 @@ static void perfectRun(const Chart& chart, bool full, int hz, Mode mode = Mode::
     game.update({},3);
     require(game.page == Page::Paused,"tracking loss pauses");
     aim(game,2);
-    require(game.page == Page::Songs,"pause to song select");
+    require(game.page == Page::Ready,"pause to song select");
 }
 
 static void startFull(Game& game, Mode mode)
 {
     game.settings.mode = mode;
     step(game);
-    step(game,-1);
     step(game);
-    step(game);
-    require(game.page == Page::Playing && game.full,"full mix");
+    require(game.page == Page::Playing,"song");
 }
 
 static void knobRecovery(const Chart& chart)
@@ -1258,12 +1180,10 @@ static void knobRecovery(const Chart& chart)
     require(game.movement[0] < 0 && game.movement[1] > 0,"both knobs respond immediately after recovery");
 }
 
-static void trackingRecovery(const Chart& chart, bool full, Mode mode)
+static void trackingRecovery(const Chart& chart, Mode mode)
 {
     Game game(chart);
     game.settings.mode = mode;
-    step(game);
-    if (full) step(game,-1);
     step(game);
     step(game);
     // Stop inside the hit windows of the right trigger and A (also menu controls).
@@ -1279,7 +1199,7 @@ static void trackingRecovery(const Chart& chart, bool full, Mode mode)
         const auto saved = game.score;
         require(saved.combo > 0 && saved.points > 0,"earned combo before interruption");
         auto frozen = [&] {
-            require(game.page == Page::Paused && game.time == t && game.full == full &&
+            require(game.page == Page::Paused && game.time == t &&
                     game.score.points == saved.points && game.score.combo == saved.combo &&
                     game.score.miss == 0 && game.score.gauge == saved.gauge && !game.centered &&
                     !game.pulse[0] && !game.pulse[1],"tracking pause freezes progress and feedback");
@@ -1329,11 +1249,9 @@ static void trackingRecovery(const Chart& chart, bool full, Mode mode)
             "fresh presses after both interruptions continue the combo");
 }
 
-static void analogRelease(const Chart& chart, bool full)
+static void analogRelease(const Chart& chart)
 {
     Game game(chart);
-    step(game);
-    if (full) step(game,-1);
     step(game);
     step(game);
     auto sample = [&](float pressure, bool tracked, bool back = false) {
@@ -1359,15 +1277,13 @@ static void analogRelease(const Chart& chart, bool full)
             "fresh analog presses work after a genuine release");
 }
 
-static void trackingExits(const Chart& chart, bool full, Mode mode)
+static void trackingExits(const Chart& chart, Mode mode)
 {
     for (int missing : {0,1})
     for (int row : {1,2})
     {
         Game game(chart);
         game.settings.mode = mode;
-        step(game);
-        if (full) step(game,-1);
         step(game);
         step(game);
         Input in = rest();
@@ -1397,7 +1313,7 @@ static void trackingExits(const Chart& chart, bool full, Mode mode)
             in.down[Input::X] = true;
         }
         game.update(in,60);
-        require(game.page == (row == 1 ? Page::Ready : Page::Songs) && game.full == full,
+        require(game.page == Page::Ready,
                 "remaining hand can choose either exit despite stuck controls on the missing hand");
     }
 }
@@ -1914,6 +1830,99 @@ static void turnAssistTests(const Chart& chart)
     swipeTest(turns,100,0,2.29f,1,false,0.59f);
 }
 
+static void cabinetTests(const Chart& chart)
+{
+    Game game(chart);
+    aim(game,2);
+    aim(game,7);
+    require(game.page == Page::Cabinet,"display settings reachable");
+    const auto before = TrackLayout(game);
+    aim(game,0);
+    aim(game,1);
+    require(game.settings.arcade && game.settings.tilt == 2,"display controls");
+    const auto after = TrackLayout(game);
+    require(before.deck(0,0).y == after.deck(0,0).y && before.deck(0,0).z == after.deck(0,0).z &&
+            after.deck(0,game.ahead()).y > before.deck(0,game.ahead()).y,"tilt pivots at strike");
+    std::stringstream stored;
+    game.settings.save(stored);
+    Settings loaded;
+    loaded.load(stored);
+    require(loaded.arcade && loaded.tilt == 2,"display settings persist");
+    Input ray;
+    ray.setAim(0,{MonitorScale*LaneRadius,MonitorStrike,0},{},true);
+    require(std::abs(ray.aim[0].x-LaneRadius)<0.0001f && ray.aim[0].y == StrikeY,
+            "Point maps a cabinet hit back to the judge plane");
+    for (float v : chart.radar) require(v>0 && v<=1,"demo has six normalized skill measurements");
+
+    aim(game,2);
+    auto& pad = game.gamepad;
+    require(pad.learning(),"gamepad setup");
+    step(game,0,true);
+    require(!pad.learning() && !pad.active() && game.page == Page::Cabinet,"cancel setup");
+    aim(game,2);
+    for (int i=0;i<7;++i)
+    {
+        pad.key(12,96+i,true);
+        pad.key(12,96+i,false);
+    }
+    Gamepad::Axes sample{};
+    sample[11]=0.74f;
+    pad.motion(12,sample);
+    sample[11]=0.96f;
+    pad.motion(12,sample);
+    sample[11]=-0.55f;
+    pad.motion(12,sample);
+    require(pad.learning(),"same axis cannot bind twice");
+    sample[13]=-0.96f;
+    pad.motion(12,sample);
+    require(pad.active() && !pad.key(11,96,true),"ignore other input devices");
+    auto press = [&](int index) {
+        game.update({},0);
+        pad.key(12,96+index,true);
+        pad.key(12,96+index,false);
+        game.update({},0);
+    };
+    press(4);
+    press(4);
+    require(game.page == Page::Home,"FX-L backs out");
+    press(3);
+    require(game.selected == 3,"BT-D scrolls down");
+    press(3);
+    press(6);
+    require(game.page == Page::Ready && game.ready(),"pad ready without Touch tracking");
+    press(6);
+    game.update({},0.1f);
+    require(game.page == Page::Playing && game.trackingSettings().mode == Mode::Knob,"START launches once");
+    sample[11]=-0.98f;
+    pad.motion(12,sample);
+    game.update({},1.8f);
+    sample[11]=0.98f;
+    sample[13]=0.98f;
+    pad.motion(12,sample);
+    pad.key(12,96,true);
+    pad.key(12,96,false);
+    game.update({},2);
+    require(game.movement[0]<0 && game.movement[1]>0 && game.score.perfect==1,
+            "wrapped encoder signs and sub-frame tap");
+    Scene scene;
+    scene.advance.fill(36);
+    scene.draw(game);
+
+    int glyphs=0;
+    for(const auto& v : scene.vertices)
+    {
+        if (v.u<0 || v.position.y>0.49f || v.position.z!=MonitorZ) continue;
+        require(std::abs(v.position.x)<0.268f && std::abs(v.position.y)<0.476f,"HUD fits monitor");
+        ++glyphs;
+    }
+    require(glyphs>48,"gameplay HUD projected onto cabinet");
+    game.update({},2.01f);
+    require(!game.buttons[0] && !game.movement[0] && !game.movement[1],"tap and deltas consumed once");
+    pad.key(12,102,true);
+    game.update({},2.1f);
+    require(game.page == Page::Paused,"START pauses");
+}
+
 int main()
 {
     std::ifstream song("Elise.ksh");
@@ -1926,28 +1935,24 @@ int main()
     }
     menuComfortTests(chart);
     menuSounds(chart);
-    songCards(chart);
+    cabinetTests(chart);
+    songSelect(chart);
     menuFocus(chart);
     playableTutorial(chart);
     localScores(chart);
     modeSelectionTests(chart);
     knobRecovery(chart);
     rehearsalTests(chart);
-    trackingRecovery(chart,false,Mode::Wrist);
-    trackingRecovery(chart,false,Mode::Knob);
     for (Mode mode : {Mode::Wrist,Mode::Dial,Mode::Arc,Mode::Point,Mode::Knob})
-        trackingRecovery(chart,true,mode);
-    for (bool full : {false,true})
-    {
-        analogRelease(chart,full);
-        hudTests(chart,full);
-        for (Mode mode : {Mode::Wrist,Mode::Dial,Mode::Arc,Mode::Point,Mode::Knob})
-            trackingExits(chart,full,mode);
-    }
+        trackingRecovery(chart,mode);
+    analogRelease(chart);
+    hudTests(chart);
+    for (Mode mode : {Mode::Wrist,Mode::Dial,Mode::Arc,Mode::Point,Mode::Knob})
+        trackingExits(chart,mode);
     turnAssistTests(chart);
     std::cout << chart.notes.size() << " notes " << chart.sweeps.size() << " segments\n";
-    require(chart.length(false) == 18 && chart.length(true) == 50 && chart.notes.front().start == 2 &&
-            chart.sweeps.front().start == chart.length(false),"both lengths include the count-in; Practice ends before lasers");
+    require(chart.duration == 50 && chart.notes.front().start == 2 &&
+            chart.sweeps.front().start == 18,"opening buttons precede lasers");
     for (int lane = 0; lane < 6; ++lane)
         require(std::any_of(chart.notes.begin(),chart.notes.end(),[&](Note n) {
             return n.lane == lane && n.end > n.start;
@@ -2015,10 +2020,9 @@ int main()
     game.update(manual,0);
     require(game.settings.speed == 110 && game.ahead() < 1.65f,"speed setting");
     require(game.settings.range == 35 && game.settings.deadZone == 3 && game.settings.offsetMs == 10,"settings");
-    aim(game,7);
+    aim(game,8);
     aim(game,0);
-    aim(game,1);
-    require(game.page == Page::Ready && game.full,"ray song select");
+    require(game.page == Page::Ready,"ray song select");
     game.update({},0);
     Input missing;
     missing.down[Input::A] = true;
@@ -2038,8 +2042,6 @@ int main()
     game.update(in,2.84f);
     require(game.score.miss == 1 && game.score.combo == 0,"miss breaks combo");
     Game reset(chart);
-    step(reset);
-    step(reset,-1);
     step(reset);
     Input click = rest();
     click.center = true;
@@ -2073,7 +2075,6 @@ int main()
     Game close(chart);
     step(close);
     step(close);
-    step(close);
     auto near = rest();
     Point head{0.2f,-0.14f,-0.41f};
     Rotation view{-0.28f,0,0,0.96f};
@@ -2096,8 +2097,6 @@ int main()
         require(visible && close.input.hands[h].z == head.z,"near dial visible without changing input");
     }
     Game preview(chart);
-    step(preview);
-    step(preview,-1);
     step(preview);
     preview.update(rest(),0);
     Input turn = rest();
@@ -2134,14 +2133,11 @@ int main()
         swipeTest(chart,hz,0,21.375f,-1,false);
         swipeTest(chart,hz,0,21.375f,0,false);
         swipeTest(chart,hz,0,18.625f,1,false);
-        countInTests(chart,false,hz);
-        countInTests(chart,true,hz);
-        perfectRun(chart,false,hz);
-        perfectRun(chart,true,hz,Mode::Point);
-        perfectRun(chart,true,hz);
-        perfectRun(chart,true,hz,Mode::Arc);
-        perfectRun(chart,true,hz,Mode::Dial);
-        perfectRun(chart,false,hz,Mode::Knob);
-        perfectRun(chart,true,hz,Mode::Knob);
+        countInTests(chart,hz);
+        perfectRun(chart,hz,Mode::Point);
+        perfectRun(chart,hz);
+        perfectRun(chart,hz,Mode::Arc);
+        perfectRun(chart,hz,Mode::Dial);
+        perfectRun(chart,hz,Mode::Knob);
     }
 }

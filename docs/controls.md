@@ -14,7 +14,7 @@ In the headset's app library, open **Unknown Sources** and select **USC VR**. Ha
 
 Reverse the stick to change direction immediately. Let it return to center after opening a menu. Going back highlights the item you came from.
 
-<img src="images/songs.png" width="680" alt="Chart select with Full mix highlighted">
+<img src="images/songs.png" width="680" alt="Song select showing the chart radar and local scores">
 
 ## Tutorial
 
@@ -22,17 +22,40 @@ Choose **Tutorial** to play a 50-second chart. Follow the captions above the tra
 
 Press **B** to pause, restart or return home. The tutorial leaves your laser mode and local scores alone.
 
+## Display and track tilt
+
+Under **Settings → Display / Gamepad**, select **View** to switch between **Immersive** and **Arcade**. Move the left stick sideways on **Track tilt** to adjust the slope from −8° to +8° in 2° steps. The strike line stays in place. Both settings persist between sessions.
+
+In Arcade, the track and judgments appear on the cabinet monitor. The score and gauge sit above the lanes. The deck lights respond to your inputs. Use Touch or a bound gamepad to play.
+
+<img src="images/arcade.png" width="680" alt="Portrait monitor and illuminated control deck in Arcade view">
+
+## USB gamepad
+
+Experimental. The headset must deliver Android gamepad buttons and two independent, wrapping joystick axes in the −1 to +1 range. The input code has been tested with simulated events. Compatibility with physical controllers on Quest is unverified.
+
+1. Connect the controller to the Quest in gamepad mode. Use Touch to open **Settings → Display / Gamepad → Set up gamepad**.
+2. Press BT-A through BT-D, FX-L, FX-R and START as prompted. Turn only the indicated knob clockwise until the prompt changes. Press **B** on Touch to cancel.
+3. Use BT-A and BT-D to move up and down, BT-B and BT-C to adjust values, START to select or pause, and FX-L to go back. Check that each knob moves its own marker on song select.
+
+Bindings last until you close the app or choose **Use Touch controllers** in the same menu. Switch back to Touch for the tutorial or laser rehearsal. Rebind after reconnecting. If the prompts never advance, Quest may not be passing through the inputs. Keyboard and mouse modes are unsupported.
+
 ## Local scores
 
-On chart select, move either thumbstick up or down to scroll. Highlight a chart and press **X** to open its scores. You can also point at the scores button below the charts. Scroll vertically through plays or use **Newer** and **Older**. Press **B** to return.
+Choose **Scores** on song select. Scroll through plays with either thumbstick or use **Newer** and **Older**. Press **B** to return.
 
-Practice and Full mix have separate records on the headset. Results compare the run with your best before that play. The first run starts from zero. On chart select, **BEST** shows the updated record and **LAST** shows the difference from your most recent run. The clear rate counts completed plays. Changing laser assist or speed keeps the same record, and each run lists the settings used.
+Results compare the run with your previous best. The first run starts from zero. **BEST** on song select shows the updated record and **LAST** shows the difference from your most recent run. Changing laser assist or speed keeps the same record.
 
-## Practice
+## Song select
 
-1. Choose **Play → Practice** for an 18-second button-only run, including the count-in. There are no lasers in Practice.
-2. Check that **Practice** is selected, rest both hands comfortably and choose **Play**.
-3. Watch the four-beat countdown above the lanes. The last count turns cyan. Press **left grip** when the first note reaches the white line, then follow the remaining notes.
+Choose **Play** to open *Elise*. The radar estimates six traits from the chart. Density and Peak measure average and busiest-second button starts. Chord and Mix show how often button starts coincide with another button or an active laser. Hold and Laser measure sustained time across lanes. These are estimates specific to USC VR.
+
+1. On the song screen, aim at a laser mode and pull the right trigger, or press **X** to cycle through the five modes. The filled tile marks the active mode. The preview rings show your left controller in cyan and your right in pink.
+2. Try the movements described below. Rest your hands comfortably and select **Play**.
+3. Play the opening buttons after the four-beat count-in. The first lasers arrive at **18 seconds**. Follow cyan with your left hand and pink with your right.
+4. At **34 seconds**, watch for buttons and lasers together. Keep tracing while you hit the notes.
+
+<img src="images/ready.png" width="680" alt="Elise with Arc selected">
 
 The four main lanes are arranged from left to right. Gold notes use the FX buttons.
 
@@ -40,28 +63,17 @@ The four main lanes are arranged from left to right. Gold notes use the FX butto
 | --- | --- | --- | --- | --- | --- | --- |
 | Control | Left grip | Left trigger | Right trigger | Right grip | X | A |
 
-Hold long notes through the end. Track progress and note speed appear at the upper left. Your score is at the upper right, with the vertical gauge below. The chain count and judgment appear on the track. **CRITICAL** is a precise hit, **NEAR** a less precise hit, and **ERROR** a miss. The white gauge marker shows the 70% clear threshold.
-
-## Play Full mix
-
-From the Practice results, choose **Song select → Full mix** for the 50-second *Elise* chart. From the home menu, choose **Play → Full mix**.
-
-1. On the song screen, aim at a laser mode and pull the right trigger, or press **X** to cycle through the five modes. The filled tile marks the active mode. The preview rings show your left controller in cyan and your right in pink.
-2. Try the movements described below. Rest your hands comfortably and select **Play**.
-3. Play the opening buttons after the four-beat count-in. The first lasers arrive at **18 seconds**. Follow cyan with your left hand and pink with your right.
-4. At **34 seconds**, watch for buttons and lasers together. Keep tracing while you hit the notes.
-
-<img src="images/ready.png" width="680" alt="Elise with Full mix and Arc selected">
+Hold long notes through the end. In Immersive, track progress and note speed appear at the upper left. Your score is at the upper right, with the vertical gauge below. The chain count and judgment appear on the track. **CRITICAL** is a precise hit, **NEAR** a less precise hit, and **ERROR** a miss. The white gauge marker shows the 70% clear threshold.
 
 ## Rehearse before starting
 
-On either song screen, choose **Rehearse lasers**. Match the cyan left dot and pink right dot to their rings. Start with the left hand, then the right, then reverse both together. The eight-second exercise has no score and doesn't start the song.
+On song select, choose **Rehearse lasers**. Match the cyan left dot and pink right dot to their rings. Start with the left hand, then the right, then reverse both together. The eight-second exercise has no score and doesn't start the song.
 
-Press **A** to repeat at any time, **X** to try the next mode, or **B** to return to the song screen with the same chart and mode. Click either stick to center your hands. Practice itself remains buttons only.
+Press **A** to repeat at any time, **X** to try the next mode, or **B** to return to the song screen with the same chart and mode. Click either stick to center your hands.
 
 ## Laser controls
 
-**Settings** and the song screen share the same mode. Highlight the row of five tiles and press **A** to cycle, or point and select a tile directly. In **Settings**, you can also flick the left stick sideways on that row. In Practice, the lasers are for preview and rehearsal only.
+**Settings** and the song screen share the same mode. Highlight the row of five tiles and press **A** to cycle, or point and select a tile directly. In **Settings**, you can also flick the left stick sideways on that row.
 
 - **Wrist** maps each wrist angle to an absolute position. Roll back to neutral to return to the center.
 - **Dial** uses the direction and amount of each wrist roll with USC's knob assist. You can keep rolling past the preview edge.
@@ -95,4 +107,4 @@ Flick the left stick sideways on the song screen or while paused to adjust note 
 
 Choose **Settings → Calibrate timing → Start metronome**. Listen for four clicks, then tap **A** once per click for eight beats. Release A between taps. If fewer than six taps agree, try again.
 
-Review the suggested offset. Negative values compensate for early taps; positive values compensate for late taps. **Apply offset** saves it for both charts. **B** cancels without changing your offset. To remove a correction, choose **Reset to zero → Apply offset**. You can also flick the left stick sideways on **Calibrate timing** to adjust manually in 10 ms steps.
+Review the suggested offset. Negative values compensate for early taps; positive values compensate for late taps. **Apply offset** saves the offset. **B** cancels without changing your offset. To remove a correction, choose **Reset to zero → Apply offset**. You can also flick the left stick sideways on **Calibrate timing** to adjust manually in 10 ms steps.

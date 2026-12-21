@@ -12,7 +12,7 @@ expected = {
     'assets/licenses/LICENSE.md': quest.parent / 'LICENSE.md',
     'assets/licenses/THIRD_PARTY_NOTICES.md': quest.parent / 'THIRD_PARTY_NOTICES.md',
 }
-for name in ('Apache-2.0.txt', 'ChakraPetch-OFL.txt', 'RussoOne-OFL.txt', 'JSON.txt', 'JsonCpp.txt', 'KSH.txt', 'UTF8.txt',
+for name in ('Apache-2.0.txt', 'ChakraPetch-OFL.txt', 'RussoOne-OFL.txt', 'JSON.txt', 'JsonCpp.txt', 'WashingVR.txt', 'KSH.txt', 'UTF8.txt',
              'android-jni-wrappers.txt', 'jlib.txt', 'jnipp.txt', 'native_app_glue.txt',
              'NOTICE.gz', 'NOTICE.toolchain.gz'):
     expected['assets/licenses/' + name.removesuffix('.gz')] = quest / 'licenses' / name
