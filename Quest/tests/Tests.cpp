@@ -406,6 +406,97 @@ static void menuSounds(const Chart& chart)
     }
 }
 
+static void searchAndFeedback(const Chart& chart)
+{
+    Game game(chart);
+    step(game);
+    step(game,1);
+    require(game.selected==Game::SearchRow,"up from Play focuses search");
+    step(game);
+    auto& b=game.browser;
+    require(game.page==Page::Browser && b.matches.size()==1 && b.matches[0].title=="Elise" &&
+            b.matches[0].level==4 && b.matches[0].bpm==120,"browser reads KSH metadata");
+    auto click=[&](int key){aim(game,key,game.rowX(key));};
+    auto type=[&](std::string label) {
+        const auto it=std::find_if(b.keys.begin(),b.keys.end(),[&](const auto& k){ return k.label==label; });
+        require(it!=b.keys.end(),"keyboard character available");
+        click(int(it-b.keys.begin()));
+    };
+    type("B");
+    require(game.pulse[1]>0 && !game.pulse[0],"keyboard click on trigger hand");
+    const auto held=game.input;
+    game.update(held,0);
+    require(!game.pulse[1] && b.query=="B","held trigger types once without repeat vibration");
+    type("E"); type("E"); type("Space"); type("L"); type("I");
+    require(b.matches.size()==1,"partial terms match title and artist in either order");
+    type("9");
+    require(b.matches.empty() && !game.enabled(SongBrowser::Result),"no unrelated result for an empty search");
+    type("Delete");
+    require(b.matches.size()==1,"delete restores result");
+    type("#+="); type("/"); type("ABC");
+    require(b.query=="BEE LI/","symbols append to the same query");
+    click(SongBrowser::Clear);
+    click(SongBrowser::Level);
+    click(SongBrowser::Status);
+    require(b.matches.size()==1 && b.query.empty(),"unplayed level four");
+    click(SongBrowser::Status);
+    require(b.matches.empty(),"played filter excludes unplayed songs");
+    click(SongBrowser::Clear);
+    click(SongBrowser::Result);
+    require(game.page==Page::Ready && game.selected==Game::PlayRow,"choosing a result returns to chart setup");
+    step(game);
+    for (const auto& note:chart.notes)
+    {
+        if (note.start>=8.f) break;
+        const int hand = note.lane<4 ? note.lane/2 : note.lane-4;
+        auto in=rest();
+        in.down[note.lane]=true;
+        game.update(in,note.start);
+        require(game.pulse[hand]>0 && game.pulse[1-hand]==0,"BT and FX hits pulse only the playing hand");
+        game.update(in,note.start+.01f);
+        require(!game.pulse[0] && !game.pulse[1],"held note does not repeat the hit pulse");
+        game.update(rest(),note.start+.03f);
+    }
+    game.update(rest(),9.4f);
+    require(!game.pulse[0] && !game.pulse[1],"misses stay silent");
+    auto hold=rest();
+    hold.down[Input::LeftGrip]=true;
+    game.update(hold,10.f);
+    require(game.pulse[0]>0 && !game.pulse[1],"hold onset pulses the correct hand");
+    for (int frame=1;frame<72;++frame)
+    {
+        game.update(hold,10.f+frame/72.f);
+        require(!game.pulse[0] && !game.pulse[1],"continuous scoring ticks do not buzz");
+    }
+    auto center=rest();
+    center.center=Input::LeftStick;
+    game.update(center,11.f);
+    require(game.pulse[0] && game.pulse[1],"center signals both controllers");
+    game.suspend();
+    require(!game.pulse[0] && !game.pulse[1],"no haptic replay across suspension");
+
+    SongBrowser list;
+    list.open({{"Zulu","alpha",4,160,3,0,8100000},{"alpha","Beta",12,125,5,4,9100000},{"B","Z",18,110}});
+    require(list.matches.front().title=="alpha","case insensitive title order");
+    list.press(SongBrowser::Sort);
+    require(list.matches.front().title=="Zulu","artist order");
+    list.press(SongBrowser::Direction);
+    require(list.matches.front().title=="B","reverse order");
+    list.press(SongBrowser::Previous);
+    require(list.index==2,"wrap to previous song");
+    list.press(SongBrowser::Sort);
+    require(list.index==0 && list.matches[0].level==18,"level sort resets paging");
+    list.press(SongBrowser::Sort);
+    require(list.matches.front().bpm==160,"BPM order");
+    list.press(SongBrowser::Sort);
+    require(list.matches.front().best==9100000,"best score order");
+    list.press(SongBrowser::Sort);
+    require(list.matches.front().plays==5,"play count order");
+    list.press(SongBrowser::Status);
+    list.press(SongBrowser::Level);
+    require(list.matches.empty(),"filters combine");
+}
+
 static void songSelect(const Chart& chart)
 {
     Game game(chart);
@@ -2006,6 +2097,7 @@ static void cabinetTests(const Chart& chart)
     pad.key(12,96,true);
     pad.key(12,96,false);
     game.update({},2);
+    require(!game.pulse[0] && !game.pulse[1],"gamepad hits do not pulse Touch controllers");
     require(game.movement[0]<0 && game.movement[1]>0 && game.score.perfect==1,
             "wrapped encoder signs and sub-frame tap");
     Scene scene;
@@ -2090,6 +2182,7 @@ int main()
     menuSounds(chart);
     cabinetTests(chart);
     songSelect(chart);
+    searchAndFeedback(chart);
     speedMenu(chart);
     menuFocus(chart);
     playableTutorial(chart);

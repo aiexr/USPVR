@@ -16,6 +16,18 @@ Reverse the stick to change direction immediately. Let it return to center after
 
 <img src="images/songs.png" width="680" alt="Song select showing the chart radar and local scores">
 
+## Song search
+
+Select the magnifying glass beside the title, or flick up from **Play** and press **A**. Point and pull the right trigger to type, or move between keys with the stick and press **A**. The keyboard searches title and artist as you type. Use **#+=** for symbols.
+
+- **All songs** cycles through unplayed, played, cleared and played without a clear.
+- **All levels** cycles through level ranges.
+- **Sort** cycles through title, artist, level, BPM, best score and play count. Select **Ascending** to reverse the order.
+
+Choose the result to return to chart select. **Clear** resets the query and both filters. **B** goes back. This build includes one song, so changing the sort order has no visible effect.
+
+<img src="images/search.png" width="680" alt="Searching by title with the in-game keyboard">
+
 ## Tutorial
 
 Choose **Tutorial** to play a 50-second chart. Follow the captions above the track for BT, FX, chords and holds. The game then switches through Wrist, Dial, Arc, Point and Knob. Each change gives you two seconds to rest your hands before the next pair of lasers.
@@ -96,6 +108,8 @@ The four main lanes are arranged from left to right. Gold notes use the FX butto
 | Lane | Left outer | Left inner | Right inner | Right outer | Left FX | Right FX |
 | --- | --- | --- | --- | --- | --- | --- |
 | Control | Left grip | Left trigger | Right trigger | Right grip | X | A |
+
+Touch controllers give a short click on selection. During play, taps, the start of a hold and laser contact pulse the corresponding hand. USB gamepad rumble is unavailable.
 
 Hold long notes through the end. In Immersive, track progress and note speed appear at the upper left. Your score is at the upper right, with the vertical gauge below. The chain count and judgment appear on the track. The white gauge marker shows the 70% clear threshold.
 

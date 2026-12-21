@@ -77,6 +77,8 @@ Quest/src/Renderer.hpp
 Quest/src/Arcade.cpp
 Quest/src/Scene.cpp
 Quest/src/Scene.hpp
+Quest/src/SongBrowser.cpp
+Quest/src/SongBrowser.hpp
 Quest/tests/Tests.cpp
 Quest/usc/CMakeLists.txt
 Quest/usc/Log.cpp

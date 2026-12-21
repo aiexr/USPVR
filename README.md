@@ -25,7 +25,7 @@ Test builds expire after 14 days and may use different signing keys. Uninstallin
 | Face button | X · FX-L | A · FX-R |
 | Motion | VOL-L | VOL-R |
 
-Select **Play** to see the chart radar and your local best. Use either stick to move through the options, **A** to select, **X** to cycle laser modes and **B** to go back or pause. Click either stick to recenter.
+Select **Play** to see the chart radar and your local best. Select the song title to [search, filter or sort](docs/controls.md#song-search). Use either stick to move through the options, **A** to select, **X** to cycle laser modes and **B** to go back or pause. Click either stick to recenter.
 
 **Practice** lets you scrub through the song by ear and play from there at 50–150% speed. Pitch follows tempo. Practice runs stay out of local scores.
 

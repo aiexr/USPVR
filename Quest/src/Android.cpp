@@ -42,6 +42,21 @@ struct Controls
     XrActionSet set{};
     XrAction trigger[2]{}, grip[2]{}, face[2]{}, posture[2]{}, aim[2]{}, center{}, click[2]{}, stick{}, rightStick{}, horizontal{}, back{}, menu{}, haptic[2]{};
     XrSpace hands[2]{}, pointer[2]{};
+    XrResult lastHapticResult[2]{};
+
+    void vibrate(XrSession session, int hand, float amplitude)
+    {
+        XrHapticActionInfo action{XR_TYPE_HAPTIC_ACTION_INFO,nullptr,haptic[hand]};
+        // Shorter clicks keep typing distinct from note and laser feedback.
+        const XrDuration duration = amplitude < 0.2f ? 12000000 : 22000000;
+        XrHapticVibration vibration{XR_TYPE_HAPTIC_VIBRATION,nullptr,duration,XR_FREQUENCY_UNSPECIFIED,amplitude};
+        const auto result = xrApplyHapticFeedback(session,&action,reinterpret_cast<const XrHapticBaseHeader*>(&vibration));
+        if (result != lastHapticResult[hand])
+        {
+            LOG("OpenXR %s haptics result %d",hand ? "right" : "left",int(result));
+            lastHapticResult[hand] = result;
+        }
+    }
 
     void init(XrInstance instance, XrSession session)
     {
@@ -242,13 +257,8 @@ class App
         if (seconds && game.cue != MenuCue::None) audio.cue(game.cue);
         if (game.centered) LOG("Hands centered, mode %s at %.3f",game.settings.modeName(),game.time);
         audio.effects.set(game.effects);
-        for (int h = 0; h < 2; ++h)
-        {
-            if (!game.pulse[h]) continue;
-            XrHapticActionInfo action{XR_TYPE_HAPTIC_ACTION_INFO,nullptr,controls.haptic[h]};
-            XrHapticVibration vibration{XR_TYPE_HAPTIC_VIBRATION,nullptr,22000000,XR_FREQUENCY_UNSPECIFIED,game.pulse[h]};
-            xrApplyHapticFeedback(session,&action,reinterpret_cast<const XrHapticBaseHeader*>(&vibration));
-        }
+        for (int h=0; h<2; ++h)
+            if (game.pulse[h] > 0 && next.tracked[h]) controls.vibrate(session,h,game.pulse[h]);
         if (page == game.page)
         {
             if (mode != game.settings.mode || arcade != game.settings.arcade) save();

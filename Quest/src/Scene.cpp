@@ -623,6 +623,47 @@ void Scene::knobMeters(const Game& game, float y)
     }
 }
 
+void Scene::browserMenu(const Game& game)
+{
+    const auto& browser=game.browser;
+    rounded(0,0,1.90f,1.414f,0.052f,0x10191e);
+    rounded(0,.594f,1.194f,.116f,.018f,0x060c0f);
+    const auto& query=browser.query;
+    const auto visible = query.size()>26 ? "..."+query.substr(query.size()-23) : query;
+    menuText(-.558f,.594f,.042f,query.empty() ? "Search title or artist" : visible+(std::fmod(game.menuTime,1.f)<.6f ? " |" : ""),
+             query.empty() ? muted : ice,1.11f,0);
+    rect(0,.537f,1.168f,.005f,cyan);
+    for (int i=0;i<int(browser.keys.size());++i)
+    {
+        const auto& k=browser.keys[i];
+        const bool focus=game.selected==i;
+        const auto fg=focus ? ink : ice;
+        const bool letter=i>=SongBrowser::FirstKey && k.label.size()==1;
+        const auto face=focus ? menuHighlight(game) : letter ? 0x24353c : panel;
+        if (i==SongBrowser::Result)
+        {
+            if (browser.matches.empty())
+            {
+                menuText(0,k.y,.042f,"No matching songs",muted);
+                continue;
+            }
+            const auto& song=browser.matches[browser.index];
+            keycap(k.x,k.y,k.width,k.height,.02f,focus ? face : 0x123c43,focus);
+            cover(-.633f,k.y,.134f);
+            menuText(-.53f,k.y+.036f,.052f,song.title,fg,.76f,0);
+            menuText(-.53f,k.y-.038f,.033f,song.artist,focus ? ink : muted,.83f,0);
+            menuText(.681f,k.y+.033f,.037f,"Lv "+std::to_string(song.level)+"    "+
+                     std::to_string(song.bpm)+" BPM",fg,.39f,1);
+            menuText(.681f,k.y-.038f,.031f,std::to_string(browser.index+1)+" / "+
+                     std::to_string(browser.matches.size()),focus ? ink : cyan,.3f,1);
+            continue;
+        }
+        if (!browser.enabled(i)) continue;
+        keycap(k.x,k.y,k.width,k.height,.018f,face,focus);
+        menuText(k.x,k.y,letter ? .052f : .042f,k.label,fg,k.width-.044f);
+    }
+}
+
 void Scene::readyMenu(const Game& game)
 {
     const auto choices = game.choices();
@@ -645,7 +686,16 @@ void Scene::readyMenu(const Game& game)
         medal(game.scores[game.topPlay].result,left,-0.042f,0.061f,game.menuTime);
     }
     action(game,Game::ScoresRow,choices[Game::ScoresRow],false,false);
-    menuText(middle,0.552f,0.102f,"Elise",ice,0.68f);
+    // The title doubles as the library control, so Play stays one press away.
+    const float titleY=game.rowY(Game::SearchRow);
+    const bool focus=game.selected==Game::SearchRow;
+    keycap(middle,titleY,game.rowWidth(Game::SearchRow),2*game.rowHalfHeight(Game::SearchRow),
+           .036f,focus ? menuHighlight(game) : ink,focus);
+    menuText(middle-.048f,titleY,0.089f,game.chart.song.title,focus ? ink : ice,.51f);
+    const float lens=middle+.255f;
+    ring({lens,titleY+.009f,PanelZ},.031f,.007f,focus ? ink : cyan,255);
+    quad({lens+.014f,titleY-.014f,PanelZ},{lens+.022f,titleY-.006f,PanelZ},
+         {lens+.05f,titleY-.034f,PanelZ},{lens+.042f,titleY-.042f,PanelZ},focus ? ink : cyan);
     menuText(middle,0.427f,0.037f,"Beethoven    120 BPM",ice,0.68f);
     radar(game.chart,middle,0.032f,open);
 
@@ -873,9 +923,10 @@ void Scene::menu(const Game& game)
         menuText(0,-0.207f,0.042f,"B   Cancel",muted);
         return;
     }
-    if (page == Page::Ready || page == Page::Speed || page == Page::Practice)
+    if (page == Page::Browser || page == Page::Ready || page == Page::Speed || page == Page::Practice)
     {
-        if (page == Page::Speed) speedMenu(game);
+        if (page == Page::Browser) browserMenu(game);
+        else if (page == Page::Speed) speedMenu(game);
         else if (page == Page::Practice) practiceMenu(game);
         else readyMenu(game);
         pointer(game.input);

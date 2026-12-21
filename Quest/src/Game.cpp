@@ -234,6 +234,7 @@ bool Game::handReady(int hand) const
 
 bool Game::enabled(int row) const
 {
+    if (page==Page::Browser) return browser.enabled(row);
     if (usingPad() && page == Page::Home && row == 1) return false;
     if (padLasers() && ((page == Page::Ready && row >= FirstLaser && row < BackRow) ||
                         (page == Page::Settings && row == 4))) return false;
@@ -391,6 +392,12 @@ std::vector<std::string> Game::choices() const
     auto deadZone = [&] { return "Analog dead zone    0."+std::to_string(1000+settings.analogDeadZone).substr(1); };
     switch (page)
     {
+    case Page::Browser:
+    {
+        std::vector<std::string> labels;
+        for (const auto& key : browser.keys) labels.push_back(key.label);
+        return labels;
+    }
     case Page::Home: return {"Play", "Tutorial", "Settings", "Quit", "Arcade"};
     case Page::Scores: return {"Newer", "Older", "Back"};
     case Page::Settings:
@@ -416,7 +423,7 @@ std::vector<std::string> Game::choices() const
     {
         std::vector<std::string> rows{"Play"};
         rows.insert(rows.end(),std::begin(ModeNames),std::end(ModeNames));
-        rows.insert(rows.end(),{"Back","Practice","Scores"});
+        rows.insert(rows.end(),{"Back","Practice","Scores","Search"});
         return rows;
     }
     case Page::Practice: return {"Start position","Playback speed","Start practice","Back"};
@@ -439,11 +446,12 @@ std::vector<std::string> Game::choices() const
 // Use the same panel coordinates for drawing and controller hit testing.
 float Game::rowX(int index) const
 {
+    if (page == Page::Browser) return browser.keys[index].x;
     if (page == Page::Practice) return index == 2 ? 0.29f : index == 3 ? -0.55f : 0.f;
     if (page == Page::Speed) return 0.433f;
     if (page == Page::Scores) return (index-1)*0.53f;
     if (page == Page::Ready)
-        return index == PlayRow ? 0.014f : index == PracticeRow ? 0.683f :
+        return index == PlayRow || index == SearchRow ? 0.014f : index == PracticeRow ? 0.683f :
                index == BackRow ? -0.638f : index == ScoresRow ? -0.638f : 0.683f;
     if (page == Page::Results) return index==0 ? 0.f : index==1 ? 0.618f : -0.618f;
     if (page == Page::Home) return index == ArcadeRow ? HomeLogoX : 0.415f;
@@ -452,12 +460,13 @@ float Game::rowX(int index) const
 
 float Game::rowWidth(int index) const
 {
+    if (page == Page::Browser) return browser.keys[index].width;
     if (page == Page::Practice) return index == 2 ? 1.f : index == 3 ? 0.45f : 1.58f;
     if (page == Page::Scores) return 0.48f;
     if (page == Page::Speed) return 0.82f;
     if (page == Page::Controller) return 1.34f;
     if (page == Page::Ready)
-        return index == PlayRow ? 0.714f : index == PracticeRow ? 0.415f :
+        return index == PlayRow || index == SearchRow ? 0.714f : index == PracticeRow ? 0.415f :
                index == BackRow ? 0.395f : index == ScoresRow ? 0.395f : 0.415f;
     if (page == Page::Home) return index == ArcadeRow ? 0.526f : index == 3 ? 0.345f : 0.72f;
     return page == Page::Results ? 0.56f : 1.10f;
@@ -465,6 +474,7 @@ float Game::rowWidth(int index) const
 
 float Game::rowY(int index) const
 {
+    if (page == Page::Browser) return browser.keys[index].y;
     if (page == Page::Home && index == ArcadeRow) return -0.319f;
     if (page == Page::Home) return index==0 ? 0.325f : 0.262f-index*0.193f;
     float top = 0.15f;
@@ -478,6 +488,7 @@ float Game::rowY(int index) const
     if (page == Page::Comfort) return 0.20f - index*0.163f;
     if (page == Page::Ready)
     {
+        if (index == SearchRow) return 0.552f;
         if (index >= FirstLaser && index < BackRow) return 0.378f-(index-FirstLaser)*0.151f;
         return index == ScoresRow ? -0.184f : -0.532f;
     }
@@ -488,12 +499,14 @@ float Game::rowY(int index) const
 
 float Game::rowHalfHeight(int index) const
 {
+    if (page == Page::Browser) return browser.keys[index].height/2;
     if (page == Page::Home && index==0) return 0.107f;
     if (page == Page::Practice) return index == 0 ? 0.146f : 0.092f;
     if (page == Page::Speed && index == 0) return 0.101f;
     if (page == Page::Controller) return 0.064f;
     if (page == Page::Ready)
     {
+        if (index == SearchRow) return 0.081f;
         if (index >= FirstLaser && index < BackRow) return 0.061f;
         return index == PlayRow ? 0.088f : index == ScoresRow ? 0.049f : 0.068f;
     }
@@ -545,7 +558,7 @@ Game::Stick Game::stickStep()
     }
     // Analog settings and practice sliders repeat horizontally. Keep fractional
     // time across frames, but never queue a burst of steps after a stalled frame.
-    const bool repeats = (page == Page::Practice && selected < 2) ||
+    const bool repeats = page == Page::Browser || (page == Page::Practice && selected < 2) ||
                          (page == Page::Controller && (selected == 2 || selected == 3));
     if (!vertical && !repeats) return Stick::Idle;
     constexpr float interval = 0.13f;
@@ -599,6 +612,15 @@ void Game::show(Page next)
     }
     else if (next == Page::Settings && page == Page::Controller) selected = 8;
     else if (next == Page::Settings && page == Page::Cabinet) selected = 7;
+    else if (next == Page::Browser)
+    {
+        auto song = chart.song;
+        song.best = settings.best;
+        song.plays = int(scores.size());
+        song.clears = clears;
+        browser.open({song});
+        selected = browser.matches.empty() ? SongBrowser::Clear : SongBrowser::Result;
+    }
     else if (next == Page::Scores)
     {
         scoreIndex = 0;
@@ -878,8 +900,18 @@ void Game::activate(bool pointer)
         else if (selected == 2) { practice = true; start(); }
         else show(Page::Ready);
         break;
+    case Page::Browser:
+        if (selected==SongBrowser::Back || selected==SongBrowser::Result) show(Page::Ready);
+        else
+        {
+            browser.press(selected);
+            cue=MenuCue::Change;
+            activationFeedback=1;
+        }
+        break;
     case Page::Ready:
-        if (selected == PracticeRow) show(Page::Practice);
+        if (selected == SearchRow) show(Page::Browser);
+        else if (selected == PracticeRow) show(Page::Practice);
         else if (selected == BackRow) show(Page::Home);
         else if (selected == ScoresRow) show(Page::Scores);
         else if (selected >= FirstLaser && selected < BackRow) chooseMode(Mode(selected-FirstLaser));
@@ -965,6 +997,8 @@ void Game::updateTutorial(float seconds)
 
 void Game::suspend()
 {
+    pulse = {};
+    centered = false;
     scrubbing = false;
     if (page == Page::Playing || page == Page::Speed) show(Page::Paused);
     else if (page == Page::Comfort) show(Page::Settings);
@@ -1028,7 +1062,7 @@ void Game::update(const Input& next, float audioSeconds)
         }
         readGamepad();
     }
-    if ((page == Page::Ready || page == Page::Scores) && std::abs(input.rightScroll) > std::abs(input.scroll))
+    if ((page == Page::Ready || page == Page::Scores || page == Page::Browser) && std::abs(input.rightScroll) > std::abs(input.scroll))
         input.scroll = input.rightScroll;
     if (tutorial && page == Page::Playing) updateTutorial(audioSeconds-settings.offsetMs*0.001f);
     const bool left = handReady(0), right = handReady(1);
@@ -1167,6 +1201,7 @@ void Game::update(const Input& next, float audioSeconds)
     if (buttonsReady && page == Page::Ready && !padLasers() && input.down[Input::X] && !previous.down[Input::X])
     {
         selectRow(0);
+        pulse[0] = 0.16f;
         adjust(4,1);
         resetStick();
         ray = false;
@@ -1182,7 +1217,7 @@ void Game::update(const Input& next, float audioSeconds)
             if (tracked) show(Page::Playing);
         }
         else if (page == Page::Timing || page == Page::Comfort || page == Page::Cabinet || page == Page::Controller) show(Page::Settings);
-        else if (page == Page::Practice || page == Page::Results || page == Page::Scores) show(Page::Ready);
+        else if (page == Page::Browser || page == Page::Practice || page == Page::Results || page == Page::Scores) show(Page::Ready);
         else if (page != Page::Home) show(Page::Home);
         return;
     }
@@ -1193,9 +1228,10 @@ void Game::update(const Input& next, float audioSeconds)
     const bool pointing = useRight && input.pointing;
     const bool trigger = pointing && input.down[Input::RightTrigger] && !previous.down[Input::RightTrigger];
     auto pointAtRow = [&] {
-        const int count = static_cast<int>(choices().size());
+        const int count = page==Page::Browser ? int(browser.keys.size()) : int(choices().size());
         for (int i = 0; i < count; ++i)
         {
+            if (page==Page::Browser && !browser.enabled(i)) continue;
             if (std::abs(input.cursor.y-rowY(i)) > rowHalfHeight(i)) continue;
             if (modeRow(i) ? pointedMode() < 0 : std::abs(input.cursor.x-rowX(i)) > rowWidth(i)/2) continue;
             selectRow(i);
@@ -1209,11 +1245,19 @@ void Game::update(const Input& next, float audioSeconds)
         if (trigger && page == Page::Scores && hoveredScore() >= 0)
         {
             browseScore(hoveredScore()-scoreIndex);
+            pulse[1] = 0.16f;
             armed = false;
             return;
         }
         const bool clicked = trigger && pointAtRow();
-        if (clicked || confirm) activate(clicked);
+        if ((clicked || confirm) && enabled(selected))
+        {
+            // Only physical Touch presses get a click. A bound gamepad also
+            // synthesizes A for menu navigation, but has no Touch actuator.
+            if (clicked || next.down[Input::A]) pulse[1] = 0.16f;
+            else if (recovering && next.down[Input::X]) pulse[0] = 0.16f;
+            activate(clicked);
+        }
         return;
     }
 
@@ -1222,7 +1266,13 @@ void Game::update(const Input& next, float audioSeconds)
     {
         ray = false;
         lastStickCursor = input.cursor;
-        if (page == Page::Scores && (step == Stick::Up || step == Stick::Down))
+        if (page == Page::Browser && step != Stick::Idle)
+        {
+            const int dx = int(step==Stick::Right)-int(step==Stick::Left);
+            const int dy = int(step==Stick::Up)-int(step==Stick::Down);
+            selectRow(browser.neighbor(selected,dx,dy));
+        }
+        else if (page == Page::Scores && (step == Stick::Up || step == Stick::Down))
             browseScore(step == Stick::Down ? 1 : -1);
         else if (step == Stick::Up || step == Stick::Down ||
                  ((page == Page::Scores || page == Page::Results) && (step == Stick::Left || step == Stick::Right)))

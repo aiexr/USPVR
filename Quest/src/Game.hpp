@@ -1,5 +1,6 @@
 #pragma once
 #include "Gamepad.hpp"
+#include "SongBrowser.hpp"
 
 #include <algorithm>
 #include <array>
@@ -52,6 +53,7 @@ inline constexpr char bundledChartId[] = "elise-v1";
 struct Chart
 {
     std::string id;
+    SongInfo song;
     static constexpr int FullBars = 25;
     std::shared_ptr<Beatmap> full;
     float duration = FullBars * 4 * Beat;
@@ -138,7 +140,7 @@ private:
     size_t cursor = 0;
 };
 
-enum class Page { Home, Scores, Settings, Ready, Playing, Paused, Results, Quit, Timing, Metronome, Comfort, Cabinet, Controller, Speed, Practice };
+enum class Page { Home, Scores, Settings, Ready, Playing, Paused, Results, Quit, Timing, Metronome, Comfort, Cabinet, Controller, Speed, Practice, Browser };
 // Existing mode numbers are stored in Quest settings.
 enum class Mode { Wrist, Dial, Arc, Point, Knob };
 constexpr const char* ModeNames[] = {"Wrist", "Dial", "Arc", "Point", "Knob"};
@@ -305,7 +307,8 @@ public:
     int noteSpeed() const;
     float ahead() const { return 1.65f * 100 / (page == Page::Speed ? previewSpeed : noteSpeed()); }
     static constexpr int ArcadeRow = 4;
-    enum ChartRow { PlayRow, FirstLaser, BackRow = FirstLaser+ModeCount, PracticeRow, ScoresRow };
+    enum ChartRow { PlayRow, FirstLaser, BackRow = FirstLaser+ModeCount, PracticeRow, ScoresRow, SearchRow };
+    SongBrowser browser;
     static constexpr float HomeLogoX = -0.42f;
     bool arcadeVisible() const { return settings.arcade != (fadeRemaining > FadeHalf); }
     uint8_t blackout() const;

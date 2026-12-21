@@ -3,6 +3,7 @@
 #include <Scoring.hpp>
 #include <Gauge.hpp>
 #include <stdexcept>
+#include <cstdlib>
 
 namespace vr
 {
@@ -33,6 +34,8 @@ Chart parseChart(const std::string& source, const std::string& id)
     Chart chart;
     chart.id = id;
     chart.full = readMap(source,Chart::FullBars);
+    const auto& info = chart.full->GetMapSettings();
+    chart.song = {info.title.c_str(),info.artist.c_str(),info.level,std::atoi(info.bpm.c_str())};
     for (const auto& state : chart.full->GetObjectStates())
     {
         const MultiObjectState* obj = *state;
@@ -301,13 +304,13 @@ void Game::tick()
         hits[lane].held = buttons[lane] && usc.IsObjectHeld(lane);
     for (int h = 0; h < 2; ++h)
     {
-        pulse[h] = std::max(pulse[h],session->pulses[h]);
+        if (!padButtons()) pulse[h] = std::max(pulse[h],session->pulses[h]);
         // Only button hits leave sparks. Laser feedback follows USC contact
         // on this frame, never the previous capture or a recenter pulse.
         if (session->pulses[h]) hitTime[h] = time;
         lasers[h] = usc.laserPositions[h]*2-1;
         const bool held = usc.IsLaserHeld(h);
-        if (held && !onPath[h]) pulse[h] = std::max(pulse[h],0.25f);
+        if (!padLasers() && held && !onPath[h]) pulse[h] = std::max(pulse[h],0.25f);
         onPath[h] = held;
     }
     effects = {};
