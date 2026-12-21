@@ -342,27 +342,27 @@ static void menuComfortTests(const Chart& chart)
         require(game.page == Page::Home,"scaled Settings Back remains clickable");
         const float scale = percent/100.f, depth = cm/100.f;
         const float x = game.rowX()+game.rowWidth()/2-0.002f;
-        const float y = game.rowY(2)+game.rowHalfHeight(2)-0.002f;
+        const float y = game.rowY(2);
         auto in = point(x,y);
         game.update(in,0);
         game.update(in,0);
         require(game.selected == 2 && std::abs(game.input.cursor.x-x)<0.00001f &&
-                std::abs(game.input.cursor.y-y)<0.00001f,"off-axis ray hits the visible corner");
+                std::abs(game.input.cursor.y-y)<0.00001f,"off-axis ray hits the visible right edge");
         scene.draw(game);
-        bool panelSeen = false, rowSeen = false;
+        bool logoSeen = false, rowSeen = false;
         for (const auto& v : scene.vertices)
         {
             const auto p = v.position;
             if (v.u >= 0) require(p.z == -depth,"glyphs share the menu plane");
             if (p.z != -depth) continue;
-            panelSeen |= std::abs(p.x-0.93f*scale)<0.00001f && std::abs(p.y-0.70f*scale)<0.00001f;
-            rowSeen |= std::abs(p.x-(x+0.002f)*scale)<0.00001f && std::abs(p.y-(y+0.002f)*scale)<0.00001f;
+            logoSeen |= p.x < -0.70f*scale && p.y > 0.1f*scale;
+            rowSeen |= std::abs(p.x-(x+0.002f)*scale)<0.00001f && std::abs(p.y-y*scale)<game.rowHalfHeight(2)*scale;
             // Both eyes, 70 mm IPD, a small lean and an 80 x 70 degree view.
             for (float eye : {-0.035f,0.035f})
                 require(std::abs(p.x-eye-0.07f)<(depth-0.08f)*0.8391f &&
                         std::abs(p.y+0.06f)<(depth-0.08f)*0.7002f,"menu within both eye frusta");
         }
-        require(panelSeen && rowSeen,"panel and row geometry follow the saved layout");
+        require(logoSeen && rowSeen,"logo and row geometry follow the saved layout");
         auto miss = point(x+0.01f,y);
         miss.down[Input::RightTrigger] = true;
         game.update(miss,0);
@@ -403,9 +403,22 @@ static void songCards(const Chart& chart)
         game.update(in,0);
         require(game.page == Page::Ready && game.full == (row == 1),"card opens the matching chart");
         text = visibleText();
-        require(text.find(row ? "Fullmix/50sec/Buttons+twolasers" : "Practice/18sec/Buttonsonly") != std::string::npos &&
-                text.find(row ? "StartFullmix" : "StartPractice") != std::string::npos,
-                "ready summary and Start identify the committed chart");
+        require(text.find(row ? "FullmixButtons+twolasers50sec" : "PracticeButtonsonly18sec") != std::string::npos &&
+                text.find("Play") != std::string::npos,
+                "ready summary identifies the committed chart beside Play");
+        auto click = rest();
+        click.pointing = true;
+        for (int side : {1,-1})
+        {
+            click.cursor = {Game::SpeedX+side*Game::SpeedStep,Game::SpeedY,PanelZ};
+            click.down[Input::RightTrigger] = false;
+            game.update(click,0);
+            click.down[Input::RightTrigger] = true;
+            game.update(click,0);
+            game.update(click,0);
+            require(game.settings.speed == (side == 1 ? 110 : 100) && game.page == Page::Ready,
+                    "one speed step per trigger press without starting the song");
+        }
         step(game,0,true);
         require(game.page == Page::Songs && game.selected == row,"Back retains the chosen card");
     }
@@ -433,7 +446,7 @@ static void menuFocus(const Chart& chart)
     step(game,0,true);
     require(game.page == Page::Songs && game.selected == 1,"B restores Full mix");
     step(game);
-    aim(game,3);
+    aim(game,3,game.rowX(3));
     require(game.page == Page::Songs && game.selected == 1,"Ready Back restores Full mix");
     step(game);
     step(game);
@@ -592,7 +605,7 @@ static void modeSelectionTests(const Chart& chart)
     step(game,0,true);
     aim(game,0);
     aim(game,1);
-    require(game.page == Page::Ready && game.full && drawText(scene,game).find("Laser:Knob") != std::string::npos,
+    require(game.page == Page::Ready && game.full && drawText(scene,game).find("tabletop") != std::string::npos,
             "Ready immediately identifies the mode from Settings");
     aim(game,1,Game::modeX(int(Mode::Point)));
     in = rest();
@@ -661,19 +674,21 @@ static void centerTests(const Chart& chart, int hz)
     require(game.centered && game.pulse[0] > 0 && game.pulse[1] > 0 && notice(),
             "right stick confirms both hands on the click frame");
     const auto line = TrackLayout(game).deck(0,0);
+    // In setup the two live markers stay in the preview strip, even when
+    // hands are at different heights. The physical deck takes over in play.
     for (int h = 0; h < 2; ++h)
     {
         bool found = false;
         for (const auto& v : scene.vertices)
         {
-            if (v.a != 190 || v.r != (h ? 255 : 84)) continue;
             const auto p = v.position;
-            require(std::abs(p.z-line.z)<0.00001f &&
-                    std::hypot(p.x-in.hands[h].x,p.y-line.y) < 0.027f,
-                    "uneven Arc hands align with the common preview strike line");
-            found = true;
+            if (v.a != 255 || v.r != (h ? 255 : 84) || v.g != (h ? 101 : 235)) continue;
+            if (p.z != game.menuLayout().z() || p.y > -0.22f || p.y < -0.37f) continue;
+            const float scale = game.menuLayout().scale();
+            const float distance = std::hypot(p.x/scale-(h ? 0.64f : -0.64f),p.y/scale+0.33f);
+            if (std::abs(distance-0.033f) < 0.0001f) found = true;
         }
-        require(found,"both recentered hand markers visible");
+        require(found,"both recentered markers visible within the scaled preview");
     }
     for (int i = 0; i < hz; ++i)
     {
@@ -722,7 +737,7 @@ static void rehearsalTests(const Chart& chart)
     step(game);
     step(game,-1);
     step(game);
-    aim(game,2);
+    aim(game,2,game.rowX(2));
     require(game.page == Page::Rehearsal && game.full,"rehearsal enters from Ready without starting Full mix");
     Input in = rest();
     in.frameSeconds = 1.f/100;
@@ -942,6 +957,8 @@ static void hudTests(const Chart& chart, bool full)
     in.down[Input::LeftGrip] = true;
     game.update(in,2.f);
     auto text = drawText(scene,game);
+    require(text.find("LGLTRTRG") == std::string::npos && text.find("XFX") == std::string::npos &&
+            text.find("AFX") == std::string::npos,"button legends stay off the highway");
     require(text.find("SCORE") != std::string::npos && text.find("COMBO1CRITICAL") != std::string::npos &&
             text.find("GAUGE") != std::string::npos,"first judgment shares the HUD with labeled score, combo and gauge");
     game.update(rest(),2.2f);
@@ -2000,6 +2017,7 @@ int main()
     // The stage stays fixed while the player leans forward and looks down.
     // Both dial rings must remain visible without moving the physical input.
     Game close(chart);
+    step(close);
     step(close);
     step(close);
     auto near = rest();

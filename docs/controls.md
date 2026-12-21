@@ -16,10 +16,10 @@ Reverse the stick to change direction immediately. Let it return to center after
 
 ## Start with Practice
 
-Try **How to play** to see all six controls light up without scoring. Tap the outlined keys, hold until the bar fills, or press a pair together for a chord. Release all buttons to advance. Flick the left stick left or right to switch exercises, up to repeat, or down to open **Practice** on **Get ready**. Press **B** to return home.
+Try **How to play** to see all six controls light up without scoring. Tap the outlined keys, hold until the bar fills, or press a pair together for a chord. Release all buttons to advance. Flick the left stick left or right to switch exercises, up to repeat, or down to open **Practice** on the song screen. Press **B** to return home.
 
 1. Choose **Play → Practice** for an 18-second button-only run, including the count-in. There are no lasers in Practice.
-2. On **Get ready**, check for **Practice / 18 sec / Buttons only**. Rest both hands comfortably and select **Start Practice**.
+2. Check that **Practice** is selected, rest both hands comfortably and choose **Play**.
 3. Watch the four-beat countdown above the lanes. The last count turns cyan. Press **left grip** when the first note reaches the white line, then follow the remaining notes.
 
 The four main lanes are arranged from left to right. Gold notes use the FX buttons.
@@ -34,20 +34,22 @@ Hold long notes through the end. Above the lanes, your score is on the left, com
 
 From the Practice results, choose **Song select → Full mix** for the 50-second *Afterglow* chart. From the home menu, choose **Play → Full mix**.
 
-1. On **Get ready**, aim at a laser mode and pull the right trigger, or press **X** to cycle through the five modes. The filled tile marks the active mode. The preview bars show your left controller in cyan and your right in pink.
-2. Try the movements described below. Check for **Full mix / 50 sec / Buttons + two lasers**, rest your hands comfortably and select **Start Full mix**.
+1. On the song screen, aim at a laser mode and pull the right trigger, or press **X** to cycle through the five modes. The filled tile marks the active mode. The preview rings show your left controller in cyan and your right in pink.
+2. Try the movements described below. Rest your hands comfortably and select **Play**.
 3. Play the opening buttons after the four-beat count-in. The first lasers arrive at **18 seconds**. Follow cyan with your left hand and pink with your right.
 4. At **34 seconds**, watch for buttons and lasers together. Keep tracing while you hit the notes.
 
+<img src="images/ready.png" width="680" alt="Afterglow with Full mix and Arc selected">
+
 ## Rehearse before starting
 
-On **Get ready** for either chart, choose **Rehearse lasers**. Match the cyan left dot and pink right dot to their rings. Start with the left hand, then the right, then reverse both together. The eight-second exercise has no score and doesn't start the song.
+On either song screen, choose **Rehearse lasers**. Match the cyan left dot and pink right dot to their rings. Start with the left hand, then the right, then reverse both together. The eight-second exercise has no score and doesn't start the song.
 
-Press **A** to repeat at any time, **X** to try the next mode, or **B** to return to **Get ready** with the same chart and mode. Click either stick to center your hands. Practice itself remains buttons only.
+Press **A** to repeat at any time, **X** to try the next mode, or **B** to return to the song screen with the same chart and mode. Click either stick to center your hands. Practice itself remains buttons only.
 
 ## Laser controls
 
-**Settings** and **Get ready** share the same mode. Highlight the row of five tiles and press **A** to cycle, or point and select a tile directly. In **Settings**, you can also flick the left stick sideways on that row. In Practice, the lasers are for preview and rehearsal only.
+**Settings** and the song screen share the same mode. Highlight the row of five tiles and press **A** to cycle, or point and select a tile directly. In **Settings**, you can also flick the left stick sideways on that row. In Practice, the lasers are for preview and rehearsal only.
 
 - **Wrist** maps each wrist angle to an absolute position. Roll back to neutral to return to the center.
 - **Dial** uses the direction and amount of each wrist roll with USC's knob assist. You can keep rolling past the preview edge.
@@ -63,7 +65,7 @@ To change where you aim, choose **Settings**, select the **Point** tile, then fl
 
 Open **Settings → Menu comfort** to preview the menus from your seated or standing position. Select **Distance** (145–195 cm) or **Scale** (90–110%), then flick the left stick sideways or point at **−** or **+** and pull the right trigger. **Save** keeps the preview. **Cancel** or **B** restores the previous view. **Reset preview** returns to 165 cm and 100% until you save or cancel. These controls do not move the note highway.
 
-Rest both hands comfortably and **click either thumbstick** or press **Y** once. Both controllers pulse and **Hands centered** appears briefly with a cyan and pink bar. This works in Get ready, laser rehearsal, during play and while paused. The song and score carry on without restarting.
+Rest both hands comfortably and **click either thumbstick** or press **Y** once. Both controllers pulse and **Hands centered** appears briefly with a cyan and pink bar. This works on the song screen, in laser rehearsal, during play and while paused. The song and score carry on without restarting.
 
 Arc aligns both hands to the same strike line. Point keeps your aim and selected laser height. Centering does not move the menus or change your laser mode. Start preserves a center you set in the preview.
 
@@ -71,7 +73,7 @@ If controller tracking drops, the song pauses with your score and combo intact. 
 
 With just one controller tracked, you can still choose **Restart** or **Song select**. Use the right pointer and trigger, or the left stick and **X**.
 
-Flick the left stick sideways on **Get ready** or **Paused** to adjust note speed from 50% to 250%. The audio and judgment windows stay fixed.
+Flick the left stick sideways on the song screen or while paused to adjust note speed from 50% to 250%. You can also point at the arrows beside **Note speed** on the song screen and pull the right trigger. The audio and judgment windows stay fixed.
 
 **Settings** also controls wrist range, dead zone and laser mode.
 

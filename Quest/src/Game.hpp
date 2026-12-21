@@ -188,6 +188,7 @@ public:
     int selected = 0;
     // Normalized, one-shot menu accents. Neither controls input or song time.
     float focusFeedback = 1, activationFeedback = 0;
+    float menuTime = 0;
     bool full = false;
     bool ray = false;
     bool centered = false;
@@ -224,8 +225,10 @@ public:
     static constexpr float ModeWidth = 1.60f / ModeCount, TileWidth = ModeWidth-0.012f;
     static constexpr float modeX(int i) { return (i-(ModeCount-1)*0.5f)*ModeWidth; }
     int pointedMode() const;
-    float rowX() const { return page == Page::Home ? 0.415f : 0.f; }
-    float rowWidth() const { return page == Page::Home ? 0.72f : page == Page::Songs ? 1.32f : 1.10f; }
+    static constexpr float SpeedX = 0.596f, SpeedY = -0.015f, SpeedStep = 0.155f;
+    int pointedSpeed() const;
+    float rowX(int index = 0) const;
+    float rowWidth(int index = 0) const;
     void update(const Input& next, float audioSeconds);
     void suspend();
 

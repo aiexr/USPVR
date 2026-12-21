@@ -1,6 +1,7 @@
 #pragma once
 #include "Game.hpp"
 #include <cstdint>
+#include <string_view>
 
 namespace vr
 {
@@ -31,6 +32,8 @@ private:
     void quad(Point a, Point b, Point c, Point d, unsigned color, uint8_t alpha = 255);
     void ring(Point center, float radius, float width, unsigned color, uint8_t alpha, float aspect = 1.f);
     void modeIcon(Mode mode, float x, float y, unsigned color);
+    void walls(float seconds);
+    void skyline(float seconds);
     void backdrop(const Game& game);
     void trails(const Game& game, const TrackLayout& layout);
     void captureMark(Point target, float width, const Sweep& sweep, bool rightSide, Mode mode);
@@ -42,6 +45,13 @@ private:
     void countIn(const Game& game);
     void hud(const Game& game, bool counting);
     void highway(const Game& game);
+    void rounded(float x, float y, float width, float height, float radius, unsigned color);
+    void cover();
+    void modePicker(const Game& game, int row);
+    void readyMenu(const Game& game);
+    void menuText(float x, float y, float size, std::string_view line, unsigned color,
+                  float width = 1.60f, float align = 0.5f);
+    void pointer(const Input& input);
     void menu(const Game& game);
 };
 }

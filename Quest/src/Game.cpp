@@ -277,7 +277,7 @@ std::vector<std::string> Game::choices() const
     case Page::Timing:
         if (timing.hasPreview()) return {"Apply offset", "Try again", "Cancel"};
         return {timing.state == TimingExercise::Intro ? "Start metronome" : "Try again", "Reset to zero", "Cancel"};
-    case Page::Ready: return {std::string("Start ") + Chart::name(full),
+    case Page::Ready: return {"Play",
                               std::string(full ? "Laser mode    " : "Laser preview    ") + settings.modeName(),
                               "Rehearse lasers", "Back"};
     case Page::Paused: return {ready() ? "Resume" : "Resume unavailable", "Restart", "Song select"};
@@ -286,12 +286,28 @@ std::vector<std::string> Game::choices() const
     }
 }
 
+// The song action sits beside the cover. Back and rehearsal share a footer.
+// Use the same panel coordinates for drawing and controller hit testing.
+float Game::rowX(int index) const
+{
+    if (page == Page::Ready)
+        return index == 0 ? 0.238f : index == 2 ? 0.564f : index == 3 ? -0.668f : 0.f;
+    return page == Page::Home ? 0.415f : 0.f;
+}
+
+float Game::rowWidth(int index) const
+{
+    if (page == Page::Ready)
+        return index == 0 ? 1.11f : index == 2 ? 0.55f : index == 3 ? 0.342f : ModeWidth*ModeCount;
+    return page == Page::Home ? 0.72f : page == Page::Songs ? 1.32f : 1.10f;
+}
+
 float Game::rowY(int index) const
 {
     float top = page == Page::Home ? 0.26f : 0.15f;
     if (page == Page::Settings) return 0.275f - index*0.129f;
     if (page == Page::Comfort) return 0.20f - index*0.163f;
-    if (page == Page::Ready) return -0.070f - index*0.14f;
+    if (page == Page::Ready) return index == 0 ? 0.23f : index == 1 ? -0.143f : -0.54f;
     if (page == Page::Results || page == Page::Timing) top = -0.08f;
     if (page == Page::Songs) return 0.19f - index*0.235f;
     return top - index * 0.175f;
@@ -300,8 +316,16 @@ float Game::rowY(int index) const
 float Game::rowHalfHeight(int index) const
 {
     if (page == Page::Songs && index < 2) return 0.10f;
-    if (page == Page::Ready) return 0.060f;
+    if (page == Page::Ready) return index == 0 ? 0.078f : 0.062f;
     return page == Page::Settings ? 0.056f : 0.073f;
+}
+
+int Game::pointedSpeed() const
+{
+    if (page != Page::Ready || !input.pointing || std::abs(input.cursor.y-SpeedY) > 0.053f) return 0;
+    const float dx = input.cursor.x-SpeedX;
+    if (std::abs(std::abs(dx)-SpeedStep) > 0.051f) return 0;
+    return dx < 0 ? -1 : 1;
 }
 
 int Game::pointedMode() const
@@ -706,6 +730,7 @@ void Game::suspend()
 
 void Game::update(const Input& next, float audioSeconds)
 {
+    if (page != Page::Playing) menuTime += std::clamp(next.frameSeconds,0.f,0.1f);
     pulse = {};
     const bool hadLeft = handReady(0), hadRight = handReady(1);
     Input previous = input;
@@ -849,13 +874,11 @@ void Game::update(const Input& next, float audioSeconds)
     const bool pointing = useRight && input.pointing;
     const bool trigger = pointing && input.down[Input::RightTrigger] && !previous.down[Input::RightTrigger];
     auto pointAtRow = [&] {
-        const bool outside = std::abs(input.cursor.x-rowX()) > rowWidth()/2;
-        if (outside && page != Page::Ready && page != Page::Settings) return false;
         const int count = static_cast<int>(choices().size());
         for (int i = 0; i < count; ++i)
         {
             if (std::abs(input.cursor.y-rowY(i)) > rowHalfHeight(i)) continue;
-            if (modeRow(i) ? pointedMode() < 0 : outside) return false;
+            if (modeRow(i) ? pointedMode() < 0 : std::abs(input.cursor.x-rowX(i)) > rowWidth(i)/2) continue;
             selectRow(i);
             return true;
         }
@@ -864,6 +887,12 @@ void Game::update(const Input& next, float audioSeconds)
     if (buttonsReady && (confirm || trigger))
     {
         resetStick();
+        if (trigger && pointedSpeed())
+        {
+            armed = false;
+            adjust(0,pointedSpeed());
+            return;
+        }
         const bool clicked = trigger && pointAtRow();
         if (clicked || confirm) activate(clicked);
         return;

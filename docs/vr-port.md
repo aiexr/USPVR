@@ -10,7 +10,7 @@ Run from the repo root on macOS or Ubuntu with a C++ compiler, CMake 3.18+, Pyth
 ./Quest/build-apk.sh
 ```
 
-The output is `Quest/build/USC-VR.apk`, package `dev.uscvr.rhythm`. The build targets arm64, Android API 34 with minimum 32, and [Meta's supported Khronos loader path](https://developers.meta.com/vr/documentation/native/android/mobile-openxr/). The local test build uses the Android debug key, falling back to a generated test key in the ignored build directory. Keep the same key for in-place updates.
+The output is `Quest/build/USC-VR.apk`, package `dev.uscvr.rhythm`. The build targets arm64, Android API 34 with minimum 32, and [Meta's supported Khronos loader path](https://developers.meta.com/vr/documentation/native/android/mobile-openxr/). The local test build uses the Android debug key, falling back to a generated test key in the ignored build directory. Keep the same key for in-place updates. GitHub test builds may use different keys. If Android rejects an update because the signatures differ, uninstalling the previous build erases local settings and scores.
 
 [SideQuest Desktop](https://sidequestvr.com/setup-howto) can install a local APK. A public listing requires separate distribution and review. This repo contains no release key or published app link. The APK includes USC's MIT notice, OpenXR and Android notices, and the license for the glyphs baked from the repository's Noto Sans font. The music is synthesized locally from `Quest/src/Music.cpp`. No desktop skin, commercial recordings, external song packs or third-party game branding are packaged.
 
@@ -20,7 +20,7 @@ Run `python3 Quest/package-source.py` to produce `Quest/build/USC-VR-source.zip`
 
 For a release candidate, set `USCVR_KEYSTORE` to the absolute path of a keystore outside the checkout and `USCVR_KEY_ALIAS` to the signing alias. Run `./Quest/build-apk.sh --release` and enter passwords at the prompts. Only use a newly verified `Quest/build/USC-VR-release.apk` from a successful build. Protect and back up the signing key. Keep the application ID and signing identity stable and increase versionCode before each update. See [Android signing](https://developer.android.com/studio/publish/app-signing).
 
-The build compares the pinned notices with the SDK and checks the packaged files, signature and ZIP alignment. Review license changes with every dependency upgrade. Verify on a real headset before distribution. The screenshots in the README use the game scene, font atlas and shaders with a desktop OpenGL profile and simulated controller poses.
+The build compares the pinned notices with the SDK and checks the packaged files, signature and ZIP alignment. Review license changes with every dependency upgrade. Verify on a real headset before distribution. The screenshots in the README and controls guide use the game scene, font atlas and shaders with a desktop OpenGL profile and simulated controller poses.
 
 ## Engine and platform boundary
 

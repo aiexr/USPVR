@@ -80,10 +80,85 @@ void Scene::ring(Point p, float radius, float width, unsigned color, uint8_t alp
     }
 }
 
+// Each wall section starts beyond the chart, then accelerates past the player.
+// Derive positions from playback time so a pause or missed frame cannot add drift.
+void Scene::walls(float seconds)
+{
+    constexpr int sections = 8;
+    const float phase = seconds/(2*Beat);
+    for (int h = 0; h < 2; ++h)
+    {
+        const float side = h ? 1.f : -1.f;
+        const unsigned light = handColor[h];
+        for (int i = 0; i < sections; ++i)
+        {
+            const float cycle = phase + float(i)/sections;
+            const float t = cycle - std::floor(cycle);
+            const float z = -13.f + 3.f*t + 10.5f*t*t;
+            const float length = (3.f+21.f*t)/sections;
+            const float fade = std::min(1.f,5.f*t);
+            // Raked fins and inset light strips recede on both sides of the deck.
+            auto p = [=](float along, float y) -> Point {
+                const float depth = z - along*length;
+                return {side*(1.23f-0.10f*depth+0.19f*std::abs(y)),y,depth};
+            };
+            auto band = [&](float a, float b, float lo, float hi, unsigned color, int alpha) {
+                quad(p(a,lo),p(b,lo),p(b,hi),p(a,hi),color,uint8_t(alpha*fade));
+            };
+            for (float edge : {-1.55f,2.3f})
+            {
+                band(0,0.91f,0,edge,h ? 0x351741 : 0x122851,208);
+                band(0,0.075f,0,edge,light,80);
+                band(0,0.018f,0,edge,light,183);
+                band(0,0.88f,edge*0.69f,edge*0.715f,light,172);
+                band(0.05f,0.81f,edge*0.64f,edge*0.65f,light,82);
+            }
+            const float y = 0.26f*(i%4-1.5f);
+            band(0,0.9f,y-0.036f,y+0.036f,light,75);
+            band(0,0.6f,y-0.012f,y+0.012f,light,218);
+        }
+    }
+}
+
+void Scene::skyline(float seconds)
+{
+    // Two depths of buildings, slowly cycling window lights and passing traffic.
+    for (int layer = 0; layer < 2; ++layer)
+    {
+        const float z = layer ? -5.f : -7.5f;
+        for (int i = -24; i <= 24; ++i)
+        {
+            const float x = (i+layer*0.5f)*0.43f;
+            const float top = -0.9f+float((i*i*7+111+i*3+layer*5)%17)*(layer ? 0.067f : 0.116f);
+            const unsigned light = x < 0 ? cyan : pink;
+            quad({x,-1.5f,z},{x+0.4f,-1.5f,z},{x+0.4f,top,z},{x,top,z},layer ? 0x111631 : 0x2c2053);
+            quad({x,top,z},{x+0.4f,top,z},{x+0.4f,top-0.014f,z},{x,top-0.014f,z},light,94);
+            for (int j = 0; j < 5; ++j)
+            {
+                const float l = x+0.04f+0.09f*((i*i+j)%3), y = top-0.1f-j*0.11f;
+                if (y < -1.45f) break;
+                quad({l,y,z},{l+0.094f,y,z},{l+0.094f,y-0.026f,z},{l,y-0.026f,z},light,
+                     uint8_t(62+44*std::sin(seconds*0.9f+i*35.f+j*17.f)));
+            }
+        }
+        for (int i = 0; i < 4; ++i)
+        {
+            const float dir = i%2 ? 1.f : -1.f;
+            const float x = dir*(std::fmod(seconds*(1.f+0.19f*i)+i*5+layer*3,20.f)-10.f);
+            const float y = 0.33f+i*0.35f;
+            for (int j = 0; j < 6; ++j)
+            {
+                const float a = x-dir*j*0.087f, b = a-dir*0.087f;
+                quad({a,y,z},{b,y,z},{b,y+0.014f,z},{a,y+0.014f,z},i%2 ? cyan : pink,uint8_t(180-j*32));
+            }
+        }
+    }
+}
+
 void Scene::backdrop(const Game& game)
 {
     // A stationary horizon lets the player turn without moving the stage.
-    const float beat = std::exp(-7*std::fmod(std::max(0.f,game.time),Beat));
+    const bool playing = game.page == Page::Playing;
     for (int i = 0; i < 44; ++i)
     {
         float y = -1.7f+i*0.13f;
@@ -108,13 +183,8 @@ void Scene::backdrop(const Game& game)
         float z = -i*0.7f;
         quad({-10,-1.5f,z},{10,-1.5f,z},{10,-1.5f,z-0.008f},{-10,-1.5f,z-0.008f},0x3e4f9c,130);
     }
-    for (int h = 0; h < 2; ++h)
-        for (int i = 0; i < 32; ++i)
-        {
-            float x = (h ? 1 : -1)*(1.45f+0.125f*i);
-            float y = -0.95f+(0.52f+0.18f*beat)*std::sin(1.4f*i+game.time*3);
-            quad({x,-1.6f,-5},{x+0.08f,-1.6f,-5},{x+0.08f,y,-5},{x,y,-5},handColor[h],60);
-        }
+    if (playing) walls(std::max(0.f,game.time));
+    else skyline(game.menuTime);
 }
 
 static unsigned chartColor(bool full) { return full ? pink : cyan; }
@@ -124,14 +194,13 @@ static unsigned menuHighlight(const Game& game)
 {
     // Keep the selected row light enough for dark text even on the first
     // frame. Keep each chart's tint after the initial focus animation.
-    const bool chart = (game.page == Page::Songs && game.selected < 2) ||
-                       (game.page == Page::Ready && game.selected == 0);
+    const bool chart = game.page == Page::Songs && game.selected < 2;
     const bool pressed = game.activationFeedback > 0;
     const float t = pressed ? game.activationFeedback : game.focusFeedback;
     if (!chart && t == 0) return ice;
     const float ease = t*t*(3-2*t);
     const float amount = chart ? 0.20f + 0.28f*ease : ease*(pressed ? 0.65f : 0.48f);
-    const bool full = game.page == Page::Songs ? game.selected == 1 : game.full;
+    const bool full = game.selected == 1;
     const unsigned accent = chart ? chartColor(full) : pressed ? gold : cyan;
     auto channel = [&](int shift) {
         const float base = (ice >> shift) & 255;
@@ -154,8 +223,12 @@ void Scene::modeIcon(Mode mode, float x, float y, unsigned color)
         rect(x+0.012f,y+0.012f,0.013f,0.013f,color);
         break;
     case Mode::Arc:
-        for (int i = -4; i <= 4; ++i)
-            rect(x+i*0.009f,y-0.018f+0.0027f*i*i,0.009f,0.013f,color);
+        for (int i = -8; i < 8; ++i)
+        {
+            const float a = i*0.005f, b = (i+1)*0.005f;
+            const float l = 25*a*a-0.024f, r = 25*b*b-0.024f;
+            quad(p(a,l),p(b,r),p(b,r+0.011f),p(a,l+0.011f),color);
+        }
         break;
     case Mode::Point:
         ring(p(0,0),0.026f,0.006f,color,255);
@@ -182,30 +255,182 @@ void Scene::centerNotice(const Game& game, float y)
     rect(span/2,y-0.034f,span,0.006f,pink);
 }
 
+// Lay out menu text by glyph advances, not the number of padding spaces.
+void Scene::menuText(float x, float y, float size, std::string_view line, unsigned color,
+                     float width, float align)
+{
+    float units = 0;
+    for (unsigned char c : line)
+        if (c >= 32 && c < 128) units += advance[c-32]+2;
+    if (!units) return;
+    size = std::min(size,49*width/units);
+    drawRun(*this,x-align*units*(size/49),y,size,line,color,PanelZ);
+}
+
+void Scene::rounded(float x, float y, float w, float h, float r, unsigned color)
+{
+    const float dx = w/2-r, dy = h/2-r;
+    rect(x,y,w,2*dy,color);
+    for (float side : {-1.f,1.f})
+    {
+        Point a{x-w/2,y+side*dy,PanelZ}, b{x+w/2,a.y,PanelZ};
+        for (int i = 1; i <= 8; ++i)
+        {
+            const float angle = i*0.19634954f;
+            const float extent = dx+r*std::cos(angle), edge = y+side*(dy+r*std::sin(angle));
+            Point c{x+extent,edge,PanelZ}, d{x-extent,edge,PanelZ};
+            quad(a,b,c,d,color);
+            a = d;
+            b = c;
+        }
+    }
+}
+
+// A miniature version of the sunset stage for Afterglow.
+void Scene::cover()
+{
+    constexpr float x = -0.595f, y = 0.36f;
+    auto p = [](float u, float v) -> Point { return {x+u,y+v,PanelZ}; };
+    rounded(x,y,0.412f,0.412f,0.023f,0x462969);
+    for (int i = 0; i < 40; ++i)
+    {
+        float v = (i-19.5f)*0.006f;
+        float w = 2*std::sqrt(0.12f*0.12f-v*v);
+        rect(x,y+0.04f+v,w,i < 19 ? 0.004f : 0.0061f,0xff458e + i*0x300);
+    }
+    for (int i = 0; i < 20; ++i)
+    {
+        const float left = -0.2f+0.02f*i;
+        const float top = -0.056f+std::abs(left)*0.47f+0.035f*std::sin(i*4.3f);
+        quad(p(left,-0.08f),p(left,top),p(left+0.02f,top),p(left+0.02f,-0.08f),ink);
+        if (i%3) rect(x+left+0.01f,y+top-0.01f,0.009f,0.003f,i%2 ? cyan : pink);
+    }
+    rect(x,y-0.131f,0.4f,0.11f,ink);
+    for (int i = 1; i < 6; ++i) rect(x,y-0.075f-i*i*0.004f,0.4f,0.002f,0x673a9c);
+    for (float side : {-1.f,1.f})
+    {
+        const unsigned color = side < 0 ? cyan : pink;
+        quad(p(0,-0.074f),p(0.01f*side,-0.074f),p(0.14f*side,-0.197f),p(0.105f*side,-0.197f),color);
+        quad(p(0.04f*side,-0.074f),p(0.044f*side,-0.074f),p(0.20f*side,-0.153f),p(0.20f*side,-0.145f),color);
+    }
+}
+
+// The filled tile indicates the current mode. The outline follows focus.
+void Scene::modePicker(const Game& game, int row)
+{
+    const float y = game.rowY(row), h = game.rowHalfHeight(row);
+    const bool focus = game.selected == row;
+    const int hover = focus && game.ray && game.input.pointing &&
+        std::abs(game.input.cursor.y-y) <= h ? game.pointedMode() : -1;
+    for (int i = 0; i < ModeCount; ++i)
+    {
+        const float x = Game::modeX(i);
+        const bool active = game.settings.mode == Mode(i);
+        if (i == hover || (focus && hover < 0 && active))
+            rounded(x,y,Game::TileWidth+0.008f,2*h+0.012f,0.032f,ice);
+        rounded(x,y,Game::TileWidth-0.004f,2*h,0.026f,active ? 0x6651ca : panel);
+        modeIcon(Mode(i),x-0.093f,y,active ? ice : muted);
+        menuText(x+0.041f,y,0.036f,ModeNames[i],ice,0.18f);
+    }
+}
+
+void Scene::readyMenu(const Game& game)
+{
+    const auto choices = game.choices();
+    const bool ready = game.ready();
+    rounded(0,0.36f,1.72f,0.53f,0.048f,ink);
+    cover();
+    menuText(-0.317f,0.51f,0.083f,"Afterglow",ice,0.77f,0);
+    menuText(0.79f,0.505f,0.033f,"120 BPM",muted,0.28f,1);
+    menuText(-0.317f,0.382f,0.042f,Chart::name(game.full),chartColor(game.full),0.31f,0);
+    menuText(0.01f,0.382f,0.032f,chartControls(game.full),muted,0.53f,0);
+    menuText(0.79f,0.382f,0.033f,std::to_string(std::lround(game.chart.length(game.full)))+" sec",ice,0.2f,1);
+
+    // Primary action and the two smaller footer targets share focus behavior.
+    for (int row : {0,2,3})
+    {
+        const bool primary = row == 0, focus = game.selected == row && game.enabled(row);
+        float x = game.rowX(row), y = game.rowY(row), w = game.rowWidth(row), h = 2*game.rowHalfHeight(row);
+        const unsigned fill = focus ? (primary ? cyan : menuHighlight(game)) : primary && ready ? 0x175379 : panel;
+        const unsigned color = focus ? ink : game.enabled(row) ? ice : muted;
+        if (focus) rounded(x,y,w+0.014f,h+0.014f,0.047f,ice);
+        rounded(x,y,w,h,0.04f,fill);
+        if (primary)
+        {
+            const float l = x-0.117f;
+            quad({l,y+0.031f,PanelZ},{l+0.045f,y,PanelZ},{l,y-0.031f,PanelZ},{l,y,PanelZ},color);
+        }
+        menuText(x+(primary ? 0.035f : 0),y,primary ? 0.052f : 0.037f,choices[row],color,w-0.055f);
+    }
+
+    rounded(0,-0.18f,1.72f,0.48f,0.048f,ink);
+    ring({-0.754f,-0.014f,PanelZ},0.037f,0.004f,muted,255);
+    text(-0.754f,-0.014f,0.032f,"X",ice);
+    menuText(-0.68f,-0.014f,0.036f,game.full ? "Laser mode" : "Laser preview",ice,0.61f,0);
+    menuText(0.345f,Game::SpeedY,0.032f,"Note speed",muted,0.38f,1);
+    menuText(Game::SpeedX,Game::SpeedY,0.033f,std::to_string(game.settings.speed)+"%",ice,0.18f);
+    for (int direction : {-1,1})
+    {
+        const float x = Game::SpeedX+direction*Game::SpeedStep;
+        const bool hover = game.pointedSpeed() == direction;
+        rounded(x,Game::SpeedY,0.102f,0.094f,0.026f,hover ? cyan : panel);
+        text(x,Game::SpeedY,0.038f,direction < 0 ? "<" : ">",hover ? ink : ice);
+    }
+    modePicker(game,1);
+
+    // Keep the live preview in panel space. A close hand must never cover a button.
+    for (int hand = 0; hand < 2; ++hand)
+    {
+        const float x = hand ? 0.64f : -0.64f;
+        const unsigned color = game.handReady(hand) ? handColor[hand] : muted;
+        auto marker = [&](float t) -> Point {
+            return {x+t*0.136f,-0.33f+(game.settings.mode == Mode::Arc ? t*t*0.064f : 0),PanelZ};
+        };
+        for (int i = -12; i < 12; ++i)
+        {
+            Point a = marker(i/12.f), b = marker((i+1)/12.f);
+            quad(a,b,{b.x,b.y+0.007f,PanelZ},{a.x,a.y+0.007f,PanelZ},color,130);
+        }
+        const Point p = marker(std::clamp(game.dial[hand],-1.f,1.f));
+        ring(p,0.034f,0.034f,ink,255);
+        ring(p,0.033f,0.008f,color,255);
+        const float angle = game.dial[hand]*1.45f;
+        ring({p.x+0.018f*std::sin(angle),p.y+0.018f*std::cos(angle),PanelZ},0.006f,0.006f,ice,255);
+    }
+    if (game.centerFeedback > 0) centerNotice(game,-0.312f);
+    else if (!ready) menuText(0,-0.311f,0.035f,"Bring both controllers into view",gold,0.88f);
+    else
+    {
+        constexpr const char* tips[] = {"Roll your wrists to steer", "Roll with the laser",
+            "Trace the ribbons in the air", "Aim at the strike line", "Turn like tabletop knobs"};
+        menuText(0,-0.311f,0.033f,tips[int(game.settings.mode)],ice,0.87f);
+    }
+    rounded(-0.105f,game.rowY(3),0.74f,0.11f,0.035f,ink);
+    menuText(-0.105f,game.rowY(3),0.030f,"Click either stick to center",muted,0.70f);
+}
+
 void Scene::menu(const Game& game)
 {
     const auto page = game.page;
-    // Lay out menu text by glyph advances, not the number of padding spaces.
-    auto menuText = [&](float x, float y, float size, std::string_view line, unsigned color,
-                        float width = 1.60f, float align = 0.5f)
+    if (page == Page::Ready)
     {
-        float units = 0;
-        for (unsigned char c : line)
-            if (c >= 32 && c < 128) units += advance[c-32]+2;
-        if (!units) return;
-        size = std::min(size,49*width/units);
-        drawRun(*this,x-align*units*(size/49),y,size,line,color,PanelZ);
-    };
-    quad({-0.93f,0.70f,PanelZ},{0.93f,0.70f,PanelZ},{0.93f,-0.70f,PanelZ},
-         {-0.93f,-0.70f,PanelZ},ink,229);
-    rect(-0.46f,0.70f,0.94f,0.006f,cyan);
-    rect(0.47f,0.70f,0.92f,0.006f,pink);
+        readyMenu(game);
+        pointer(game.input);
+        return;
+    }
+    if (page != Page::Home)
+    {
+        quad({-0.93f,0.70f,PanelZ},{0.93f,0.70f,PanelZ},{0.93f,-0.70f,PanelZ},
+             {-0.93f,-0.70f,PanelZ},ink,229);
+        rect(-0.46f,0.70f,0.94f,0.006f,cyan);
+        rect(0.47f,0.70f,0.92f,0.006f,pink);
+    }
     if (page == Page::Rehearsal)
     {
         menuText(0,0.575f,0.060f,"Laser rehearsal",ice);
         menuText(0,0.46f,0.038f,std::string(game.settings.modeName()) + "    /    No score",gold);
         menuText(0,0.365f,0.035f,game.settings.modeTip(),ice);
-        menuText(0,0.27f,0.033f,"A   Repeat     /     X   Mode     /     B   Get ready",muted);
+        menuText(0,0.27f,0.033f,"A   Repeat     /     X   Mode     /     B   Back",muted);
         if (game.centerFeedback > 0) centerNotice(game,0.175f);
         else menuText(0,0.175f,0.032f,"Click either stick to center. Match dots to rings.",ice);
         const char* cue = !game.ready() ? "Paused: bring both controllers into view" :
@@ -239,7 +464,7 @@ void Scene::menu(const Game& game)
     const char* headings[] = {"", "Afterglow", "How to play", "Settings", "Get ready",
                               "", "Paused", "Results", "", "", "Audio timing", "", "Menu comfort"};
     if (page != Page::Home)
-        text(0,page == Page::Ready ? 0.58f : 0.534f,0.079f,headings[int(page)],ice);
+        text(0,0.534f,0.079f,headings[int(page)],ice);
     auto duration = [&](bool full) { return std::to_string(std::lround(game.chart.length(full))) + " sec"; };
     const auto& score = game.score;
     switch (page)
@@ -265,7 +490,9 @@ void Scene::menu(const Game& game)
         }
         rect(-0.42f,0.075f,0.825f,0.226f,ink);
         text(-0.43f,0.075f,0.126f,"USC VR",ice);
+        rounded(-0.42f,-0.36f,0.69f,0.095f,0.035f,ink);
         text(-0.42f,-0.36f,0.032f,"AFTERGLOW    /    120 BPM",cyan);
+        rounded(0,-0.616f,1.60f,0.098f,0.032f,ink);
         break;
     }
     case Page::Songs:
@@ -323,47 +550,6 @@ void Scene::menu(const Game& game)
         menuText(0,-0.472f,0.034f,"Left stick: left / right changes exercise, up repeats",ice);
         menuText(0,-0.60f,0.036f,"Stick down   Practice     /     B   Back",cyan);
         return;
-    }
-    case Page::Ready:
-    {
-        menuText(0,0.46f,0.046f,std::string(Chart::name(game.full)) + "    /    " + duration(game.full) +
-                 "    /    " + chartControls(game.full),chartColor(game.full));
-        if (game.full || game.selected == 1 || game.selected == 2)
-            menuText(0,0.36f,0.035f,game.settings.modeTip(),ice);
-        else menuText(0,0.36f,0.035f,"Count four beats, then press notes on the white line",ice);
-        for (int h = 0; h < 2; ++h)
-        {
-            float x = h ? 0.36f : -0.36f;
-            if (game.settings.mode == Mode::Knob)
-            {
-                // Clockwise face rotation and rightward bar travel agree.
-                const float cx = h ? 0.76f : -0.76f;
-                const float angle = game.dial[h]*1.45f;
-                ring({cx,0.25f,PanelZ},0.071f,0.010f,handColor[h],255,0.55f);
-                rect(cx+0.045f*std::sin(angle),0.25f+0.025f*std::cos(angle),0.017f,0.014f,ice);
-            }
-            rect(x,0.25f,0.59f,0.012f,panel);
-            rect(x,0.25f,0.006f,0.052f,muted);
-            rect(x+game.dial[h]*0.29f,0.25f,0.039f,0.059f,handColor[h]);
-        }
-        const bool ready = game.ready();
-        const char* status = ready ? "Click either stick or press Y to center" :
-                                     "Bring both controllers into view to start";
-        const char* action;
-        if (game.selected == 3)
-            action = "A or B   Back to song select";
-        else if (game.selected == 2)
-            action = "A   Rehearse for 8 seconds     /     No score";
-        else if (game.selected == 1)
-            action = "Aim + trigger to choose     /     A or X   Next mode";
-        else
-            action = ready ? "A   Start     /     X   Mode     /     B   Back" :
-                             "X   Mode     /     B   Back";
-        if (game.centerFeedback > 0) centerNotice(game,0.145f);
-        else menuText(0,0.145f,0.032f,std::string(game.full ? "Laser: " : "Preview: ") + game.settings.modeName() +
-                      "   /   " + status,gold);
-        menuText(0,0.049f,0.032f,action,ice);
-        break;
     }
     case Page::Paused:
         if (!game.ready())
@@ -424,8 +610,8 @@ void Scene::menu(const Game& game)
         break;
     default: break;
     }
-    if ((page == Page::Paused && game.handReady(0)) || page == Page::Ready)
-        menuText(0,page == Page::Paused ? -0.50f : -0.62f,0.032f,
+    if (page == Page::Paused && game.handReady(0))
+        menuText(0,-0.50f,0.032f,
                  "Stick left / right     Note speed " + std::to_string(game.settings.speed) + "%",muted);
 
     const float x = game.rowX(), w = game.rowWidth()/2;
@@ -440,26 +626,12 @@ void Scene::menu(const Game& game)
         const float y = game.rowY(i), h = game.rowHalfHeight(i);
         if (game.modeRow(i))
         {
-            // Focus is transient; the filled tile always shows the actual mode.
-            const int hover = focus && game.ray && game.input.pointing &&
-                std::abs(game.input.cursor.y-y) <= h ? game.pointedMode() : -1;
-            for (int m = 0; m < ModeCount; ++m)
-            {
-                const float cx = Game::modeX(m);
-                const bool active = game.settings.mode == Mode(m);
-                const unsigned color = active ? ink : ice;
-                rect(cx,y,Game::TileWidth,2*h,active ? (focus ? menuHighlight(game) : cyan) : panel);
-                modeIcon(Mode(m),cx-0.094f,y,active ? ink : muted);
-                menuText(cx+0.045f,y,0.037f,ModeNames[m],color,0.18f);
-                if (active || m == hover)
-                    rect(cx,y-h+0.006f,active ? 0.12f : 0.27f,0.008f,active ? ink : gold);
-            }
-            if (focus)
-                for (float side : {-1.f,1.f}) rect(side*0.82f,y,0.012f,2*h,gold);
+            modePicker(game,i);
             continue;
         }
         const unsigned foreground = !enabled ? muted : focus ? ink : ice;
-        rect(x,y,2*w,2*h,focus ? menuHighlight(game) : panel);
+        if (page == Page::Home) rounded(x,y,2*w,2*h,0.038f,focus ? menuHighlight(game) : panel);
+        else rect(x,y,2*w,2*h,focus ? menuHighlight(game) : panel);
         if (focus)
         {
             // A solid chevron leaves the label stationary and clear of the pointer margin.
@@ -509,17 +681,20 @@ void Scene::menu(const Game& game)
         menuText(0,-0.616f,0.032f,"Aim + trigger to choose     /     Stick left or right     /     B   Back",muted);
     else if (page == Page::Comfort)
         menuText(0,-0.616f,0.032f,"Stick left / right or aim at - / +     /     B   Cancel",muted);
-    else if (page != Page::Ready)
+    else
         menuText(0,-0.616f,0.032f,page == Page::Paused ? "Aim + right trigger     /     Stick + A     /     B   Resume" :
                  page == Page::Home ? "Flick or hold left stick     /     A selects     /     Aim + right trigger" :
                  "Aim + right trigger     /     Stick + A     /     B   Back",muted);
-    if (game.input.pointing && (page != Page::Paused || game.handReady(1)))
-    {
-        auto p = game.input.cursor;
-        ring(p,0.025f,0.007f,ink,255);
-        ring(p,0.021f,0.005f,ice,255);
-        rect(p.x,p.y,0.009f,0.009f,ice);
-    }
+    if (page != Page::Paused || game.handReady(1)) pointer(game.input);
+}
+
+void Scene::pointer(const Input& input)
+{
+    if (!input.pointing) return;
+    const auto p = input.cursor;
+    ring(p,0.025f,0.007f,ink,255);
+    ring(p,0.021f,0.005f,ice,255);
+    rect(p.x,p.y,0.009f,0.009f,ice);
 }
 
 void Scene::rehearsal(const Game& game)
@@ -740,18 +915,6 @@ void Scene::highway(const Game& game)
             strip(x,x,0.074f,depth*unit,(depth+0.034f)*unit,handColor[h]);
             strip(x,x,0.014f,depth*unit,(depth+0.034f)*unit,ice);
         }
-    const char* labels[] = {"LG","LT","RT","RG"};
-    const auto line = track(0,0);
-    float pitch = arc ? 0.17f : 0.21f;
-    float depth = arc ? line.z : PanelZ;
-    float scale = depth/PanelZ;
-    // Labels sit behind the strike line. Match its apparent vertical shift
-    // so lowering the Point deck cannot put a ribbon across the lane names.
-    float labelY = arc ? line.y-0.12f*scale : -0.54f + (line.y-StrikeY)*PanelZ/StrikeZ;
-    for (int i = 0; i < 4; ++i)
-        text((i-1.5f)*pitch,labelY,0.039f*scale,labels[i],game.buttons[i] ? cyan : ice,depth);
-    text(-pitch,labelY-0.10f*scale,0.032f*scale,"X   FX",gold,depth);
-    text(pitch,labelY-0.10f*scale,0.032f*scale,"A   FX",gold,depth);
 }
 
 // Keep the center open for the aim ring and notes. Put each hand's badge
@@ -859,11 +1022,10 @@ void Scene::hands(const Game& game, Point head, Rotation facing)
 {
     for (int h = 0; h < 2; ++h)
     {
-        const bool playing = game.page == Page::Playing;
-        const bool active = playing && game.onPath[h];
+        const bool active = game.onPath[h];
         const unsigned color = handColor[h];
         auto hand = game.input.hands[h];
-        if (playing && game.settings.mode == Mode::Point && game.full)
+        if (game.settings.mode == Mode::Point && game.full)
         {
             auto target = game.input.aim[h];
             if (target.z == StrikeZ)
@@ -896,9 +1058,6 @@ void Scene::hands(const Game& game, Point head, Rotation facing)
                 hand = layout.deck(hand.x,0);
                 hand.y += game.input.hands[h].y-center.y;
             }
-            if (!playing)
-                for (int i = -10; i <= 10; ++i)
-                    ring(layout.arc(center,i/10.f,0),0.005f,0.004f,color,145);
         }
         else hand.y += 0.06f;
         // Keep the indicators distinct even with both hands against the headset.
@@ -908,7 +1067,7 @@ void Scene::hands(const Game& game, Point head, Rotation facing)
         p.x += ((h ? 0.235f : -0.235f)-p.x)*close;
         p.y += (-0.113f-p.y)*close;
         p.z += (-0.53f-p.z)*close;
-        const float hitGlow = playing ? std::max(0.f,1-(game.time-game.hitTime[h])/0.23f) : 0;
+        const float hitGlow = std::max(0.f,1-(game.time-game.hitTime[h])/0.23f);
         const size_t first = vertices.size();
         ring(p,0.026f+0.013f*(active ? 1.f : hitGlow),0.006f,color,190);
         ring(p,0.019f,0.002f,ice,200);
@@ -959,6 +1118,6 @@ void Scene::draw(const Game& game, Point head, Rotation facing)
                 if (p.z == PanelZ) p = {p.x*scale,p.y*scale,z};
             }
     }
-    if (game.page == Page::Playing || game.page == Page::Ready) hands(game,head,facing);
+    if (game.page == Page::Playing) hands(game,head,facing);
 }
 }
