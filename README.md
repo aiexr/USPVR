@@ -11,6 +11,8 @@ Play *Afterglow* on a standalone Meta Quest with two Touch controllers. Tap six 
 
 ## Install on Quest
 
+The APK targets Quest 2, Pro, 3 and 3S. Hardware testing across these models is still pending.
+
 1. Sign in to GitHub and open the [successful Quest builds](https://github.com/aiexr/uspvr/actions/workflows/build.yml?query=branch%3Amain+is%3Asuccess). Open the newest run, download **USC-VR-Quest-test** under **Artifacts**, and unzip it. Builds expire after 14 days. You can also [build the APK](docs/vr-port.md).
 2. Enable developer mode, connect the headset by USB, and allow USB debugging in the headset. Use the APK installer in [SideQuest Desktop](https://sidequestvr.com/setup-howto) to install **USC-VR.apk**.
 3. Open **Unknown Sources** in the headset library and choose **USC VR**.
@@ -31,6 +33,6 @@ Choose **Full mix** for all 50 seconds. On **Get ready**, press **X** to change 
 
 Click either stick to recenter. Flick the left stick sideways before starting or while paused to change note speed. See the [controls guide](docs/controls.md) for wrist controls and audio calibration.
 
-The demo includes one song. Custom song imports and PC VR are unavailable. A stable signed download and a store listing are pending headset and distribution review.
+The demo includes one song. Custom song imports and PC VR are unavailable. There’s no store listing or stable release yet.
 
 [MIT license](LICENSE.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)

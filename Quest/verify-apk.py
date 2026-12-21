@@ -1,6 +1,7 @@
 """Check the Quest payload against its source before handing it to players."""
 import gzip
 from pathlib import Path
+import re
 import sys
 import zipfile
 
@@ -18,7 +19,8 @@ for name in ('Apache-2.0.txt', 'JSON.txt', 'JsonCpp.txt', 'KSH.txt', 'UTF8.txt',
 
 with zipfile.ZipFile(sys.argv[1]) as apk:
     names = apk.namelist()
-    payload = {name for name in names if not name.startswith('META-INF/')}
+    signature = re.compile(r'META-INF/(?:MANIFEST\.MF|[A-Za-z0-9_-]{1,8}\.(?:SF|RSA|DSA|EC))')
+    payload = {name for name in names if not signature.fullmatch(name)}
     allowed = set(expected) | {
         'AndroidManifest.xml', 'resources.arsc', 'res/drawable/launcher.xml',
         'lib/arm64-v8a/libuscvr.so', 'lib/arm64-v8a/libopenxr_loader.so', 'assets/type.bin',

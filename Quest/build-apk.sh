@@ -8,6 +8,7 @@ tools="$sdk/build-tools/35.0.0"
 export PATH="$sdk/cmake/3.22.1/bin:$PATH"
 version=1.1.49
 aar="build/openxr-$version.aar"
+[[ $# -le 1 ]] || { echo "Usage: $0 [--release]" >&2; exit 2; }
 case "${1:-}" in
     "") output=USC-VR.apk ;;
     --release)
@@ -72,5 +73,7 @@ if [[ "${1:-}" == --release ]] && grep -qi 'Android Debug' "$stage/signature"; t
     exit 1
 fi
 "$tools/zipalign" -c -P 16 4 "$stage/signed.apk"
+# Older builds produced an incremental-install signature for a different APK.
+rm -f "build/$output.idsig"
 mv "$stage/signed.apk" "build/$output"
 echo "$PWD/build/$output"
