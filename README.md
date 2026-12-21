@@ -1,8 +1,8 @@
-# USC VR
+# USP VR — Unnamed Shoot Project VR
 
-USC VR started as a fork of [Unnamed SDVX Clone (USC)](https://github.com/Drewol/unnamed-sdvx-clone) by Guus Waals, Emil Draws and [the USC contributors](https://github.com/Drewol/unnamed-sdvx-clone/graphs/contributors).
+USP VR started as a fork of [Unnamed SDVX Clone (USC)](https://github.com/Drewol/unnamed-sdvx-clone) by Guus Waals, Emil Draws and [the USC contributors](https://github.com/Drewol/unnamed-sdvx-clone/graphs/contributors).
 
-Play USC on a standalone Meta Quest. In **Immersive**, the lanes run up to your hands. In **Arcade**, you play on a portrait monitor with a six-button deck and two knobs. Switch views under **Settings → Display / Gamepad**.
+USP VR is an open-source rhythm game for standalone Meta Quest, inspired by K-Shoot MANIA. In **Immersive**, the lanes run up to your hands. In **Arcade**, you play on a portrait monitor with a six-button deck and two knobs. Switch views under **Settings → Display / Gamepad**.
 
 <img src="docs/images/arcade.png" width="49%" alt="Arcade view with Elise running on the cabinet monitor"> <img src="docs/images/arc.png" width="49%" alt="Immersive view with both Arc lasers active">
 
@@ -10,9 +10,9 @@ The demo has one 50-second KSH chart, *Elise* (120 BPM), and a playable tutorial
 
 ## Install on Quest
 
-1. Open the [latest successful build](https://github.com/aiexr/uspvr/actions/workflows/build.yml?query=branch%3Amain+is%3Asuccess) while signed in to GitHub. Download **USC-VR-Quest-test** under **Artifacts** and unzip it.
-2. Connect your Quest 2, Pro, 3 or 3S over USB. Allow USB debugging and install **USC-VR.apk** with [SideQuest Desktop](https://sidequestvr.com/setup-howto).
-3. Launch **USC VR** from **Unknown Sources** in your headset library.
+1. Open the [latest successful build](https://github.com/aiexr/uspvr/actions/workflows/build.yml?query=branch%3Amain+is%3Asuccess) while signed in to GitHub. Download **USP-VR-Quest-test** under **Artifacts** and unzip it.
+2. Connect your Quest 2, Pro, 3 or 3S over USB. Allow USB debugging and install **USP-VR.apk** with [SideQuest Desktop](https://sidequestvr.com/setup-howto).
+3. Launch **USP VR** from **Unknown Sources** in your headset library.
 
 Test builds expire after 14 days and may use different signing keys. Uninstalling the app erases your scores. [Building and signing updates](docs/vr-port.md#standalone-quest-build)
 

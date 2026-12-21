@@ -12,7 +12,7 @@
 
 namespace vr
 {
-#define LOG(...) __android_log_print(ANDROID_LOG_INFO, "USC-VR", __VA_ARGS__)
+#define LOG(...) __android_log_print(ANDROID_LOG_INFO, "USP-VR", __VA_ARGS__)
 
 void check(XrResult result, const char* operation)
 {
@@ -327,7 +327,7 @@ public:
                                     XR_KHR_OPENGL_ES_ENABLE_EXTENSION_NAME};
         XrInstanceCreateInfo info{XR_TYPE_INSTANCE_CREATE_INFO,&android};
         info.applicationInfo.apiVersion = XR_MAKE_VERSION(1,0,34);
-        std::snprintf(info.applicationInfo.applicationName,sizeof(info.applicationInfo.applicationName),"USC VR");
+        std::snprintf(info.applicationInfo.applicationName,sizeof(info.applicationInfo.applicationName),"USP VR");
         info.enabledExtensionCount = 2;
         info.enabledExtensionNames = extensions;
         XR(xrCreateInstance(&info,&instance));
@@ -410,7 +410,7 @@ void android_main(android_app* app)
     }
     catch (const std::exception& e)
     {
-        __android_log_print(ANDROID_LOG_ERROR,"USC-VR","%s",e.what());
+        __android_log_print(ANDROID_LOG_ERROR,"USP-VR","%s",e.what());
     }
     app->onInputEvent = nullptr;
     app->onAppCmd = nullptr;

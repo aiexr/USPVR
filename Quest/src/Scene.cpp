@@ -743,7 +743,7 @@ void Scene::menu(const Game& game)
         vents(-0.782f,0.19f,5,cyan);
         vents(-0.216f,-0.038f,5,pink);
         const auto face = vertices.size();
-        menuText(-0.43f,0.075f,0.134f,"USC VR",ice,0.71f);
+        menuText(-0.43f,0.075f,0.134f,"USP VR",ice,0.71f);
         for (size_t i = face; i < vertices.size(); ++i) vertices[i].finish = Finish::Foil;
         halo({-0.42f,0.19f,PanelZ},0.34f,0.021f,cyan,195);
         halo({-0.42f,-0.038f,PanelZ},0.34f,0.021f,pink,195);

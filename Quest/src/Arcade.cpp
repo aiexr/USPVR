@@ -160,7 +160,7 @@ void Scene::cabinet(const Game& game)
         quad({x,0.55f,PanelZ},{x+s*0.026f,0.55f,PanelZ},{x+s*0.077f,0.65f,PanelZ},
              {x+s*0.051f,0.65f,PanelZ},i==1 ? white : s<0 ? blue : rose);
     }
-    text(0,0.596f,0.075f,"USC VR",white);
+    text(0,0.596f,0.075f,"USP VR",white);
     for(size_t i=first;i<vertices.size();++i) vertices[i].position.z=z+0.034f;
     plate3(0,0,z,0.604f,1.012f,0x66869c);
     plate3(0,0,z,0.596f,1.006f,0x0b1224);

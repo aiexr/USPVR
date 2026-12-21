@@ -10,12 +10,12 @@ version=1.1.49
 aar="build/openxr-$version.aar"
 [[ $# -le 1 ]] || { echo "Usage: $0 [--release]" >&2; exit 2; }
 case "${1:-}" in
-    "") output=USC-VR.apk ;;
+    "") output=USP-VR.apk ;;
     --release)
         : "${USCVR_KEYSTORE:?Set the absolute path to your release keystore}"
         : "${USCVR_KEY_ALIAS:?Set the release key alias}"
         [[ "$USCVR_KEYSTORE" = /* && -f "$USCVR_KEYSTORE" ]] || exit 1
-        output=USC-VR-release.apk ;;
+        output=USP-VR-release.apk ;;
     *) echo "Usage: $0 [--release]" >&2; exit 2 ;;
 esac
 mkdir -p build

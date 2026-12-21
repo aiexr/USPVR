@@ -1,8 +1,8 @@
-# Playing USC VR
+# Playing USP VR
 
 ## Launch and navigate
 
-In the headset's app library, open **Unknown Sources** and select **USC VR**. Have both Touch controllers ready.
+In the headset's app library, open **Unknown Sources** and select **USP VR**. Have both Touch controllers ready.
 
 | Menu action | Control |
 | --- | --- |
@@ -48,7 +48,7 @@ Results compare the run with your previous best. The first run starts from zero.
 
 ## Song select
 
-Choose **Play** to open *Elise*. The radar estimates six traits from the chart. Density and Peak measure average and busiest-second button starts. Chord and Mix show how often button starts coincide with another button or an active laser. Hold and Laser measure sustained time across lanes. These are estimates specific to USC VR.
+Choose **Play** to open *Elise*. The radar estimates six traits from the chart. Density and Peak measure average and busiest-second button starts. Chord and Mix show how often button starts coincide with another button or an active laser. Hold and Laser measure sustained time across lanes. These are estimates specific to USP VR.
 
 1. On the song screen, aim at a laser mode and pull the right trigger, or press **X** to cycle through the five modes. The filled tile marks the active mode. The preview rings show your left controller in cyan and your right in pink.
 2. Try the movements described below. Rest your hands comfortably and select **Play**.

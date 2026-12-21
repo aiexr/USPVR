@@ -1,4 +1,4 @@
-# USC VR · Quest notices
+# USP VR · Quest notices
 
 These credits cover the standalone Quest app and its source archive. The APK contains the texts under `assets/licenses/`. In the source tree see [Quest/licenses](Quest/licenses/), [LICENSE.md](LICENSE.md) and [Noto-OFL.txt](Quest/Noto-OFL.txt).
 
@@ -21,7 +21,7 @@ The source archive includes the unmodified fonts. The APK includes a generated g
 
 ## Music and artwork
 
-*Elise* is a USC VR arrangement of Ludwig van Beethoven’s *Für Elise*, WoO 59. The piano comes from [V. Gao’s performance, 18 July 2006](https://commons.wikimedia.org/wiki/File:FurElise.ogg), dedicated to the public domain under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The [original Ogg recording](https://upload.wikimedia.org/wikipedia/commons/7/7b/FurElise.ogg) has SHA-256 `8deefb57df989a2b53a6bdd3e59813b6c34d61dca666caa39e53fa9597b378e3`.
+*Elise* is a USP VR arrangement of Ludwig van Beethoven’s *Für Elise*, WoO 59. The piano comes from [V. Gao’s performance, 18 July 2006](https://commons.wikimedia.org/wiki/File:FurElise.ogg), dedicated to the public domain under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The [original Ogg recording](https://upload.wikimedia.org/wikipedia/commons/7/7b/FurElise.ogg) has SHA-256 `8deefb57df989a2b53a6bdd3e59813b6c34d61dca666caa39e53fa9597b378e3`.
 
 The edit in `Quest/Elise.pcm` excerpts and retimes the piano, rearranges phrases and adds percussion, bass, synths and delay. The project supplies its own KSH chart, tutorial, jacket, launcher icon and effects. No external chart packs or desktop skins ship in the Quest build.
 

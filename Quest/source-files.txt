@@ -1,4 +1,6 @@
 .gitattributes
+.github/ISSUE_TEMPLATE/bug_report.md
+.github/ISSUE_TEMPLATE/feature_request.md
 .gitignore
 Audio/include/Audio/AudioBase.hpp
 Audio/include/Audio/DSP.hpp
