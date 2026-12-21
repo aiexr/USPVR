@@ -222,6 +222,7 @@ class App
         if (seconds) game.update(next,*seconds);
         else game.suspend();
         if (playing && !game.usesAudio()) audio.pause();
+        if (seconds && game.cue != MenuCue::None) audio.cue(game.cue);
         if (game.centered) LOG("Hands centered, mode %s at %.3f",game.settings.modeName(),game.time);
         audio.effects.set(game.effects);
         for (int h = 0; h < 2; ++h)

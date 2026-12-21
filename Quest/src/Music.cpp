@@ -5,6 +5,44 @@
 
 namespace vr
 {
+// Prepare short, pitched menu cues off the real-time audio thread.
+MenuSounds::MenuSounds()
+{
+    auto note = [&](MenuCue cue, float start, float length, float hz, float gain) {
+        auto& clip = clips[int(cue)];
+        const int offset = int(start*SampleRate), count = int(length*SampleRate);
+        clip.resize(std::max(clip.size(),size_t(offset+count)));
+        for (int i = 0; i < count; ++i)
+        {
+            const float t = i/float(SampleRate), tail = 1.f-i/float(count);
+            const float phase = 6.2831853f*hz*t;
+            clip[offset+i] += gain*std::min(1.f,t*500)*tail*tail*
+                              (std::sin(phase)+0.18f*std::sin(phase*2));
+        }
+    };
+    note(MenuCue::Move,0,0.044f,880,0.052f);
+    note(MenuCue::Change,0,0.075f,1175,0.06f);
+    note(MenuCue::Select,0,0.10f,587,0.09f);
+    note(MenuCue::Select,0.042f,0.14f,880,0.08f);
+    note(MenuCue::Back,0,0.08f,587,0.075f);
+    note(MenuCue::Back,0.045f,0.13f,392,0.075f);
+    note(MenuCue::Complete,0,0.25f,440,0.08f);
+    note(MenuCue::Complete,0.075f,0.25f,659,0.08f);
+    note(MenuCue::Complete,0.15f,0.36f,880,0.08f);
+}
+
+void MenuSounds::render(float* stereo, int frames, MenuCue trigger)
+{
+    if (trigger != MenuCue::None)
+    {
+        current = trigger;
+        cursor = 0;
+    }
+    const auto& clip = clips[int(current)];
+    for (int i = 0; i < frames; ++i)
+        stereo[2*i] = stereo[2*i+1] = cursor < clip.size() ? clip[cursor++] : 0.f;
+}
+
 // Reuse Afterglow's synthesized count-in, then repeat its first click on
 // exact beat boundaries. Render silence after the last beat while the output
 // queue drains so the presentation clock can reach the end of the exercise.

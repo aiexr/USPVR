@@ -26,7 +26,7 @@ class Scene
 {
 public:
     std::vector<Vertex> vertices;
-    std::array<uint8_t,96> advance{};
+    std::array<uint8_t,192> advance{};
     void draw(const Game& game, Point head = {}, Rotation facing = {});
 private:
     void quad(Point a, Point b, Point c, Point d, unsigned color, uint8_t alpha = 255);
@@ -46,7 +46,14 @@ private:
     void hud(const Game& game, bool counting);
     void highway(const Game& game);
     void rounded(float x, float y, float width, float height, float radius, unsigned color);
-    void cover();
+    void plate(float x, float y, float w, float h, float cut, unsigned color);
+    void bezel(float x, float y, float w, float h, float cut, unsigned fill, unsigned trim);
+    void vents(float x, float y, int count, unsigned color);
+    void cover(float cx, float cy, float width);
+    void results(const Game& game);
+    void marquee(float x, float y, float width, std::string_view label);
+    void songMenu(const Game& game);
+    void chain(const Game& game, const TrackLayout& layout);
     void modePicker(const Game& game, int row);
     void readyMenu(const Game& game);
     void menuText(float x, float y, float size, std::string_view line, unsigned color,

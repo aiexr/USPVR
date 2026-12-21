@@ -90,14 +90,14 @@ void Renderer::init(XrInstance instance, XrSystemId system, AAssetManager* asset
     glEnableVertexAttribArray(2);
     glVertexAttribPointer(2,2,GL_FLOAT,GL_FALSE,sizeof(Vertex),(void*)offsetof(Vertex,u));
     AAsset* font = AAssetManager_open(assets,"type.bin",AASSET_MODE_BUFFER);
-    if (!font || AAsset_getLength(font) != 96 + 1536*576) throw std::runtime_error("Missing font atlas");
+    if (!font || AAsset_getLength(font) != 192 + 1536*1152) throw std::runtime_error("Missing font atlas");
     auto bytes = static_cast<const uint8_t*>(AAsset_getBuffer(font));
-    std::copy_n(bytes,96,scene.advance.begin());
+    std::copy_n(bytes,192,scene.advance.begin());
     glUniform1i(glGetUniformLocation(program,"glyphs"),0);
     glActiveTexture(GL_TEXTURE0);
     glGenTextures(1,&texture);
     glBindTexture(GL_TEXTURE_2D,texture);
-    glTexImage2D(GL_TEXTURE_2D,0,GL_R8,1536,576,0,GL_RED,GL_UNSIGNED_BYTE,bytes+96);
+    glTexImage2D(GL_TEXTURE_2D,0,GL_R8,1536,1152,0,GL_RED,GL_UNSIGNED_BYTE,bytes+192);
     glGenerateMipmap(GL_TEXTURE_2D);
     glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR);
     glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);

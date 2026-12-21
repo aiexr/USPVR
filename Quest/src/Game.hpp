@@ -120,6 +120,19 @@ private:
 
 void renderMetronome(float* stereo, int start, int frames, const std::vector<float>& music);
 
+enum class MenuCue { None, Move, Select, Back, Change, Complete };
+
+class MenuSounds
+{
+public:
+    MenuSounds();
+    void render(float* stereo, int frames, MenuCue trigger);
+private:
+    std::array<std::vector<float>,int(MenuCue::Complete)+1> clips;
+    MenuCue current = MenuCue::None;
+    size_t cursor = 0;
+};
+
 enum class Page { Home, Songs, Help, Settings, Ready, Playing, Paused, Results, Quit, Rehearsal, Timing, Metronome, Comfort };
 // Existing mode numbers are stored in Quest settings.
 enum class Mode { Wrist, Dial, Arc, Point, Knob };
@@ -188,7 +201,8 @@ public:
     int selected = 0;
     // Normalized, one-shot menu accents. Neither controls input or song time.
     float focusFeedback = 1, activationFeedback = 0;
-    float menuTime = 0;
+    float menuTime = 0, pageEntered = 0;
+    MenuCue cue = MenuCue::None;
     bool full = false;
     bool ray = false;
     bool centered = false;
@@ -201,6 +215,8 @@ public:
     float time = 0;
     static constexpr float RehearsalDuration = 16*Beat;
     ButtonGuide guide;
+    bool laserLesson() const { return page == Page::Help && lesson >= ButtonGuide::Count; }
+    const Settings& trackingSettings() const { return laserLesson() ? demo : settings; }
     TimingExercise timing;
     bool usesAudio() const { return page == Page::Playing || page == Page::Metronome; }
     const MenuLayout& menuLayout() const { return page == Page::Comfort ? preview : settings.menu; }
@@ -247,7 +263,9 @@ private:
     void track();
     void restartRehearsal();
     void rehearse(const Input& previous);
-    void teachButtons(const Input& previous);
+    int lesson = 0;
+    Settings demo;
+    void tutorial(const Input& previous);
     enum class Stick { Idle, Up, Down, Left, Right, Blocked };
     Stick stick = Stick::Idle;
     float repeatIn = 0;

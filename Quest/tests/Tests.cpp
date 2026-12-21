@@ -129,7 +129,7 @@ static void stickNavigation(int hz)
     step(game,1);
     step(game);
     step(game,0,true);
-    require(game.page == Page::Home && game.selected == 1,"Help Back restores How to play");
+    require(game.page == Page::Home && game.selected == 1,"Help Back restores Tutorial");
     move(-1);
     require(game.selected == 2,"a fresh flick on B release moves immediately on the parent menu");
     step(game);
@@ -168,7 +168,8 @@ static void menuFeedback(int hz)
         {
             const auto& a = scene.vertices[i];
             const auto& b = scene.vertices[i+2];
-            if (a.u >= 0 || a.position.z != PanelZ ||
+            // Exclude the shallow bevels on either side of the solid center.
+            if (a.u >= 0 || a.position.z != PanelZ || a.position.y-b.position.y < 0.05f ||
                 std::abs(b.position.x-a.position.x-game.rowWidth()) > 0.00001f ||
                 a.r < 128 || a.g < 128) continue;
             ++highlights;
@@ -245,7 +246,7 @@ static std::string drawText(Scene& scene, const Game& game)
     for (size_t i = 0; i < scene.vertices.size(); i += 6)
     {
         const auto& v = scene.vertices[i];
-        if (v.u >= 0) text += char(32 + int(v.u*16) + 16*int(v.v*6));
+        if (v.u >= 0 && (v.r || v.g || v.b)) text += char(32 + int(v.u*16) + 16*(int(v.v*12)%6));
     }
     return text;
 }
@@ -368,6 +369,36 @@ static void menuComfortTests(const Chart& chart)
         game.update(miss,0);
         require(game.page == Page::Home,"click outside scaled row is ignored");
         click(2);
+    }
+}
+
+static void menuSounds(const Chart& chart)
+{
+    Game game(chart);
+    step(game);
+    require(game.cue == MenuCue::Select,"open chart list");
+    game.update(game.input,0);
+    require(game.cue == MenuCue::None,"held confirm does not repeat");
+    step(game,-1);
+    require(game.cue == MenuCue::Move,"new selection plays one tick");
+    step(game,0,true);
+    require(game.cue == MenuCue::Back,"return plays descending cue");
+
+    MenuSounds sounds;
+    std::array<float,512> out;
+    for (auto cue : {MenuCue::Move,MenuCue::Select,MenuCue::Change,MenuCue::Back,MenuCue::Complete})
+    {
+        float peak = 0;
+        for (int block = 0; block < 100; ++block)
+        {
+            sounds.render(out.data(),256,block == 0 ? cue : MenuCue::None);
+            for (size_t i = 0; i < out.size(); i += 2)
+            {
+                require(out[i] == out[i+1] && std::abs(out[i]) < 0.5f,"menu samples within range");
+                peak = std::max(peak,std::abs(out[i]));
+            }
+        }
+        require(peak > 0.01f && out.back() == 0,"menu cue sounds and decays to silence");
     }
 }
 
@@ -579,6 +610,51 @@ static void buttonGuideTests(const Chart& chart)
     first.down[Input::LeftGrip] = true;
     game.update(first,2.f);
     require(game.score.perfect == 1 && game.score.combo == 1,"first Practice note still scores normally");
+}
+
+static void laserTutorial(const Chart& chart)
+{
+    Game game(chart);
+    game.settings.mode = Mode::Arc;
+    game.settings.best = {111,222};
+    aim(game,1);
+    Scene scene;
+    scene.advance.fill(36);
+    auto next = [&] {
+        auto in = rest();
+        game.update(in,0);
+        in.horizontal = 1;
+        game.update(in,0);
+    };
+    next();
+    next();
+    for (int i = 0; i < ModeCount; ++i)
+    {
+        next();
+        require(game.laserLesson() && game.trackingSettings().mode == Mode(i) &&
+                game.settings.mode == Mode::Arc,"tutorial previews each mode without saving changes");
+        auto in = rest();
+        in.frameSeconds = 0.1f;
+        game.update(in,0);
+        const auto first = drawText(scene,game);
+        for (int j = 0; j < 30; ++j) game.update(in,0);
+        const auto second = drawText(scene,game);
+        require(first != second && first.find(ModeNames[i]) != std::string::npos,"captions follow the demo");
+        const float paused = game.rehearsalTime;
+        in.tracked[1] = false;
+        game.update(in,0);
+        require(game.rehearsalTime == paused,"lost hand freezes the lesson");
+        in.tracked[1] = true;
+        for (int j = 0; j < 21; ++j) game.update(in,0);
+        require(drawText(scene,game) != second && game.rehearsalTime > 4.5f,"both hands after recovery");
+        in.scroll = 1;
+        game.update(in,0);
+        require(game.rehearsalTime < 0.2f && game.trackingSettings().mode == Mode(i),"repeat same laser");
+    }
+    step(game,0,true);
+    require(game.page == Page::Home && game.selected == 1 && !game.laserLesson() &&
+            game.trackingSettings().mode == Mode::Arc && game.settings.best == std::array<int,2>{111,222},
+            "return to Tutorial without persisting lesson state");
 }
 
 static void modeSelectionTests(const Chart& chart)
@@ -959,15 +1035,15 @@ static void hudTests(const Chart& chart, bool full)
     auto text = drawText(scene,game);
     require(text.find("LGLTRTRG") == std::string::npos && text.find("XFX") == std::string::npos &&
             text.find("AFX") == std::string::npos,"button legends stay off the highway");
-    require(text.find("SCORE") != std::string::npos && text.find("COMBO1CRITICAL") != std::string::npos &&
-            text.find("GAUGE") != std::string::npos,"first judgment shares the HUD with labeled score, combo and gauge");
+    require(text.find("SCORE") != std::string::npos && text.find("CHAIN1CRITICAL") != std::string::npos &&
+            text.find("RATE") != std::string::npos,"first judgment shares the HUD with labeled score, combo and gauge");
     game.update(rest(),2.2f);
     in = rest();
     in.down[Input::LeftTrigger] = true;
     game.update(in,2.58f);
-    require(drawText(scene,game).find("COMBO2NEAR") != std::string::npos,"near replaces critical without breaking combo");
+    require(drawText(scene,game).find("CHAIN2NEAR") != std::string::npos,"near replaces critical without breaking combo");
     game.update(rest(),3.28f);
-    require(drawText(scene,game).find("COMBO0ERROR") != std::string::npos,"miss resets the displayed combo immediately");
+    require(drawText(scene,game).find("CHAIN0ERROR") != std::string::npos,"miss resets the displayed combo immediately");
     game.update(rest(),3.61f);
     require(drawText(scene,game).find("ERROR") == std::string::npos,"old judgment clears between notes");
 
@@ -979,8 +1055,8 @@ static void hudTests(const Chart& chart, bool full)
         for (size_t i = 0; i < scene.vertices.size(); i += 6)
         {
             const auto& v = scene.vertices[i];
-            if (v.u < 0 || v.position.x >= -0.24f || v.position.y <= 0) continue;
-            const int glyph = 32 + int(v.u*16) + 16*int(v.v*6);
+            if (v.u < 0 || v.position.x < 0.4f || v.position.y < 0.43f) continue;
+            const int glyph = 32 + int(v.u*16) + 16*(int(v.v*12)%6);
             if (glyph >= '0' && glyph <= '9') positions.push_back(v.position.x);
         }
         return positions;
@@ -991,8 +1067,8 @@ static void hudTests(const Chart& chart, bool full)
     game.score.gauge = 1;
     game.score.clear = true;
     text = drawText(scene,game);
-    require(text.find("SCORE10000000") != std::string::npos && text.find("GAUGE100%") != std::string::npos &&
-            text.find("COMBO"+std::to_string(game.score.total)) != std::string::npos,"maximum values remain readable");
+    require(text.find("SCORE10000000") != std::string::npos && text.find("RATE100%") != std::string::npos &&
+            text.find("CHAIN"+std::to_string(game.score.total)) != std::string::npos,"maximum values remain readable");
 }
 
 static void countInTests(const Chart& chart, bool full, int hz)
@@ -1011,9 +1087,9 @@ static void countInTests(const Chart& chart, bool full, int hz)
         const auto text = drawText(scene,game);
         if (remaining)
             require(text.find(std::to_string(remaining)+"First:Leftgrip") != std::string::npos &&
-                    text.find("COMBO") == std::string::npos,"count and opening control match the song beat");
+                    text.find("CHAIN") == std::string::npos,"count and opening control match the song beat");
         else
-            require(text.find("First:") == std::string::npos && text.find("COMBO") != std::string::npos,
+            require(text.find("First:") == std::string::npos && text.find("CHAIN") != std::string::npos,
                     "play immediately replaces the countdown with the normal HUD");
     };
     check(4);
@@ -1875,9 +1951,11 @@ int main()
         centerTests(chart,hz);
     }
     menuComfortTests(chart);
+    menuSounds(chart);
     songCards(chart);
     menuFocus(chart);
     buttonGuideTests(chart);
+    laserTutorial(chart);
     modeSelectionTests(chart);
     knobRecovery(chart);
     rehearsalTests(chart);

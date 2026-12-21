@@ -115,9 +115,10 @@ const char* Settings::modeTip() const
 
 bool Game::handReady(int hand) const
 {
+    const auto& controls = trackingSettings();
     return input.tracked[hand] &&
-           (settings.mode != Mode::Arc || input.positioned[hand]) &&
-           (settings.mode != Mode::Point || input.aimPositioned[hand]);
+           (controls.mode != Mode::Arc || input.positioned[hand]) &&
+           (controls.mode != Mode::Point || input.aimPositioned[hand]);
 }
 
 bool Game::enabled(int row) const
@@ -128,13 +129,14 @@ bool Game::enabled(int row) const
 
 void Game::recenter()
 {
+    const auto& controls = trackingSettings();
     neutral = lastPose = input.grips;
     centers = input.hands;
     swipes = {};
     dial = movement = residual = {};
     // Point uses the actual rays, not a hand-relative origin. Seed its filter
     // at the measured positions so a click cannot manufacture a laser turn.
-    if (settings.mode == Mode::Point)
+    if (controls.mode == Mode::Point)
         for (int h = 0; h < 2; ++h)
             dial[h] = std::clamp(input.aim[h].x/LaneRadius,-1.f,1.f);
     // Keep the wider release window for a live capture. The next tick checks
@@ -176,35 +178,36 @@ void Game::Swipe::update(float x, float dt)
 
 void Game::track()
 {
+    const auto& controls = trackingSettings();
     if (!ready()) { calibrated = manualCenter = false; return; }
     if (!calibrated) recenter();
     const float dt = std::clamp(input.frameSeconds,0.001f,0.05f);
     for (int h = 0; h < 2; ++h)
     {
         const float old = dial[h];
-        if (settings.mode == Mode::Arc && page == Page::Playing)
+        if (controls.mode == Mode::Arc && page == Page::Playing)
             swipes[h].update(input.hands[h].x,input.frameSeconds);
-        if (settings.relativeLasers())
+        if (controls.relativeLasers())
         {
             // Both encoders share sensitivity, jitter rejection and jump limits.
-            const float change = settings.mode == Mode::Knob ? knobDelta(lastPose[h],input.grips[h]) :
+            const float change = controls.mode == Mode::Knob ? knobDelta(lastPose[h],input.grips[h]) :
                                                                rollDelta(lastPose[h],input.grips[h]);
             if (std::abs(change) < 45) residual[h] += change;
-            const float band = settings.deadZone * 0.14f;
+            const float band = controls.deadZone * 0.14f;
             float held = std::clamp(residual[h],-band,band);
-            movement[h] = (residual[h] - held) / (2*settings.range);
+            movement[h] = (residual[h] - held) / (2*controls.range);
             residual[h] = held;
             dial[h] = std::clamp(old+2*movement[h],-1.f,1.f);
         }
         else
         {
             float target;
-            if (settings.mode == Mode::Arc)
+            if (controls.mode == Mode::Arc)
                 target = std::clamp((input.hands[h].x-centers[h].x)/reach,-1.f,1.f);
-            else if (settings.mode == Mode::Point)
+            else if (controls.mode == Mode::Point)
                 target = std::clamp(input.aim[h].x/LaneRadius,-1.f,1.f);
             else
-                target = twist(neutral[h],input.grips[h],settings.range,settings.deadZone);
+                target = twist(neutral[h],input.grips[h],controls.range,controls.deadZone);
             // Smooth resting jitter more than deliberate turns.
             float rate = 38 + 180*std::min(1.f,std::abs(target-old));
             dial[h] = old + (target-old)*(1-std::exp(-rate*dt));
@@ -257,7 +260,7 @@ std::vector<std::string> Game::choices() const
 {
     switch (page)
     {
-    case Page::Home: return {"Play", "How to play", "Settings", "Quit"};
+    case Page::Home: return {"Play", "Tutorial", "Settings", "Quit"};
     case Page::Songs: return {Chart::name(false), Chart::name(true), "Back"};
     case Page::Settings:
     {
@@ -292,6 +295,7 @@ float Game::rowX(int index) const
 {
     if (page == Page::Ready)
         return index == 0 ? 0.238f : index == 2 ? 0.564f : index == 3 ? -0.668f : 0.f;
+    if (page == Page::Songs || page == Page::Results) return 0.37f;
     return page == Page::Home ? 0.415f : 0.f;
 }
 
@@ -299,7 +303,7 @@ float Game::rowWidth(int index) const
 {
     if (page == Page::Ready)
         return index == 0 ? 1.11f : index == 2 ? 0.55f : index == 3 ? 0.342f : ModeWidth*ModeCount;
-    return page == Page::Home ? 0.72f : page == Page::Songs ? 1.32f : 1.10f;
+    return page == Page::Home ? 0.72f : (page == Page::Songs || page == Page::Results) ? 1.04f : 1.10f;
 }
 
 float Game::rowY(int index) const
@@ -308,7 +312,8 @@ float Game::rowY(int index) const
     if (page == Page::Settings) return 0.275f - index*0.129f;
     if (page == Page::Comfort) return 0.20f - index*0.163f;
     if (page == Page::Ready) return index == 0 ? 0.23f : index == 1 ? -0.143f : -0.54f;
-    if (page == Page::Results || page == Page::Timing) top = -0.08f;
+    if (page == Page::Results) return -0.174f - index*0.178f;
+    if (page == Page::Timing) top = -0.08f;
     if (page == Page::Songs) return 0.19f - index*0.235f;
     return top - index * 0.175f;
 }
@@ -385,13 +390,24 @@ void Game::selectRow(int row)
 {
     if (selected == row) return;
     selected = row;
+    cue = MenuCue::Move;
     focusFeedback = 1;
     activationFeedback = 0;
 }
 
 void Game::show(Page next)
 {
-    if (next == Page::Help) guide = {};
+    pageEntered = menuTime;
+    const bool back = next == Page::Home || (next == Page::Songs && page != Page::Home) ||
+                      (next == Page::Settings && page != Page::Home) || page == Page::Rehearsal;
+    cue = next == Page::Playing || next == Page::Metronome ? MenuCue::None :
+          next == Page::Results ? MenuCue::Complete : back ? MenuCue::Back : MenuCue::Select;
+    if (next == Page::Help)
+    {
+        guide = {};
+        lesson = 0;
+        demo = settings;
+    }
     if ((next == Page::Ready && page != Page::Rehearsal) || next == Page::Settings)
     {
         calibrated = manualCenter = false;
@@ -448,6 +464,7 @@ void Game::chooseMode(Mode mode)
 {
     if (settings.mode != mode)
     {
+        cue = MenuCue::Change;
         settings.mode = mode;
         calibrated = manualCenter = false;
         centerFeedback = 0;
@@ -476,6 +493,7 @@ void Game::adjust(int setting, int direction)
         else if (setting == 1)
             layout.scalePercent = std::clamp(layout.scalePercent+5*direction,MenuLayout::MinScale,MenuLayout::MaxScale);
         else return;
+        cue = MenuCue::Change;
         previewMenu(layout);
         return;
     }
@@ -502,6 +520,7 @@ void Game::adjust(int setting, int direction)
         return;
     default: return; // Back has no sideways adjustment.
     }
+    cue = MenuCue::Change;
     // Page changes give immediate feedback by showing the destination.
     // Only acknowledge edits on the row that actually received them.
     if (page == Page::Settings)
@@ -625,7 +644,7 @@ void ButtonGuide::update(unsigned pressed, unsigned previous, float seconds)
     else matched = (pressed & ~previous) != 0; // Releasing a wrong key is not a tap.
 }
 
-void Game::teachButtons(const Input& previous)
+void Game::tutorial(const Input& previous)
 {
     // The trigger and A are notes here, never menu confirmations.
     if (input.back && !previous.back) { show(Page::Home); return; }
@@ -647,8 +666,31 @@ void Game::teachButtons(const Input& previous)
             return;
         }
         const int direction = action == Stick::Left ? -1 : action == Stick::Right ? 1 : 0;
-        guide = {ButtonGuide::Exercise((guide.exercise+direction+ButtonGuide::Count)%ButtonGuide::Count)};
+        constexpr int lessons = ButtonGuide::Count + ModeCount;
+        lesson = (lesson+direction+lessons)%lessons;
+        cue = direction ? MenuCue::Move : MenuCue::Change;
         armed = false;
+        if (laserLesson())
+        {
+            demo.mode = Mode(lesson-ButtonGuide::Count);
+            calibrated = manualCenter = false;
+            restartRehearsal();
+        }
+        else guide = {ButtonGuide::Exercise(lesson)};
+    }
+    if (laserLesson())
+    {
+        if (!ready()) { armed = false; return; }
+        if (!armed)
+        {
+            lastPose = input.grips;
+            armed = !pressed && !input.center;
+            return;
+        }
+        track();
+        rehearsalTime += std::clamp(input.frameSeconds,0.f,0.1f);
+        if (rehearsalTime >= RehearsalDuration) rehearsalTime -= RehearsalDuration;
+        return;
     }
     if (!input.tracked[0] || !input.tracked[1]) armed = false;
     if (!armed)
@@ -684,7 +726,7 @@ void Game::restartRehearsal()
 {
     rehearsalTime = 0;
     centerFeedback = 0;
-    if (ready() && (!manualCenter || settings.relativeLasers())) recenter();
+    if (ready() && (!manualCenter || trackingSettings().relativeLasers())) recenter();
 }
 
 void Game::rehearse(const Input& previous)
@@ -730,6 +772,7 @@ void Game::suspend()
 
 void Game::update(const Input& next, float audioSeconds)
 {
+    cue = MenuCue::None;
     if (page != Page::Playing) menuTime += std::clamp(next.frameSeconds,0.f,0.1f);
     pulse = {};
     const bool hadLeft = handReady(0), hadRight = handReady(1);
@@ -758,7 +801,7 @@ void Game::update(const Input& next, float audioSeconds)
     // Freeze before tracking can invalidate calibration or USC can judge this frame.
     if (page == Page::Playing && !tracked) { suspend(); return; }
     // Inactive actions can read as released, then reappear held on recovery.
-    if ((page == Page::Paused || page == Page::Ready || page == Page::Rehearsal) &&
+    if ((page == Page::Paused || page == Page::Ready || page == Page::Rehearsal || laserLesson()) &&
         (left != hadLeft || right != hadRight))
     {
         resetStick();
@@ -766,7 +809,7 @@ void Game::update(const Input& next, float audioSeconds)
     }
     centered = (input.center & ~previous.center) && tracked &&
                (page == Page::Playing || page == Page::Ready ||
-                ((page == Page::Paused || page == Page::Rehearsal) && armed));
+                ((page == Page::Paused || page == Page::Rehearsal || laserLesson()) && armed));
     if (centered)
     {
         recenter();
@@ -774,7 +817,7 @@ void Game::update(const Input& next, float audioSeconds)
         centerFeedback = CenterDuration;
         pulse = {0.24f,0.24f};
     }
-    if (page == Page::Help) { teachButtons(previous); return; }
+    if (page == Page::Help) { tutorial(previous); return; }
     if (page == Page::Timing && timing.hasPreview() && (!input.tracked[0] || !input.tracked[1]))
     {
         suspend();

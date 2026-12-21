@@ -12,7 +12,7 @@ Run from the repo root on macOS or Ubuntu with a C++ compiler, CMake 3.18+, Pyth
 
 The output is `Quest/build/USC-VR.apk`, package `dev.uscvr.rhythm`. The build targets arm64, Android API 34 with minimum 32, and [Meta's supported Khronos loader path](https://developers.meta.com/vr/documentation/native/android/mobile-openxr/). The local test build uses the Android debug key, falling back to a generated test key in the ignored build directory. Keep the same key for in-place updates. GitHub test builds may use different keys. If Android rejects an update because the signatures differ, uninstalling the previous build erases local settings and scores.
 
-[SideQuest Desktop](https://sidequestvr.com/setup-howto) can install a local APK. A public listing requires separate distribution and review. This repo contains no release key or published app link. The APK includes USC's MIT notice, OpenXR and Android notices, and the license for the glyphs baked from the repository's Noto Sans font. The music is synthesized locally from `Quest/src/Music.cpp`. No desktop skin, commercial recordings, external song packs or third-party game branding are packaged.
+[SideQuest Desktop](https://sidequestvr.com/setup-howto) can install a local APK. A public listing requires separate distribution and review. This repo contains no release key or published app link. The APK includes USC's MIT notice, OpenXR and Android notices, and the font licenses for Chakra Petch and Russo One. The music is synthesized locally from `Quest/src/Music.cpp`. No desktop skin, commercial recordings, external song packs or third-party game branding are packaged.
 
 ### Packaging and signing
 

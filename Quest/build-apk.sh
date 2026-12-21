@@ -39,11 +39,11 @@ cp "$stage/xr/jni/arm64-v8a/libopenxr_loader.so" "$lib/"
 "$ndk"/toolchains/llvm/prebuilt/*/bin/llvm-strip --strip-unneeded \
     -o "$lib/libuscvr.so" build/android/libuscvr.so
 cp Afterglow.ksh "$stage/assets/"
-java -Djava.awt.headless=true FontAtlas.java ../bin/fonts/settings/NotoSans-Regular.ttf "$stage/assets/type.bin"
+java -Djava.awt.headless=true FontAtlas.java fonts/ChakraPetch-Medium.ttf fonts/RussoOne-Regular.ttf "$stage/assets/type.bin"
 notices="$stage/assets/licenses"
 cmp "$stage/xr/META-INF/LICENSE" licenses/Apache-2.0.txt
 cmp "$ndk/sources/android/native_app_glue/NOTICE" licenses/native_app_glue.txt
-cp Noto-OFL.txt ../LICENSE.md ../THIRD_PARTY_NOTICES.md licenses/*.txt "$notices/"
+cp ../LICENSE.md ../THIRD_PARTY_NOTICES.md licenses/*.txt "$notices/"
 cp "$ndk"/{NOTICE,NOTICE.toolchain} "$notices/"
 "$tools/aapt2" compile --dir res -o "$stage/resources.zip"
 "$tools/aapt2" link -I "$sdk/platforms/android-36/android.jar" --manifest AndroidManifest.xml \

@@ -8,7 +8,10 @@ These credits cover the standalone Quest app and its source archive. The APK con
 - LineGraph derives from [masaka's KSH parser](https://github.com/kshootmania/legacy-cpp-ksh-parser/tree/e57032f4ace94e25de3b622976a807b5065192df). MIT, KSH.txt.
 - Shared Timer and Transform include code by Jan de Graaf, ISC, jlib.txt. UTF8.cpp includes code by SegFault aka ErV, UTF8.txt.
 - JSON for Modern C++ 3.6.1 by Niels Lohmann, MIT, JSON.txt. Includes work copyright (c) 2009 Florian Loitsch and copyright (c) 2008-2009 Bjoern Hoehrmann <bjoern@hoehrmann.de> under the MIT license.
-- Noto Sans Regular, copyright 2015 Google Inc., SIL Open Font License 1.1. The APK contains a generated glyph atlas. The source archive includes the original font.
+- [Chakra Petch Medium](https://github.com/google/fonts/tree/main/ofl/chakrapetch), copyright 2018 The Chakra Petch Project Authors. SIL Open Font License 1.1, ChakraPetch-OFL.txt.
+- [Russo One](https://github.com/google/fonts/tree/main/ofl/russoone), copyright 2011–2012 Jovanny Lemonad. Reserved Font Name "Russo". SIL Open Font License 1.1, RussoOne-OFL.txt.
+
+The source archive includes the unmodified fonts. The APK includes a generated glyph atlas and both licenses.
 
 ## Android runtime
 

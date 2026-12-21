@@ -14,9 +14,15 @@ In the headset's app library, open **Unknown Sources** and select **USC VR**. Ha
 
 Reverse the stick to change direction immediately. Let it return to center after opening a menu. Going back highlights the item you came from.
 
-## Start with Practice
+<img src="images/songs.png" width="680" alt="Chart select with Full mix highlighted">
 
-Try **How to play** to see all six controls light up without scoring. Tap the outlined keys, hold until the bar fills, or press a pair together for a chord. Release all buttons to advance. Flick the left stick left or right to switch exercises, up to repeat, or down to open **Practice** on the song screen. Press **B** to return home.
+## Tutorial
+
+Flick the left stick right to move through taps, holds, chords and the five laser modes. Flick left to go back one lesson, up to repeat or down to open Practice. **B** returns home.
+
+In the laser lessons, match your dots to the moving rings. The captions follow the left hand, the right hand and then both together. Click either stick to recenter. Each demo loops until you change lessons. Trying a mode here leaves your saved mode unchanged.
+
+## Practice
 
 1. Choose **Play → Practice** for an 18-second button-only run, including the count-in. There are no lasers in Practice.
 2. Check that **Practice** is selected, rest both hands comfortably and choose **Play**.
@@ -28,7 +34,7 @@ The four main lanes are arranged from left to right. Gold notes use the FX butto
 | --- | --- | --- | --- | --- | --- | --- |
 | Control | Left grip | Left trigger | Right trigger | Right grip | X | A |
 
-Hold long notes through the end. Above the lanes, your score is on the left, combo and latest judgment in the center, and gauge on the right. **CRITICAL** is a precise hit, **NEAR** a less precise hit, and **ERROR** a miss. The white gauge marker shows the 70% clear threshold.
+Hold long notes through the end. Track progress and note speed appear at the upper left. Your score is at the upper right, with the vertical gauge below. The chain count and judgment appear on the track. **CRITICAL** is a precise hit, **NEAR** a less precise hit, and **ERROR** a miss. The white gauge marker shows the 70% clear threshold.
 
 ## Play Full mix
 

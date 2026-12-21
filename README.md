@@ -1,31 +1,32 @@
-<p align="center"><img src="docs/images/launcher.svg" width="76" height="76" alt="USC VR app icon"></p>
-
 # USC VR
 
-Play [Unnamed SDVX Clone](https://github.com/Drewol/unnamed-sdvx-clone) on a standalone Meta Quest. Use the grips and triggers for notes, **X** and **A** for FX, and both hands to trace the lasers.
+USC VR started as a fork of [Unnamed SDVX Clone (USC)](https://github.com/Drewol/unnamed-sdvx-clone) by Guus Waals, Emil Draws and [the USC contributors](https://github.com/Drewol/unnamed-sdvx-clone/graphs/contributors).
 
-<img src="docs/images/arc.png" width="820" alt="Cyan and pink lasers approaching the strike line in Arc mode">
+Play on a standalone Meta Quest with two Touch controllers. USC handles KSH playback, judgments, gauge and FX. The VR demo includes one chart, *Afterglow*. You can’t load your own songs yet.
 
-## Installation
+<img src="docs/images/arc.png" width="49%" alt="USC VR gameplay in Arc mode with both lasers active"> <img src="docs/images/results.png" width="49%" alt="Results for a simulated perfect run of the full chart">
 
-You’ll need a Quest 2, Pro, 3 or 3S and two Touch controllers. The demo comes with one song, *Afterglow*. You can’t import your own charts yet.
+## Install on Quest
 
-1. Sign in to GitHub and open the [latest successful Quest build](https://github.com/aiexr/uspvr/actions/workflows/build.yml?query=branch%3Amain+is%3Asuccess). Download **USC-VR-Quest-test** under **Artifacts** and unzip it.
-2. [Set up SideQuest Desktop](https://sidequestvr.com/setup-howto), connect your headset by USB and allow USB debugging. Install **USC-VR.apk** through SideQuest.
-3. Open **Unknown Sources** in your Quest library and launch **USC VR**.
+1. Open the [latest successful build](https://github.com/aiexr/uspvr/actions/workflows/build.yml?query=branch%3Amain+is%3Asuccess) while signed in to GitHub. Download **USC-VR-Quest-test** under **Artifacts** and unzip it.
+2. Connect your Quest 2, Pro, 3 or 3S over USB. Allow USB debugging and install **USC-VR.apk** with [SideQuest Desktop](https://sidequestvr.com/setup-howto).
+3. Launch **USC VR** from **Unknown Sources** in your headset library.
 
-Test builds expire after 14 days. You can also [build the APK yourself](docs/vr-port.md#standalone-quest-build).
+GitHub keeps each download for 14 days. [Build from source](docs/vr-port.md#standalone-quest-build)
 
-## Playing Afterglow
+## Controls
 
-Point with the right controller and pull the trigger, or use the left stick and press **A**. Press **B** to go back or pause.
+| | Left Touch | Right Touch |
+| --- | --- | --- |
+| Grip | BT-A | BT-D |
+| Trigger | BT-B | BT-C |
+| Face button | X · FX-L | A · FX-R |
+| Motion | VOL-L | VOL-R |
 
-Choose **Play → Practice** to learn the four lanes. From left to right, they’re **left grip, left trigger, right trigger, right grip**. Hit the notes as they cross the white line.
+Choose **Play → Full mix** for the complete chart with lasers. **Practice** is an 18-second button section.
 
-For lasers, choose **Full mix** and try **Arc**. Follow cyan with your left hand and pink with your right. Click either stick to recenter. To try the motion before the song starts, choose **Rehearse lasers**.
+**Tutorial** lets you try Wrist, Dial, Arc, Point and Knob. Flick the left stick sideways to switch lessons.
 
-[Controls and calibration](docs/controls.md) · [Build and signing](docs/vr-port.md)
+On the setup screen, **X** cycles laser modes and the left stick adjusts note speed. Click either stick to recenter. **B** pauses.
 
-## License
-
-[MIT](LICENSE.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+[Laser modes and calibration](docs/controls.md) · [MIT license](LICENSE.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)

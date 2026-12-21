@@ -32,7 +32,9 @@ aaudio_data_callback_result_t Audio::fill(AAudioStream*, void* context, void* da
     auto out = static_cast<float*>(data);
     const auto source = audio.source.load();
     int pos = audio.cursor.load();
-    if (source == Source::Silent || pos >= int(audio.music.size()))
+    if (source == Source::Silent)
+        audio.sounds.render(out,frames,audio.pending.exchange(MenuCue::None));
+    else if (pos >= int(audio.music.size()))
         std::fill_n(out, 2 * frames, 0.f);
     else if (source == Source::Metronome)
     {

@@ -14,10 +14,13 @@ public:
     ~Audio();
     void play(Page page, bool restart);
     void pause();
+    void cue(MenuCue sound) { pending = sound; }
     std::optional<float> seconds();
     EffectRack effects;
 
 private:
+    MenuSounds sounds;
+    std::atomic<MenuCue> pending{MenuCue::None};
     std::vector<float> music;
     AAudioStream* stream = nullptr;
     std::atomic<int> cursor{0};
