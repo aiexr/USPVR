@@ -51,6 +51,7 @@ void Renderer::init(XrInstance instance, XrSystemId system, AAssetManager* asset
         flat out highp uint material;
         out highp vec2 atlas;
         out highp vec2 stage;
+        out highp vec3 world;
         uniform vec4 q, fov;
         uniform vec3 offset;
         out vec4 tint;
@@ -60,6 +61,7 @@ void Renderer::init(XrInstance instance, XrSystemId system, AAssetManager* asset
             gl_Position = vec4(xy, -p.z-0.10, -p.z);
             atlas = uv;
             stage = position.xy;
+            world = position;
             material = finish;
             tint = vec4(pow(color.rgb, vec3(2.2)), color.a);
         })");
@@ -67,17 +69,63 @@ void Renderer::init(XrInstance instance, XrSystemId system, AAssetManager* asset
         precision mediump float;
         in highp vec2 atlas;
         in highp vec2 stage;
+        in highp vec3 world;
         flat in highp uint material;
         uniform highp float shimmer;
         uniform sampler2D glyphs;
         in vec4 tint;
         out vec4 pixel;
+        highp float grain(highp vec2 point) {
+            highp vec3 a = fract(point.xyx * vec3(.1031,.1030,.0973));
+            a += dot(a,a.yzx+33.33);
+            return fract((a.x+a.y)*a.z);
+        }
+        highp float noise2d(highp vec2 at) {
+            highp vec2 u = fract(at), i = floor(at);
+            u = u*u*(3.0-2.0*u);
+            return mix(mix(grain(i),grain(i+vec2(1,0)),u.x),
+                       mix(grain(i+vec2(0,1)),grain(i+1.0),u.x),u.y);
+        }
+
         void main() {
             // Local UVs on the plate and world-space highlights shared by both eyes.
             vec2 p = atlas + vec2(2.0, 0.0);
             vec3 rgb = tint.rgb;
             float a = tint.a;
-            if (material == 2u) { // Halo
+            if (material == 5u) { // Orbital horizon. The four panes share one sky direction.
+                highp vec3 d = normalize(world);
+                highp float y = d.y + 0.073 + 0.12*d.x*d.x;
+                highp vec2 uv = d.xz*vec2(7.0,13.0)/(0.35+abs(y));
+                float cloud = noise2d(uv)*0.67+noise2d(uv*3.7)*0.33;
+                float edge = exp(-abs(y)*25.0);
+                float light = smoothstep(-0.45,0.05,y);
+                rgb = y>0.0 ? vec3(.001,.004,.009)+vec3(.012,.043,.073)*exp(-y*6.0)
+                            : mix(vec3(.001,.011,.018),vec3(.077,.37,.49),cloud*light*light);
+                rgb += vec3(.17,.57,.95)*(edge*0.44+smoothstep(.89,1.0,edge));
+            } else if (material == 6u) { // Seamed deck panels and stretched reflections
+                highp vec2 st = world.xz;
+                vec2 edge = abs(fract(st*vec2(1.22,.78))-.5);
+                float seam = smoothstep(.482,.499,max(edge.x,edge.y));
+                float polish = noise2d(st*vec2(26.,135.));
+                float pool = abs(abs(st.x)-1.57+0.07*polish);
+                float beam = exp(-pool*5.0)*(0.25+0.75*polish);
+                rgb = (vec3(.008,.017,.024)*(0.62+polish)+
+                       beam*vec3(.74,.36,.08)+vec3(.018,.058,.08)*smoothstep(0.,6.,abs(st.y)))*(1.0-.88*seam);
+            } else if (material == 7u) { // Banded moon lit from the top left
+                highp float z = sqrt(max(0.,1.-dot(p,p)));
+                float sun = max(0.,dot(vec3(p,z),vec3(-.79,.54,.25)));
+                highp float latitude = dot(p,vec2(-.33,.94))+.11*z;
+                float band = noise2d(vec2(p.x*1.6,latitude*24.0));
+                rgb = vec3(.009,.018,.028)+vec3(.94,.46,.13)*sun*(.38+.76*band)
+                    + vec3(.55,.72,.73)*pow(1.-z,4.)*(.08+sun);
+                a *= 1.-smoothstep(.98,1.,dot(p,p));
+            } else if (material == 8u) { // Powder-coated aluminium
+                highp vec2 st = vec2(world.x+world.z, world.y);
+                float grainSize = grain(floor(st*vec2(62.,320.)));
+                float rim = 1.0-smoothstep(.0,.17,abs(fract(st.y*1.6)-.04));
+                float sky = smoothstep(-.7,.8,world.y);
+                rgb = rgb*(.64+.32*grainSize+.34*sky)+vec3(.033,.049,.056)*rim;
+            } else if (material == 2u) { // Halo
                 float falloff = max(0.0, 1.0 - dot(p,p));
                 a *= falloff * falloff * falloff;
             } else if (material == 1u || material == 4u) { // Alloy and enamel
@@ -90,7 +138,7 @@ void Renderer::init(XrInstance instance, XrSystemId system, AAssetManager* asset
                     cell.x += mod(floor(cell.y), 2.0)*0.5;
                     float mesh = smoothstep(0.14, 0.36, length(fract(cell)-0.5));
                     rgb *= (0.57 + 0.43*mesh + 0.4*reflection);
-                    rgb += vec3(0.36,0.63,1.0)*(0.032*shine + 0.024*reflection + 0.16*bevel);
+                    rgb += vec3(0.86,0.94,1.0)*(0.032*shine + 0.024*reflection + 0.16*bevel);
                 } else {
                     rgb *= 0.56 + 0.30*reflection + 0.12*p.y*p.y;
                     rgb += vec3(0.75,0.86,1.0)*(0.12*reflection + 0.3*shine + 0.38*bevel);
@@ -102,7 +150,7 @@ void Renderer::init(XrInstance instance, XrSystemId system, AAssetManager* asset
                     float glint = 1.0 - smoothstep(0.0,0.10,stripe);
                     float edge = fract(stage.y*7.0 - stage.x*0.32);
                     rgb *= 0.52 + 0.46*smoothstep(0.42,0.46,edge) + 0.28*edge;
-                    rgb += vec3(0.66,0.82,1.0)*(0.42*glint + 0.30*(1.0-smoothstep(0.0,0.07,abs(edge-0.46))));
+                    rgb += vec3(1.0,0.94,0.79)*(0.42*glint + 0.30*(1.0-smoothstep(0.0,0.07,abs(edge-0.46))));
                 }
             }
             pixel = vec4(rgb,a);
@@ -206,7 +254,7 @@ void Renderer::render(const Game& game, const XrPosef& origin, const XrView* vie
         if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
             throw std::runtime_error("Invalid eye framebuffer");
         glViewport(0,0,eye.width,eye.height);
-        glClearColor(0.002f,0.003f,0.012f,1);
+        glClearColor(0.003f,0.004f,0.005f,1);
         glClear(GL_COLOR_BUFFER_BIT);
         const auto& view = views[i];
         auto inv = inverse(rotation(view.pose.orientation));

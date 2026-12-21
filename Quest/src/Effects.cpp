@@ -14,7 +14,7 @@ struct EffectRack::Processors
     BQFDSP peak{SampleRate};
     LimiterDSP limiter{SampleRate};
     const AudioEffect& filter = AudioEffect::GetDefault(EffectType::PeakingFilter);
-    int division = 0;
+    int division = 0, rate = 100;
     float last = 0;
 
     Processors()
@@ -35,12 +35,13 @@ void EffectRack::set(Effects settings)
     laser.store(settings.laser);
 }
 
-void EffectRack::process(float* stereo, int frames)
+void EffectRack::process(float* stereo, int frames, int rate)
 {
     auto& p = *dsp;
     int division = gate.load();
-    if (division && p.division != division)
-        p.gate.SetLength(4000.0 * Beat / division);
+    if (division && (p.division != division || p.rate != rate))
+        p.gate.SetLength(4000.0 * Beat / division * 100 / rate);
+    p.rate = rate;
     p.division = division;
     if (division) p.gate.Process(stereo, frames);
     int period = crush.load();

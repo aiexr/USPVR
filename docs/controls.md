@@ -24,7 +24,7 @@ Press **B** to pause, restart or return home. The tutorial leaves your laser mod
 
 ## Display and track tilt
 
-Under **Settings → Display / Gamepad**, select **View** to switch between **Immersive** and **Arcade**. Move the left stick sideways on **Track tilt** to adjust the slope from −8° to +8° in 2° steps. The strike line stays in place. Your display settings persist between sessions.
+Under **Settings → Display**, select **View** to switch between **Immersive** and **Arcade**. Move the left stick sideways on **Track tilt** to adjust the slope from −8° to +8° in 2° steps. The strike line stays in place. Your display settings persist between sessions.
 
 In Arcade, adjust **Screen** from 68 to 100 cm with the left stick or the − and + controls. The monitor starts 76 cm from your initial eye position. The control deck stays put as you move the monitor.
 
@@ -36,21 +36,51 @@ The score sits at the upper right, with a vertical gauge alongside the lanes. BP
 
 Experimental. The headset must deliver Android gamepad buttons and two independent, wrapping joystick axes in the −1 to +1 range. The input code has been tested with simulated events. Compatibility with physical controllers on Quest is unverified.
 
-1. Connect the controller to the Quest in gamepad mode. Use Touch to open **Settings → Display / Gamepad → Set up gamepad**.
+1. Connect the controller to the Quest in gamepad mode. Use Touch to open **Settings → Controller input → Bind gamepad**.
 2. Press BT-A through BT-D, FX-L, FX-R and START as prompted. Turn only the indicated knob clockwise until the prompt changes. Press **B** on Touch to cancel.
 3. Use BT-A and BT-D to move up and down, BT-B and BT-C to adjust values, START to select or pause, and FX-L to go back. Check that each knob moves its own marker on song select.
 
-Bindings last until you close the app or choose **Use Touch controllers** in the same menu. Switch back to Touch for the tutorial or laser rehearsal. Rebind after reconnecting. If the prompts never advance, Quest may not be passing through the inputs. Keyboard and mouse modes are unsupported.
+**Buttons** and **Lasers** each switch between Touch and Gamepad. For example, use Gamepad for BT and FX with Touch for Arc. Set both to Touch for the tutorial. Laser rehearsal needs Touch for lasers.
+
+**Analog sens.** scales knob movement from 0.05× to 20.00×. Start at 1.00× and watch VOL-L and VOL-R while turning each knob. Raise **Analog dead zone** from zero if the markers drift. Hold left or right for repeated adjustments. These values persist independently of Touch wrist range.
+
+<img src="images/controller.png" width="680" alt="Controller input menu with independent button and laser sources, sensitivity and dead zone">
+
+Switching to Touch keeps the bindings for this session. Bind again after reconnecting or restarting the app. If the prompts never advance, Quest may not be passing through the inputs. Keyboard and mouse modes are unsupported.
 
 ## Local scores
 
-Choose **Scores** on song select. Scroll through plays with either thumbstick or use **Newer** and **Older**. Press **B** to return.
+Choose **Scores** on song select. Point at a run to see its laser mode, assist, note speed, playback rate, gauge and judgments. Pull the trigger to keep that run selected. Scroll with either stick or use **Newer** and **Older**. Press **B** to return.
+
+<img src="images/scores.png" width="680" alt="Local score details for a simulated play">
 
 Results compare the run with your previous best. The first run starts from zero. **BEST** on song select shows the updated record and **LAST** shows the difference from your most recent run. Changing laser assist or speed keeps the same record.
 
+## Practice
+
+1. Choose **Play → Practice**. Hold the right trigger and drag across the timeline to hear the part you want. The bars show BT and FX starts per beat. You can also move the left stick sideways to step by one second.
+2. Select **Playback speed** and use **−** or **+** to change the rate in 5% steps from 50% to 150%. Pitch changes with speed. With the stick, press **A** to advance to the next control.
+3. Choose **Start practice**. Four clicks lead into the selected position. **B → Restart** repeats from there. **B → Practice** lets you change the position or speed.
+
+The timeline starts at the first beat after the count-in. Practice runs leave your score history and personal best untouched.
+
+<img src="images/practice.png" width="680" alt="Practice starting 18 seconds into Elise at 80% playback speed">
+
+## Note speed
+
+During play, press **Menu** on the left Touch controller or choose **Note speed** while paused. The song stops while the preview scrolls. Move the left stick sideways or select the arrows to adjust scroll speed from 50% to 250% in 10% steps. The music and judgment windows stay fixed.
+
+- **Set for this map** saves an override for this chart.
+- **Set for all maps** changes the default and clears all chart overrides.
+- **Cancel**, **B** or **Menu** discards the change.
+
+To change the default while keeping overrides, use **Settings → Note speed**.
+
+<img src="images/speed.png" width="680" alt="Note speed preview with a pending change to 120%">
+
 ## Song select
 
-Choose **Play** to open *Elise*. The radar estimates six traits from the chart. Density and Peak measure average and busiest-second button starts. Chord and Mix show how often button starts coincide with another button or an active laser. Hold and Laser measure sustained time across lanes. These are estimates specific to USP VR.
+Choose **Play** to open *Elise*. The radar shows local estimates. **Notes** and **Peak** measure average and peak button density. **Tsumami** measures laser time. **One-hand** counts button starts during a single laser, and **Hand-trip** counts those on the laser hand’s side. **Tricky** counts fast repeats and timing changes.
 
 1. On the song screen, aim at a laser mode and pull the right trigger, or press **X** to cycle through the five modes. The filled tile marks the active mode. The preview rings show your left controller in cyan and your right in pink.
 2. Try the movements described below. Rest your hands comfortably and select **Play**.
@@ -65,7 +95,7 @@ The four main lanes are arranged from left to right. Gold notes use the FX butto
 | --- | --- | --- | --- | --- | --- | --- |
 | Control | Left grip | Left trigger | Right trigger | Right grip | X | A |
 
-Hold long notes through the end. In Immersive, track progress and note speed appear at the upper left. Your score is at the upper right, with the vertical gauge below. The chain count and judgment appear on the track. **CRITICAL** is a precise hit, **NEAR** a less precise hit, and **ERROR** a miss. The white gauge marker shows the 70% clear threshold.
+Hold long notes through the end. In Immersive, track progress and note speed appear at the upper left. Your score is at the upper right, with the vertical gauge below. The chain count and judgment appear on the track. **SUPER** marks BT and FX taps within ±20.8 ms. It earns the same points as **CRITICAL**. **CRITICAL** is a precise hit, **NEAR** a less precise hit, and **ERROR** a miss. The white gauge marker shows the 70% clear threshold.
 
 ## Rehearse before starting
 
@@ -100,8 +130,6 @@ Arc aligns both hands to the same strike line. Point keeps your aim and selected
 If controller tracking drops, the song pauses with your score and combo intact. Bring both controllers back into view before resuming or recentering. Select **Resume** or press **B**. If you're holding a long note, keep holding it and press **B** after tracking returns. If B was already down, release it first.
 
 With just one controller tracked, you can still choose **Restart** or **Song select**. Use the right pointer and trigger, or the left stick and **X**.
-
-Flick the left stick sideways on the song screen or while paused to adjust note speed from 50% to 250%. You can also point at the arrows beside **Note speed** on the song screen and pull the right trigger. The audio and judgment windows stay fixed.
 
 **Settings** also controls wrist range, dead zone and laser mode.
 

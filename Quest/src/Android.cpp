@@ -40,7 +40,7 @@ static XrPath path(XrInstance instance, const char* name)
 struct Controls
 {
     XrActionSet set{};
-    XrAction trigger[2]{}, grip[2]{}, face[2]{}, posture[2]{}, aim[2]{}, center{}, click[2]{}, stick{}, rightStick{}, horizontal{}, back{}, haptic[2]{};
+    XrAction trigger[2]{}, grip[2]{}, face[2]{}, posture[2]{}, aim[2]{}, center{}, click[2]{}, stick{}, rightStick{}, horizontal{}, back{}, menu{}, haptic[2]{};
     XrSpace hands[2]{}, pointer[2]{};
 
     void init(XrInstance instance, XrSession session)
@@ -75,6 +75,7 @@ struct Controls
             posture[h] = bind(h,"pose","grip/pose",XR_ACTION_TYPE_POSE_INPUT);
         }
         center = bind(0,"center","y/click",XR_ACTION_TYPE_BOOLEAN_INPUT);
+        menu = bind(0,"note_speed","menu/click",XR_ACTION_TYPE_BOOLEAN_INPUT);
         back = bind(1,"back","b/click",XR_ACTION_TYPE_BOOLEAN_INPUT);
         horizontal = bind(0,"adjust","thumbstick/x",XR_ACTION_TYPE_FLOAT_INPUT);
         rightStick = bind(1,"scroll","thumbstick/y",XR_ACTION_TYPE_FLOAT_INPUT);
@@ -123,6 +124,7 @@ struct Controls
         };
         Input input;
         input.back = button(back);
+        input.menu = button(menu);
         if (button(click[0])) input.center |= Input::LeftStick;
         if (button(click[1])) input.center |= Input::RightStick;
         if (button(center)) input.center |= Input::Y;
@@ -170,14 +172,14 @@ class App
 
     void pause()
     {
-        if (game.usesAudio()) audio.pause();
+        audio.pause();
         game.suspend();
     }
 
     void save()
     {
         std::ofstream stored(config);
-        game.settings.save(stored);
+        game.saveSettings(stored);
     }
 
     void events()
@@ -222,11 +224,20 @@ class App
         lastFrame = time;
         auto page = game.page;
         const auto mode = game.settings.mode;
-        const bool playing = game.usesAudio();
+        const auto run = game.runId;
+        const bool dragging = game.scrubbing;
+        const int seek = game.practiceStart, rate = game.practiceRate;
+        const bool playing = game.usesAudio() || page == Page::Practice;
         const auto seconds = playing ? audio.seconds() : std::optional<float>{0.f};
         if (seconds) game.update(next,*seconds);
         else game.suspend();
-        if (playing && !game.usesAudio()) audio.pause();
+        if (game.page == Page::Practice)
+        {
+            if (page != game.page || seek != game.practiceStart || rate != game.practiceRate ||
+                (!dragging && game.scrubbing))
+                audio.play(game,true);
+        }
+        else if (playing && !game.usesAudio()) audio.pause();
         if (seconds && game.cue != MenuCue::None) audio.cue(game.cue);
         if (game.centered) LOG("Hands centered, mode %s at %.3f",game.settings.modeName(),game.time);
         audio.effects.set(game.effects);
@@ -243,18 +254,20 @@ class App
             return;
         }
         if (game.page == Page::Playing)
-            LOG("USC %d judgments, speed %d, mode %s",game.score.total,game.settings.speed,game.settings.modeName());
+            LOG("USC %d judgments, speed %d, mode %s",game.score.total,game.noteSpeed(),game.trackingSettings().modeName());
         if (game.page == Page::Results)
         {
             std::ofstream log(config+".scores",std::ios::app);
             game.scores.back().write(log);
             log.close();
             game.saveFailed = !log;
-            LOG("USC score %d, crit %d near %d error %d",game.score.points,game.score.perfect,game.score.good,game.score.miss);
+            LOG("USC score %d, super %d crit %d near %d error %d",game.score.points,game.score.super,
+                game.score.critical(),game.score.good,game.score.miss);
         }
         LOG("Page %d -> %d, song %.3f, combo %d",int(page),int(game.page),game.time,game.score.combo);
-        if (game.usesAudio()) audio.play(game.page,page != Page::Paused || game.time == 0);
-        if (game.page == Page::Results || page == Page::Cabinet || page == Page::Settings || page == Page::Ready || page == Page::Paused) save();
+        if (game.usesAudio()) audio.play(game,game.page == Page::Metronome || run != game.runId);
+        if (game.page == Page::Results || page == Page::Controller || page == Page::Cabinet ||
+            page == Page::Settings || page == Page::Ready || page == Page::Paused || page == Page::Speed) save();
         if (game.page == Page::Quit) exit = true;
     }
 
@@ -295,20 +308,20 @@ class App
             end.layerCount = 1;
             end.layers = &header;
         }
-        else if (game.usesAudio()) pause();
+        else if (game.usesAudio() || game.page == Page::Practice) pause();
         XR(xrEndFrame(session,&end));
     }
 
 public:
     explicit App(ANativeActivity* activity) :
-        game(parseChart(loadAsset(activity->assetManager,"Elise.ksh"))),
+        game(parseChart(loadAsset(activity->assetManager,"Elise.ksh"),bundledChartId)),
         audio(prepareTrack(loadAsset(activity->assetManager,"Elise.pcm"),game.chart.duration)),
         config(std::string(activity->internalDataPath) + "/settings-elise")
     {
         std::ifstream stored(config);
         // Migrate calibration without overwriting the old song's local bests.
         if (!stored) stored.open(std::string(activity->internalDataPath)+"/settings");
-        game.settings.load(stored);
+        game.loadSettings(stored);
         std::ifstream scores(config+".scores");
         game.loadScores(scores);
         LOG("Audio ready, %zu notes, %zu laser segments",game.chart.notes.size(),game.chart.sweeps.size());

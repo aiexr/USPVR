@@ -3,8 +3,10 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdint>
 #include <iosfwd>
 #include <iterator>
+#include <map>
 #include <memory>
 
 #include <string>
@@ -46,17 +48,31 @@ struct Sweep
     float start, end, from, to;
     float at(float time) const;
 };
+inline constexpr char bundledChartId[] = "elise-v1";
 struct Chart
 {
+    std::string id;
     static constexpr int FullBars = 25;
     std::shared_ptr<Beatmap> full;
     float duration = FullBars * 4 * Beat;
-    // Normalized density, burst, chord, hold, laser and simultaneous play.
+    // Notes, peak, tsumami, one-hand, hand-trip and tricky estimates.
     std::array<float,6> radar{};
     std::vector<Note> notes;
     std::vector<Sweep> sweeps;
 };
-Chart parseChart(const std::string& ksh);
+// Fractional source frames keep playback and the chart clock on the same timeline.
+struct Transport
+{
+    enum Source : uint8_t { Silent, Song, Metronome, Preview };
+    uint32_t position = 0; // hundredths of a source frame
+    uint16_t start = 0; // music seconds, excluding count-in
+    uint8_t rate = 100;
+    Source source = Silent;
+    float seconds(int64_t queued) const;
+    int render(float* stereo, int frames, const std::vector<float>& music);
+};
+
+Chart parseChart(const std::string& ksh, const std::string& id);
 std::vector<float> prepareTrack(const std::string& pcm, float duration);
 
 // Menus are authored in panel-local metres. The gameplay HUD and strike
@@ -82,7 +98,7 @@ struct Input
     unsigned center = 0;
     float frameSeconds = 1.f / 72;
     std::array<bool, 2> tracked{};
-    bool back = false;
+    bool back = false, menu = false;
     float scroll = 0, rightScroll = 0, horizontal = 0;
     bool pointing = false;
     Point cursor, pointerOrigin;
@@ -122,7 +138,7 @@ private:
     size_t cursor = 0;
 };
 
-enum class Page { Home, Scores, Settings, Ready, Playing, Paused, Results, Quit, Rehearsal, Timing, Metronome, Comfort, Cabinet };
+enum class Page { Home, Scores, Settings, Ready, Playing, Paused, Results, Quit, Rehearsal, Timing, Metronome, Comfort, Cabinet, Controller, Speed, Practice };
 // Existing mode numbers are stored in Quest settings.
 enum class Mode { Wrist, Dial, Arc, Point, Knob };
 constexpr const char* ModeNames[] = {"Wrist", "Dial", "Arc", "Point", "Knob"};
@@ -142,6 +158,9 @@ struct Settings
     bool arcade = false;
     static constexpr int MinScreenCm = 68, MaxScreenCm = 100;
     int screenCm = 76;
+    int analogSensitivity = 100; // Hundredths of a normalized turn multiplier.
+    int analogDeadZone = 0; // Thousandths of the signed axis range.
+    std::string sensitivityLabel() const;
     float monitorZ() const { return -0.01f*screenCm; }
     static constexpr int OffsetLimit = 150;
     void save(std::ostream& out) const;
@@ -164,16 +183,19 @@ struct Settings
 private:
     int heightCm = 0;
 };
-enum class Rating { None, Perfect, Good, Miss };
+enum class Rating { None, Perfect, Good, Miss, Super };
 struct Score
 {
     int perfect = 0, good = 0, miss = 0, combo = 0, maxCombo = 0;
     int points = 0, total = 0;
+    // SUPER is a subset of USC perfects. Older logs have no separate count.
+    int super = 0;
+    int critical() const { return perfect-std::max(0,super); }
     float gauge = 0;
     bool clear = false;
     std::string grade;
     Rating last = Rating::None;
-    float lastTime = -1;
+    float lastTime = -1, burstStart = -1;
 };
 
 struct LaneHit
@@ -188,6 +210,7 @@ struct LocalScore
     Score result;
     Mode mode;
     int speed, assist, previousBest;
+    int rate = 100;
     void write(std::ostream& out) const;
 };
 
@@ -217,17 +240,28 @@ public:
     float centerFeedback = 0;
     Input input;
     Gamepad gamepad;
+    bool padButtons() const { return gamepad.active() && useButtons && !tutorial; }
+    bool padLasers() const { return gamepad.active() && useLasers && !tutorial; }
+    bool usingPad() const { return padButtons() || padLasers(); }
     // Gameplay lanes exclude presses carried over from menu actions.
     std::array<bool, 6> buttons{};
     std::array<float, 2> dial{};
     float time = 0;
     static constexpr float RehearsalDuration = 16*Beat;
     bool tutorial = false;
+    bool practice = false;
+    int practiceStart = 0, practiceRate = 100;
+    unsigned runId = 0;
+    static constexpr float SeekWidth = 1.44f;
+    int lastStart() const { return int(chart.duration-CountInDuration)-1; }
+    int countInStart() const { return practice ? practiceStart : 0; }
+    float firstObjectTime() const { return practice ? practiceStart+CountInDuration : 0.f; }
+    int playbackRate() const { return practice ? practiceRate : 100; }
     Settings trackingSettings() const
     {
         if (tutorial) return demo;
         auto result = settings;
-        if (gamepad.active()) result.mode = Mode::Knob;
+        if (padLasers()) result.mode = Mode::Knob;
         return result;
     }
     const Chart& activeChart() const { return tutorial ? tutorialMap : chart; }
@@ -235,6 +269,11 @@ public:
     std::vector<LocalScore> scores;
     int topPlay = 0, clears = 0;
     int previousBest = 0, scoreIndex = 0;
+    static constexpr int ScoreRows = 4;
+    int scorePage() const { return scoreIndex / ScoreRows * ScoreRows; }
+    static constexpr float scoreRowY(int i) { return 0.242f-0.173f*i; }
+    int hoveredScore() const;
+    bool scrubbing = false;
     bool saveFailed = false;
     void loadScores(std::istream& in);
     TimingExercise timing;
@@ -253,16 +292,20 @@ public:
     bool ready() const { return handReady(0) && handReady(1); }
     bool enabled(int row) const;
     bool waitingForRelease() const { return !armed; }
-    float ahead() const { return 1.65f * 100 / settings.speed; }
+    void loadSettings(std::istream& in);
+    void saveSettings(std::ostream& out) const;
+    bool customSpeed() const { return mapSpeeds.count(activeChart().id); }
+    int noteSpeed() const;
+    float ahead() const { return 1.65f * 100 / (page == Page::Speed ? previewSpeed : noteSpeed()); }
     std::vector<std::string> choices() const;
     float rowY(int index) const;
     float rowHalfHeight(int index) const;
-    bool modeRow(int index) const { return !gamepad.active() && ((page == Page::Ready && index == 1) || (page == Page::Settings && index == 4)); }
+    bool modeRow(int index) const { return !padLasers() && ((page == Page::Ready && index == 1) || (page == Page::Settings && index == 4)); }
     static constexpr float ModeWidth = 1.60f / ModeCount, TileWidth = ModeWidth-0.012f;
     static constexpr float modeX(int i) { return (i-(ModeCount-1)*0.5f)*ModeWidth; }
     int pointedMode() const;
-    static constexpr float SpeedX = 0.596f, SpeedY = -0.015f, SpeedStep = 0.155f;
-    int pointedSpeed() const;
+    int previewSpeed = 100;
+    bool paused() const { return page == Page::Paused || page == Page::Speed; }
     float rowX(int index = 0) const;
     float rowWidth(int index = 0) const;
     void update(const Input& next, float audioSeconds);
@@ -281,6 +324,11 @@ private:
     bool calibrated = false, manualCenter = false;
     void recenter();
     void track();
+    std::map<std::string,int> mapSpeeds;
+    Page speedReturn = Page::Playing;
+    bool useButtons = false, useLasers = false, binding = false;
+    Gamepad previousPad;
+    void bindPad();
     void readGamepad();
     std::array<float,2> turns{};
     void restartRehearsal();
@@ -302,6 +350,7 @@ private:
     void selectRow(int row);
     MenuLayout preview;
     void previewMenu(MenuLayout layout);
+    void seek();
     void activate(bool pointer);
     void chooseMode(Mode mode);
     void adjust(int setting, int direction);

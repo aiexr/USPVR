@@ -30,47 +30,60 @@ aaudio_data_callback_result_t Audio::fill(AAudioStream*, void* context, void* da
 {
     auto& audio = *static_cast<Audio*>(context);
     auto out = static_cast<float*>(data);
-    const auto source = audio.source.load();
-    int pos = audio.cursor.load();
-    if (source == Source::Silent)
+    auto before = audio.transport.load();
+    auto next = before;
+    if (next.source == Transport::Silent)
         audio.sounds.render(out,frames,audio.pending.exchange(MenuCue::None));
-    else if (pos >= int(audio.music.size()))
-        std::fill_n(out, 2 * frames, 0.f);
-    else if (source == Source::Metronome)
-    {
-        renderMetronome(out,pos,frames,audio.music);
-        audio.cursor.compare_exchange_strong(pos,pos+frames);
-    }
     else
     {
-        int count = std::min(frames, int(audio.music.size()) - pos);
-        for (int i = 0; i < count; ++i)
-            out[2*i] = out[2*i+1] = audio.music[pos+i];
-        audio.effects.process(out,count);
-        std::fill(out + 2*count, out + 2*frames, 0.f);
-        audio.cursor.compare_exchange_strong(pos, pos + count);
+        if (next.source == Transport::Metronome)
+        {
+            renderMetronome(out,next.position/100,frames,audio.music);
+            next.position += frames*100;
+        }
+        else
+        {
+            const int count = next.render(out,frames,audio.music);
+            if (next.source == Transport::Song && count) audio.effects.process(out,count,next.rate);
+        }
+        audio.transport.compare_exchange_strong(before,next);
     }
     return AAUDIO_CALLBACK_RESULT_CONTINUE;
 }
 
-void Audio::play(Page page, bool restart)
+void Audio::play(const Game& game, bool restart)
 {
+    auto next = transport.load();
+    const bool preview = game.page == Page::Practice;
+    next.source = preview ? Transport::Preview : game.page == Page::Metronome ? Transport::Metronome : Transport::Song;
     if (restart)
     {
-        cursor = 0;
-        lastTime = 0;
+        next.start = preview || game.practice ? game.practiceStart : 0;
+        next.rate = preview ? game.practiceRate : game.playbackRate();
+        lastTime = next.start + (preview ? CountInDuration : 0);
+        next.position = uint32_t(lastTime)*SampleRate*100;
     }
-    source = page == Page::Metronome ? Source::Metronome : Source::Song;
+    pending = MenuCue::None;
+    transport.store(next);
 }
 
-void Audio::pause() { source = Source::Silent; }
+void Audio::pause()
+{
+    auto before = transport.load();
+    auto next = before;
+    do
+    {
+        next = before;
+        next.source = Transport::Silent;
+    } while (!transport.compare_exchange_weak(before,next));
+}
 
 std::optional<float> Audio::seconds()
 {
     if (AAudioStream_getState(stream) == AAUDIO_STREAM_STATE_DISCONNECTED)
     {
         // A new output route invalidates the latency samples from this run.
-        const bool measuring = source.load() == Source::Metronome;
+        const bool measuring = transport.load().source == Transport::Metronome;
         if (measuring) pause();
         AAudioStream_close(stream);
         stream = nullptr;
@@ -87,7 +100,7 @@ std::optional<float> Audio::seconds()
         queued = std::max<int64_t>(0, AAudioStream_getFramesWritten(stream) - frame -
                                     elapsed * SampleRate / 1000000000LL);
     }
-    lastTime = std::max(lastTime, (cursor.load() - queued) / float(SampleRate));
+    lastTime = std::max(lastTime, transport.load().seconds(queued));
     return lastTime;
 }
 }

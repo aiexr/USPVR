@@ -6,7 +6,7 @@
 namespace vr
 {
 // Matches the single-pass materials in Renderer.cpp.
-enum class Finish : uint32_t { Flat, Alloy, Halo, Foil, Enamel };
+enum class Finish : uint32_t { Flat, Alloy, Halo, Foil, Enamel, Sky, Deck, Moon, Hull };
 
 struct Vertex
 {
@@ -37,6 +37,7 @@ private:
     void ring(Point center, float radius, float width, unsigned color, uint8_t alpha, float aspect = 1.f);
     void modeIcon(Mode mode, float x, float y, unsigned color);
     void walls(float seconds);
+    void deck(float radius);
     void chamber(float seconds);
     void booth(float seconds);
     void cabinet(const Game& game);
@@ -44,9 +45,10 @@ private:
     void fadeQuad(Point a, Point b, Point c, Point d, unsigned color, int start, int end);
     void halo(Point center, float rx, float ry, unsigned color, int opacity);
     void surface(size_t start, float x, float y, float width, float height, Finish finish);
+    void judgments(const Game& game, Point strike, float scale);
     void impact(Point center, float radius, unsigned color, float phase, bool sustained);
     void backdrop(const Game& game);
-    void trails(const Game& game, const TrackLayout& layout);
+    void trails(const Game& game, const TrackLayout& layout, float now);
     void captureMark(Point target, float width, const Sweep& sweep, bool rightSide, Mode mode);
     void hands(const Game& game, Point head, Rotation facing);
     void rect(float x, float y, float w, float h, unsigned color);
@@ -63,11 +65,17 @@ private:
     void vents(float x, float y, int count, unsigned color);
     void cover(float cx, float cy, float width);
     void sleeve(float x, unsigned accent);
+    void medal(const Score& score, float x, float y, float radius, float age);
     void results(const Game& game);
     void marquee(float x, float y, float width, std::string_view label);
     void radar(const Chart& chart, float x, float y, float reveal);
     void chain(const Game& game, const TrackLayout& layout);
     void modePicker(const Game& game, int row);
+    void knobMeters(const Game& game, float y);
+    void action(const Game& game, int row, std::string_view label, bool launch, bool back);
+    void homeKey(const Game& game, int row, std::string_view label);
+    void practiceMenu(const Game& game);
+    void speedMenu(const Game& game);
     void readyMenu(const Game& game);
     void menuText(float x, float y, float size, std::string_view line, unsigned color,
                   float width = 1.60f, float align = 0.5f);

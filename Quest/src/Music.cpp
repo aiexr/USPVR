@@ -59,6 +59,36 @@ void renderMetronome(float* stereo, int start, int frames, const std::vector<flo
     }
 }
 
+float Transport::seconds(int64_t queued) const
+{
+    return (position-queued*rate)/(100.f*SampleRate);
+}
+
+int Transport::render(float* stereo, int frames, const std::vector<float>& music)
+{
+    constexpr uint32_t unit = 100*SampleRate;
+    constexpr uint32_t intro = CountInDuration*unit;
+    const uint32_t offset = start*unit;
+    const uint32_t end = source == Preview ? std::min<uint32_t>(music.size()*100,offset+intro+4*unit)
+                                           : music.size()*100;
+    int i = 0;
+    for (; i < frames && position < end; ++i, position += rate)
+    {
+        // Replay the four clicks immediately before a practice seek, without
+        // exposing the preceding section or moving the map's time origin.
+        const auto t = position < offset+intro ? position-offset : position;
+        const auto index = t/100;
+        float sample = music[index];
+        if (t%100 && index+1 < music.size())
+            sample += (music[index+1]-sample)*(t%100)*0.01f;
+        if (source == Preview)
+            sample *= std::min({1.f,(position-offset-intro)/(unit*0.008f),(end-position)/(unit*0.10f)});
+        stereo[2*i] = stereo[2*i+1] = sample;
+    }
+    std::fill(stereo+2*i,stereo+2*frames,0.f);
+    return i;
+}
+
 // Decode the mono 48 kHz signed little-endian mix before opening AAudio.
 // Keep the count-in separate from the music for metronome calibration.
 std::vector<float> prepareTrack(const std::string& pcm, float duration)

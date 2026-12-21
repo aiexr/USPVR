@@ -53,7 +53,8 @@ public:
             int best = -1;
             for (int i=0;i<int(sample.size());++i)
             {
-                const float delta = std::remainder(sample[i]-last[i],2.f);
+                float delta = sample[i]-last[i];
+                if (std::abs(delta)>1.5f) delta -= std::copysign(2.f,delta);
                 if (active())
                 {
                     for(int h=0;h<2;++h)

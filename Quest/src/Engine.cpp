@@ -28,9 +28,10 @@ static std::shared_ptr<Beatmap> readMap(const std::string& source, int bars)
     return map;
 }
 
-Chart parseChart(const std::string& source)
+Chart parseChart(const std::string& source, const std::string& id)
 {
     Chart chart;
+    chart.id = id;
     chart.full = readMap(source,Chart::FullBars);
     for (const auto& state : chart.full->GetObjectStates())
     {
@@ -49,24 +50,33 @@ Chart parseChart(const std::string& source)
     }
     // Compute once, in chart time. Chords count each BT/FX start in the group.
     const float seconds = chart.duration-CountInDuration;
-    size_t first = 0, peak = 0, chords = 0, mixed = 0;
-    float holds = 0, lasers = 0;
+    size_t first = 0, peak = 0, oneHand = 0, handTrip = 0;
+    size_t tricky = std::max<size_t>(1,chart.full->GetTimingPoints().size())-1;
+    std::array<float,6> last{-10,-10,-10,-10,-10,-10};
+    float lasers = 0;
     for (const auto& sweep : chart.sweeps) lasers += sweep.end-sweep.start;
     for (size_t i = 0; i < chart.notes.size(); ++i)
     {
         const auto& n = chart.notes[i];
         while (chart.notes[first].start <= n.start-1.f) ++first;
         peak = std::max(peak,i-first+1);
-        if ((i && chart.notes[i-1].start == n.start) ||
-            (i+1 < chart.notes.size() && chart.notes[i+1].start == n.start)) ++chords;
-        holds += n.end-n.start;
-        if (std::any_of(chart.sweeps.begin(),chart.sweeps.end(),[&](const Sweep& s) {
-            return n.start >= s.start && n.start < s.end;
-        })) ++mixed;
+        if (n.start-last[n.lane] <= Beat/2) ++tricky;
+        last[n.lane] = n.start;
+        // A button on the occupied side requires a reach across the deck.
+        unsigned mask = 0;
+        for (const auto& sweep : chart.sweeps)
+            if (n.start >= sweep.start && n.start < sweep.end) mask |= 1u << sweep.hand;
+        if (mask == 1 || mask == 2)
+        {
+            ++oneHand;
+            const int side = n.lane < 4 ? n.lane/2 : n.lane-4;
+            if (mask == (1u << side)) ++handTrip;
+        }
     }
+    // Local estimates, scaled to the bundled chart's tempo and length.
     const float count = float(std::max<size_t>(1,chart.notes.size()));
-    chart.radar = {chart.notes.size()/(seconds*4),peak/8.f,chords/count,holds/seconds,
-                   lasers/seconds,mixed/count};
+    chart.radar = {chart.notes.size()/(seconds*4),peak/8.f,lasers/seconds,
+                   oneHand*3/count,handTrip*4/count,tricky*4/count};
     for (float& value : chart.radar) value = std::min(1.f,value);
     return chart;
 }
@@ -80,13 +90,21 @@ public:
     std::array<float,2> pulses{};
     std::array<LaneHit,6> hits{};
 
-    void buttonHit(::Input::Button button, ScoreHitRating rating, ObjectState* note, MapTime)
+    int super = 0, subMillisecondUs = 0;
+
+    void buttonHit(::Input::Button button, ScoreHitRating rating, ObjectState* note, MapTime delta)
     {
         if (rating != ScoreHitRating::Perfect && rating != ScoreHitRating::Good) return;
         const int lane = static_cast<int>(button);
         if (!note || lane < 0 || lane >= 6) return;
-        hits[lane] = {playback.GetLastTime()/1000.f,note->time/1000.f,
-                      rating == ScoreHitRating::Perfect ? Rating::Perfect : Rating::Good};
+        // Keep USC's perfect score and gauge. Split only timed chip hits.
+        Rating stamp = rating == ScoreHitRating::Perfect ? Rating::Perfect : Rating::Good;
+        if (stamp == Rating::Perfect && std::abs(delta*1000+subMillisecondUs) <= 20800)
+        {
+            stamp = Rating::Super;
+            ++super;
+        }
+        hits[lane] = {playback.GetLastTime()/1000.f,note->time/1000.f,stamp};
         const int hand = lane < 4 ? lane / 2 : lane - 4;
         pulses[hand] = std::max(pulses[hand],lane < 4 ? 0.32f : 0.62f);
     }
@@ -100,15 +118,15 @@ public:
         pulses[hand] = std::max(pulses[hand],0.48f);
     }
 
-    Session(const Beatmap& map, int length) : playback(map)
+    Session(const Beatmap& map, int length, int begin, int first) : playback(map)
     {
-        if (!playback.Reset(-200)) throw std::runtime_error("USC playback failed");
+        if (!playback.Reset(begin-200,first)) throw std::runtime_error("USC playback failed");
         playback.hittableObjectEnter = scoring.hitWindow.miss;
         playback.hittableObjectLeave = scoring.hitWindow.good;
         scoring.SetPlayback(playback);
         scoring.SetInput(&controls);
         scoring.SetEndTime(length);
-        scoring.Reset();
+        scoring.Reset(MapTimeRange(first));
         scoring.OnButtonHit.Add(this,&Session::buttonHit);
         scoring.OnObjectHold.Add(this,&Session::hold);
     }
@@ -133,9 +151,11 @@ void Game::start()
     onPath = {};
     score = {};
     effects = {};
-    time = 0;
+    ++runId;
+    time = countInStart();
     const auto& chart = activeChart();
-    session = std::make_unique<Session>(*chart.full, std::lround(chart.duration*1000));
+    session = std::make_unique<Session>(*chart.full, std::lround(chart.duration*1000),
+                                        int(time*1000),int(firstObjectTime()*1000));
     session->scoring.ScaleLaserAssist(settings.assist/50.f);
     score.total = session->scoring.mapTotals.maxScore / 2;
     show(Page::Playing);
@@ -164,7 +184,7 @@ void Game::trace(int h, float& knob)
     for (auto it = chart.sweeps.begin(); it != chart.sweeps.end(); ++it)
     {
         const auto& sweep = *it;
-        if (sweep.hand != h) continue;
+        if (sweep.hand != h || sweep.start < firstObjectTime()) continue;
         if (time < sweep.start) break;
         if (time >= sweep.end)
         {
@@ -233,6 +253,8 @@ void Game::tick()
     const MapTime now = std::lround(time * 1000);
     float dt = std::max(0,now - playback.GetLastTime()) / 1000.f;
     session->pulses = {};
+    // Recover the fraction lost when the audio clock is rounded to USC MapTime.
+    session->subMillisecondUs = int(std::lround(double(time)*1000000)-long(now)*1000);
     playback.Update(now);
     const auto& controls = trackingSettings();
     usc.absoluteLasers = !controls.relativeLasers();
@@ -279,10 +301,15 @@ void Game::tick()
     if (score.miss != int(usc.GetMisses()) || score.good != int(usc.GetGoods()) ||
         score.perfect != int(usc.GetPerfects()))
     {
+        const auto rating = score.miss != int(usc.GetMisses()) ? Rating::Miss :
+                     score.good != int(usc.GetGoods()) ? Rating::Good :
+                            score.super != session->super ? Rating::Super : Rating::Perfect;
+        // Continuous ticks extend the label without restarting its fade-in.
+        if (score.last != rating || time-score.lastTime > 0.16f) score.burstStart = time;
+        score.last = rating;
         score.lastTime = time;
-        score.last = score.miss != int(usc.GetMisses()) ? Rating::Miss :
-                     score.good != int(usc.GetGoods()) ? Rating::Good : Rating::Perfect;
     }
+    score.super = session->super;
     score.perfect = usc.GetPerfects();
     score.good = usc.GetGoods();
     score.miss = usc.GetMisses();

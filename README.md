@@ -2,7 +2,7 @@
 
 USP VR started as a fork of [Unnamed SDVX Clone (USC)](https://github.com/Drewol/unnamed-sdvx-clone) by Guus Waals, Emil Draws and [the USC contributors](https://github.com/Drewol/unnamed-sdvx-clone/graphs/contributors).
 
-USP VR is an open-source rhythm game for standalone Meta Quest, inspired by K-Shoot MANIA. In **Immersive**, the lanes run up to your hands. In **Arcade**, you play on a portrait monitor with a six-button deck and two knobs. Switch views under **Settings → Display / Gamepad**.
+USP VR is an open-source rhythm game for standalone Meta Quest, inspired by K-Shoot MANIA. In **Immersive**, the lanes run up to your hands. In **Arcade**, you play on a portrait monitor with a six-button deck and two knobs. Switch views under **Settings → Display**.
 
 <img src="docs/images/arcade.png" width="49%" alt="Arcade view with Elise running on the cabinet monitor"> <img src="docs/images/arc.png" width="49%" alt="Immersive view with both Arc lasers active">
 
@@ -25,7 +25,11 @@ Test builds expire after 14 days and may use different signing keys. Uninstallin
 | Face button | X · FX-L | A · FX-R |
 | Motion | VOL-L | VOL-R |
 
-Select **Play** to see the chart radar and your local best. Use either stick to move through the options, **A** to select, **X** to cycle laser modes and **B** to go back or pause. Move the left stick sideways to change note speed. Click either stick to recenter.
+Select **Play** to see the chart radar and your local best. Use either stick to move through the options, **A** to select, **X** to cycle laser modes and **B** to go back or pause. Click either stick to recenter.
+
+**Practice** lets you scrub through the song by ear and play from there at 50–150% speed. Pitch follows tempo. Practice runs stay out of local scores.
+
+To change **note speed** during play, press **Menu** on the left controller. Watch the chart preview, adjust with the left stick, then choose **Set for this map** or **Set for all maps**. This only changes how fast notes scroll.
 
 **Tutorial** walks you through all five laser modes. **Settings → Laser assist** adjusts how strongly your markers snap to the ribbons.
 
@@ -33,6 +37,6 @@ Select **Play** to see the chart radar and your local best. Use either stick to 
 
 ### USB controllers · experimental
 
-For a controller in gamepad mode with analog knobs, select **Settings → Display / Gamepad → Set up gamepad**. Bind the buttons and turn each knob clockwise when prompted. [Setup and limitations](docs/controls.md#usb-gamepad)
+For a controller in gamepad mode with analog knobs, select **Settings → Controller input → Bind gamepad**. Follow the prompts, then choose **Buttons** and **Lasers** separately. Set **Analog sens.** while watching the two knob markers. [Setup and limitations](docs/controls.md#usb-gamepad)
 
 [Laser modes and calibration](docs/controls.md) · [MIT license](LICENSE.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)

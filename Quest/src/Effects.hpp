@@ -10,7 +10,7 @@ public:
     EffectRack();
     ~EffectRack();
     void set(Effects settings);
-    void process(float* stereo, int frames);
+    void process(float* stereo, int frames, int rate = 100);
 
 private:
     struct Processors;
