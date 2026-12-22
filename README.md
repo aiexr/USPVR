@@ -33,7 +33,7 @@ For individual songs, **Get Songs → Import files** accepts a ZIP or a `.ksh` a
 | Face button | X · FX-L | A · FX-R |
 | Motion | VOL-L | VOL-R |
 
-Choose **Play** and scroll with either thumbstick. Press **A** to open a chart or **B** to go back. [Search, filters and sorting](docs/controls.md#song-search) are above the list.
+In **Play**, point at a chart or scroll with either thumbstick to see its [skill radar](docs/controls.md#song-select) and your best score. Press **A** to open the chart or **B** to go back. [Search, filters and sorting](docs/controls.md#song-search) are above the list.
 
 **Dial** is the default. Roll your wrists to turn the knobs. Press **X** on the chart screen to cycle through [laser controls](docs/controls.md#laser-controls).
 

@@ -10,6 +10,7 @@
 #include <iterator>
 #include <map>
 #include <memory>
+#include <optional>
 
 #include <string>
 #include <vector>
@@ -51,6 +52,7 @@ struct Sweep
     float at(float time) const;
 };
 inline constexpr char bundledChartId[] = "elise-v1";
+using SkillRadar = std::array<float,6>;
 struct Chart
 {
     std::string id;
@@ -63,7 +65,7 @@ struct Chart
     std::shared_ptr<Beatmap> full;
     float duration = 0;
     // Notes, peak, tsumami, one-hand, hand-trip and tricky estimates.
-    std::array<float,6> radar{};
+    SkillRadar radar{};
     std::vector<Note> notes;
     std::vector<Sweep> sweeps;
 };
@@ -79,6 +81,7 @@ struct Transport
     int render(float* stereo, int frames, const std::vector<float>& music);
 };
 
+SkillRadar previewRadar(const std::string& source);
 Chart parseChart(const std::string& ksh, const std::string& id, float importedDuration=0);
 std::vector<float> prepareTrack(const std::string& pcm, float duration);
 
@@ -323,6 +326,9 @@ public:
     void songError(const std::string& description);
     enum ChartRow { PlayRow, FirstLaser, BackRow = FirstLaser+ModeCount, PracticeRow, ScoresRow, SearchRow };
     SongBrowser browser;
+    const SkillRadar* hoveredRadar() const;
+    std::string pendingRadar() const;
+    void cacheRadar(const std::string& id, std::optional<SkillRadar> radar);
     static constexpr float HomeLogoX = -0.42f;
     bool arcadeVisible() const { return settings.arcade != (fadeRemaining > FadeHalf); }
     uint8_t blackout() const;
@@ -361,6 +367,7 @@ private:
     int bundledBest = 0;
     Page libraryReturn=Page::Home;
     Chart bundled;
+    std::map<std::string,std::optional<SkillRadar>> radars;
     void request(const std::string& op,const std::string& arg={});
     void songSelect();
     void openLibrary();

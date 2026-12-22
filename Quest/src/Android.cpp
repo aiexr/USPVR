@@ -189,7 +189,9 @@ class App
 
     JNIEnv* env;
     ANativeActivity* activity;
-    jmethodID request, poll;
+    jmethodID request, poll, pollRadar;
+    std::future<SkillRadar> analyzing;
+    std::string radarId;
     using Loaded = std::pair<Chart,std::vector<float>>;
     std::future<Loaded> loading;
     struct SongReply {
@@ -237,6 +239,59 @@ class App
         return {std::move(song),prepareTrack(pcm,duration)};
     }
 
+    void sendSongRequest(const std::string& op,const std::string& arg)
+    {
+        auto command=env->NewStringUTF(op.c_str());
+        auto argument=env->NewStringUTF(arg.c_str());
+        env->CallVoidMethod(activity->clazz,request,command,argument);
+        env->DeleteLocalRef(command);
+        env->DeleteLocalRef(argument);
+        if (env->ExceptionCheck()) throw std::runtime_error("Song request failed");
+    }
+
+    std::optional<std::string> pollBytes(jmethodID method)
+    {
+        auto data=static_cast<jbyteArray>(env->CallObjectMethod(activity->clazz,method));
+        if (env->ExceptionCheck()) throw std::runtime_error("Song response failed");
+        if (!data) return std::nullopt;
+        std::string bytes(env->GetArrayLength(data),'\0');
+        env->GetByteArrayRegion(data,0,bytes.size(),reinterpret_cast<jbyte*>(bytes.data()));
+        env->DeleteLocalRef(data);
+        if (env->ExceptionCheck()) throw std::runtime_error("Song data failed");
+        return bytes;
+    }
+
+    // At most one preview is in flight. Skip intermediate rows on a fast
+    // scroll and associate the reply with the original chart, never the row.
+    void updateRadar()
+    {
+        try
+        {
+            if (analyzing.valid())
+            {
+                if (analyzing.wait_for(std::chrono::seconds(0))!=std::future_status::ready) return;
+                game.cacheRadar(radarId,analyzing.get());
+                radarId.clear();
+            }
+            if (radarId.empty())
+            {
+                radarId=game.pendingRadar();
+                if (!radarId.empty()) sendSongRequest("radar",radarId);
+                return;
+            }
+            auto bytes=pollBytes(pollRadar);
+            if (!bytes) return;
+            if (bytes->empty()) throw std::runtime_error("Chart unavailable");
+            analyzing=std::async(std::launch::async,previewRadar,std::move(*bytes));
+        }
+        catch (const std::exception&)
+        {
+            if (env->ExceptionCheck()) env->ExceptionClear();
+            game.cacheRadar(radarId,std::nullopt);
+            radarId.clear();
+        }
+    }
+
     void updateSongs()
     {
         if (!game.waiting) return;
@@ -261,25 +316,15 @@ class App
                     });
                     return;
                 }
-                auto command=env->NewStringUTF(op.c_str());
-                auto argument=env->NewStringUTF(arg.c_str());
-                env->CallVoidMethod(activity->clazz,request,command,argument);
-                env->DeleteLocalRef(command);
-                env->DeleteLocalRef(argument);
-                if (env->ExceptionCheck()) throw std::runtime_error("Song request failed");
+                sendSongRequest(op,arg);
                 return;
             }
             if (!response.valid())
             {
-                auto data=static_cast<jbyteArray>(env->CallObjectMethod(activity->clazz,poll));
-                if (env->ExceptionCheck()) throw std::runtime_error("Song response failed");
-                if (!data) return;
-                std::string bytes(env->GetArrayLength(data),'\0');
-                env->GetByteArrayRegion(data,0,bytes.size(),reinterpret_cast<jbyte*>(bytes.data()));
-                env->DeleteLocalRef(data);
-                if (env->ExceptionCheck()) throw std::runtime_error("Song data failed");
+                auto bytes=pollBytes(poll);
+                if (!bytes) return;
                 // Decoding thousands of chart headers can block several XR frames.
-                response=std::async(std::launch::async,parseReply,std::move(bytes));
+                response=std::async(std::launch::async,parseReply,std::move(*bytes));
                 return;
             }
             if (response.wait_for(std::chrono::seconds(0))!=std::future_status::ready) return;
@@ -371,6 +416,7 @@ class App
         if (seconds) game.update(next,*seconds);
         else game.suspend();
         updateSongs();
+        updateRadar();
         if (game.page == Page::Practice)
         {
             if (page != game.page || seek != game.practiceStart || rate != game.practiceRate ||
@@ -456,10 +502,13 @@ public:
         auto cls=env->GetObjectClass(activity->clazz);
         request=env->GetMethodID(cls,"requestSongs","(Ljava/lang/String;Ljava/lang/String;)V");
         poll=env->GetMethodID(cls,"pollSongs","()[B");
+        pollRadar=env->GetMethodID(cls,"pollRadar","()[B");
         env->DeleteLocalRef(cls);
-        if (!request || !poll) throw std::runtime_error("Missing song service");
+        if (!request || !poll || !pollRadar) throw std::runtime_error("Missing song service");
         game.included={{"Switchyard","USP VR",10,174,0,0,0,"Switchyard",{}},
                        {"Undertow","USP VR",7,96,0,0,0,"Undertow",{}}};
+        for (const auto& song:game.included)
+            game.cacheRadar(song.id,previewRadar(loadAsset(activity->assetManager,(song.id+".ksh").c_str())));
         game.songRequest="scan";
         game.songArgument="startup";
         game.songStatus="Scanning songs...";

@@ -66,7 +66,7 @@ private:
     void medal(const Score& score, float x, float y, float radius, float age);
     void results(const Game& game);
     void marquee(float x, float y, float width, std::string_view label);
-    void radar(const Chart& chart, float x, float y, float reveal);
+    void radar(const SkillRadar& values, float x, float y, float reveal, float radius=0.19f);
     void chain(const Game& game, const TrackLayout& layout);
     void modePicker(const Game& game, int row);
     void knobMeters(const Game& game, float y);

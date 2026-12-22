@@ -119,7 +119,9 @@ To change the default while keeping overrides, use **Settings → Note speed**.
 
 ## Song select
 
-Choose a chart in **Play**. The radar shows local estimates. **Notes** and **Peak** measure average and peak button density. **Tsumami** measures laser time. **One-hand** counts button starts during a single laser, and **Hand-trip** counts those on the laser hand’s side. **Tricky** counts fast repeats and timing changes.
+In **Play**, point at a chart or highlight it with either thumbstick. Its skill radar appears beside the list. USP VR calculates all six estimates from the chart, including for imported songs.
+
+**Notes** and **Peak** measure average and peak button density. **Tsumami** measures laser time. **One-hand** counts button starts during a single laser, and **Hand-trip** counts those on the laser hand’s side. **Tricky** counts fast repeats and timing changes.
 
 1. On the song screen, aim at a laser mode and pull the right trigger, or press **X** to cycle through the five modes. The dot marks the active style. The cyan and pink rings follow your controllers.
 2. Try the movements described below. Rest your hands comfortably and select **Play**.

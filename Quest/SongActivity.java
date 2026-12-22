@@ -55,7 +55,14 @@ public final class SongActivity extends NativeActivity {
 
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private final Map<String,SongFiles.Entry> local=new LinkedHashMap<>();
-    private volatile byte[] response;
+    private volatile byte[] response,radarSource;
+    // Preview reads share the library worker, but never replace a load or
+    // scan response if the player selects a chart while the read is pending.
+    public byte[] pollRadar() {
+        byte[] result=radarSource;
+        if (result!=null) radarSource=null;
+        return result;
+    }
 
     public byte[] pollSongs() {
         byte[] result=response;
@@ -71,7 +78,14 @@ public final class SongActivity extends NativeActivity {
     }
 
     public void requestSongs(String op,String arg) {
-        if (op.equals("pick")) {
+        if (op.equals("radar")) {
+            worker.execute(() -> {
+                try {
+                    SongFiles.Entry entry=local.get(arg);
+                    radarSource=entry==null ? new byte[0] : entry.source().getBytes(StandardCharsets.UTF_8);
+                } catch (IOException invalid) { radarSource=new byte[0]; }
+            });
+        } else if (op.equals("pick")) {
             runOnUiThread(() -> {
                 try {
                     startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)

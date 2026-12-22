@@ -551,13 +551,12 @@ void Scene::results(const Game& game)
     rect(0.737f,-0.381f,0.006f,0.034f,ice);
 }
 
-void Scene::radar(const Chart& chart, float x, float y, float reveal)
+void Scene::radar(const SkillRadar& values, float x, float y, float reveal, float r)
 {
     constexpr const char* labels[] = {"NOTES","PEAK","TSUMAMI","ONE-HAND","HAND-TRIP","TRICKY"};
     // Build the grid in the back, then raise the data off it. Keep all six
     // values at one depth so parallax never suggests a higher or lower rating.
     const size_t start = vertices.size();
-    constexpr float r = 0.19f;
     auto point = [&](int i, float radius, float lift=0.f) -> Point {
         const float a = i*1.04719755f;
         return {x+r*radius*std::sin(a),y+r*radius*std::cos(a),PanelZ+lift};
@@ -582,21 +581,21 @@ void Scene::radar(const Chart& chart, float x, float y, float reveal)
     for (int i=0;i<6;++i)
     {
         const int j=(i+1)%6;
-        const float a=chart.radar[i]*reveal, b=chart.radar[j]*reveal;
+        const float a=values[i]*reveal, b=values[j]*reveal;
         quad(point(i,a),point(j,b),point(j,b,lift),point(i,a,lift),0x178b9d,160);
     }
     for (int i=0;i<6;++i)
     {
         const int j=(i+1)%6;
         Point c{x,y,PanelZ+lift};
-        auto a = point(i,chart.radar[i]*reveal,lift), b = point(j,chart.radar[j]*reveal,lift);
+        auto a = point(i,values[i]*reveal,lift), b = point(j,values[j]*reveal,lift);
         quad(c,a,b,c,cyan,140);
         line(a,b,0.004f,cyan);
     }
     for (int i=0;i<6;++i)
     {
         constexpr unsigned accents[] = {0xff749c,gold,cyan,0x92efa0,0xe9e5dd,0xff8c66};
-        ring(point(i,chart.radar[i]*reveal,lift),0.009f,0.009f,accents[i],255);
+        ring(point(i,values[i]*reveal,lift),0.009f,0.009f,accents[i],255);
         auto label = point(i,1.24f);
         const float align = i%3 == 0 ? 0.5f : i < 3 ? 0.f : 1.f;
         const size_t first=vertices.size();
@@ -650,13 +649,13 @@ void Scene::browserMenu(const Game& game)
         if (available)
         {
             const auto& song=browser.matches[browser.index];
-            cover(-.551f,.062f,.55f,song);
-            menuText(-.55f,-.278f,.060f,song.title,ice,.655f);
             {
-                if (!song.difficulty.empty())
-                    menuText(-.55f,-.343f,.035f,song.difficulty,muted,.59f);
-                menuText(-.55f,-.394f,.031f,"BEST",cyan,.13f);
-                menuText(-.55f,-.461f,.051f,song.plays || song.best ? points8(song.best) : "-",ice,.58f);
+                cover(-.756f,.217f,.261f,song);
+                menuText(-.587f,.307f,.054f,song.title,ice,.39f,0);
+                menuText(-.587f,.230f,.034f,song.difficulty,muted,.39f,0);
+                menuText(-.587f,.123f,.031f,"BEST",cyan,.111f,0);
+                menuText(-.196f,.123f,.046f,song.plays || song.best ? points8(song.best) : "-",ice,.258f,1);
+                if (auto values=game.hoveredRadar()) radar(*values,-.55f,-.205f,1.f,.155f);
             }
             menuText(-.555f,-.566f,.034f,std::to_string(browser.index+1)+" / "+std::to_string(browser.matches.size()),ice,.245f);
         }
@@ -757,7 +756,7 @@ void Scene::readyMenu(const Game& game)
     quad({lens+.014f,titleY-.014f,PanelZ},{lens+.022f,titleY-.006f,PanelZ},
          {lens+.05f,titleY-.034f,PanelZ},{lens+.042f,titleY-.042f,PanelZ},focus ? ink : cyan);
     menuText(middle,0.427f,0.037f,(game.chart.id==bundledChartId ? "Beethoven" : game.chart.song.artist)+"    "+std::to_string(game.chart.song.bpm)+" BPM    Lv "+std::to_string(game.chart.song.level),ice,0.68f);
-    radar(game.chart,middle,0.032f,open);
+    radar(game.chart.radar,middle,0.032f,open);
 
     for (int row : {Game::BackRow,Game::PracticeRow,Game::PlayRow})
         action(game,row,choices[row],row==Game::PlayRow,row==Game::BackRow);

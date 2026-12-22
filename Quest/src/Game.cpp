@@ -204,6 +204,10 @@ void Game::songError(const std::string& description)
 void Game::scanComplete(std::vector<SongInfo> songs,int skipped)
 {
     installed=std::move(songs);
+    // Retry failed reads after a rescan. Valid results are keyed by KSH content.
+    for (auto it=radars.begin();it!=radars.end();)
+        if (!it->second) it=radars.erase(it);
+        else ++it;
     waiting=false;
     songStatus=std::to_string(installed.size())+" custom charts";
     if (skipped) songStatus+="   /   "+std::to_string(skipped)+" skipped";
@@ -223,6 +227,7 @@ void Game::chooseChart(Chart next)
         history[chart.id]=std::move(scores);
         releaseSession();
         chart=std::move(next);
+        cacheRadar(chart.id,chart.radar);
         scores=std::move(history[chart.id]);
         topPlay=clears=practiceStart=0;
         settings.best=chart.id==bundledChartId ? bundledBest : 0;
@@ -236,6 +241,28 @@ void Game::chooseChart(Chart next)
     waiting=false;
     songStatus.clear();
     show(Page::Ready);
+}
+
+const SkillRadar* Game::hoveredRadar() const
+{
+    if (page!=Page::Browser || browser.typing || browser.matches.empty()) return nullptr;
+    const auto& id=browser.matches[browser.index].id;
+    if (id==chart.id) return &chart.radar;
+    if (id==bundled.id) return &bundled.radar;
+    const auto it=radars.find(id);
+    return it!=radars.end() && it->second ? &*it->second : nullptr;
+}
+
+std::string Game::pendingRadar() const
+{
+    if (waiting || page!=Page::Browser || browser.typing || browser.matches.empty()) return {};
+    const auto& id=browser.matches[browser.index].id;
+    return id==chart.id || id==bundled.id || radars.count(id) ? std::string{} : id;
+}
+
+void Game::cacheRadar(const std::string& id, std::optional<SkillRadar> radar)
+{
+    radars[id]=radar;
 }
 
 void Game::openKeyboard()

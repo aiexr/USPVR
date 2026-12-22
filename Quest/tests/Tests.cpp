@@ -2219,6 +2219,44 @@ static void practiceTests(const Chart& chart,const std::vector<float>& pcm)
             "normal run restores song time and rate");
 }
 
+static void hoverRadar(const Chart& chart)
+{
+    Game game(chart);
+    Scene scene;
+    scene.advance.fill(36);
+    game.scanComplete({{"Track","Test",4,120,0,0,0,"easy"},{"Track","Test",9,120,0,0,0,"hard"}},0);
+    step(game);
+    game.update(rest(),0);
+    require(game.hoveredRadar() && *game.hoveredRadar()==chart.radar && game.pendingRadar().empty(),
+            "bundled radar is ready when Play opens");
+    const auto labels=drawText(scene,game);
+    for (auto axis:{"NOTES","PEAK","TSUMAMI","ONE-HAND","HAND-TRIP","TRICKY"})
+        require(labels.find(axis)!=std::string::npos,"song list draws all six radar axes");
+
+    auto ray=rest();
+    ray.pointing=true;
+    ray.cursor={game.rowX(SongBrowser::FirstKey),game.rowY(SongBrowser::FirstKey),PanelZ};
+    game.update(ray,0);
+    require(game.pendingRadar()=="easy" && !game.hoveredRadar() && !game.waiting &&
+            game.songRequest.empty() && game.chart.id==chart.id,"hover reads only the highlighted chart");
+    step(game,-1);
+    const std::string ksh="title=Track\nt=120\n--\n1000|00|--\n0100|00|--\n--\n";
+    auto easy=previewRadar(ksh);
+    require(easy==parseChart(ksh,"easy",12.f).radar,"trailing audio does not change the preview");
+    game.cacheRadar("easy",easy);
+    require(!game.hoveredRadar() && game.pendingRadar()=="hard","late reply cannot replace another difficulty");
+    game.cacheRadar("hard",std::nullopt);
+    require(!game.hoveredRadar() && game.pendingRadar().empty(),"invalid chart does not cause a retry loop");
+    step(game,1);
+    require(game.hoveredRadar() && *game.hoveredRadar()==easy && game.pendingRadar().empty(),
+            "stick navigation restores cached radar");
+    aim(game,SongBrowser::Search);
+    require(!game.hoveredRadar() && game.pendingRadar().empty(),"keyboard has no background preview");
+    step(game,0,true);
+    step(game);
+    require(game.songRequest=="load" && game.songArgument=="easy","select still loads the chart");
+}
+
 static void scrollLibrary(const Chart& chart)
 {
     Game game(chart);
@@ -2288,7 +2326,9 @@ static void libraryTests(const Chart& elise)
             std::ifstream audio(name+".pcm",std::ios::binary);
             std::string pcm(std::istreambuf_iterator<char>(audio),{});
             float duration=CountInDuration+pcm.size()/(2.f*SampleRate);
-            auto chart=parseChart(std::string(std::istreambuf_iterator<char>(file),{}),name,duration);
+            const std::string ksh(std::istreambuf_iterator<char>(file),{});
+            auto chart=parseChart(ksh,name,duration);
+            require(previewRadar(ksh)==chart.radar,"bundled preview agrees with chart setup");
             require(chart.notes.back().start>60 && chart.sweeps.size()>20 && chart.notes.size()>100,
                     "both full-length songs retain notes and lasers past the old boundary");
             auto samples=prepareTrack(pcm,duration);
@@ -2335,6 +2375,7 @@ int main()
         menuFeedback(hz);
         centerTests(chart,hz);
     }
+    hoverRadar(chart);
     scrollLibrary(chart);
     libraryTests(chart);
     menuComfortTests(chart);

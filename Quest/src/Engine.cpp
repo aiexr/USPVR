@@ -130,13 +130,13 @@ float Chart::beatAt(float time) const
     return (it==tempos.begin() ? tempos.front() : *std::prev(it)).beat;
 }
 
-Chart parseChart(const std::string& source, const std::string& id, float importedDuration)
+static Chart readChart(const std::string& source, const std::string& id, float importedDuration, bool preview)
 {
     Chart chart;
     chart.id = id;
-    if (importedDuration)
+    if (importedDuration || preview)
     {
-        if (!(importedDuration>=3 && importedDuration<=602)) throw std::runtime_error("Invalid song duration");
+        if (!preview && !(importedDuration>=3 && importedDuration<=602)) throw std::runtime_error("Invalid song duration");
         int bars;
         const auto normalized=importKsh(source,bars);
         chart.full=readMap(normalized,bars);
@@ -159,7 +159,7 @@ Chart parseChart(const std::string& source, const std::string& id, float importe
         if (!std::isfinite(beat) || beat<=0) throw std::runtime_error("Invalid tempo");
         chart.tempos.push_back({point.time*.001f,beat});
     }
-    for (size_t i=0;i<chart.tempos.size();++i)
+    for (size_t i=0;!preview && i<chart.tempos.size();++i)
     {
         const auto& tempo=chart.tempos[i];
         const float until=i+1<chart.tempos.size() ? std::min(chart.duration,chart.tempos[i+1].start) : chart.duration;
@@ -187,19 +187,25 @@ Chart parseChart(const std::string& source, const std::string& id, float importe
                                     laser.points[0]*2-1,laser.points[1]*2-1});
         }
     }
-    if (importedDuration)
+    if (importedDuration || preview)
     {
+        const float limit=preview ? 602.f : chart.duration;
         if ((chart.notes.empty() && chart.sweeps.empty()) || chart.notes.size()+chart.sweeps.size()>30000)
             throw std::runtime_error("Unsupported note count");
         for (auto& note : chart.notes)
-            if (note.lane<0 || note.lane>5 || note.start<0 || note.end<note.start || note.end>chart.duration+.001f)
+            if (note.lane<0 || note.lane>5 || note.start<0 || note.end<note.start || note.end>limit+.001f)
                 throw std::runtime_error("Note outside audio");
         for (auto& laser : chart.sweeps)
-            if (laser.hand<0 || laser.hand>1 || laser.start<0 || laser.end<laser.start || laser.end>chart.duration+.001f)
+            if (laser.hand<0 || laser.hand>1 || laser.start<0 || laser.end<laser.start || laser.end>limit+.001f)
                 throw std::runtime_error("Laser outside audio");
     }
     // Compute once, in chart time. Chords count each BT/FX start in the group.
-    const float seconds = chart.duration-CountInDuration;
+    // Use the charted time, excluding trailing audio. The same KSH then gives
+    // identical values on hover and at setup without decoding a recording.
+    float end=CountInDuration+1.f;
+    for (const auto& note : chart.notes) end=std::max(end,note.end);
+    for (const auto& sweep : chart.sweeps) end=std::max(end,sweep.end);
+    const float seconds=end-CountInDuration;
     size_t first = 0, peak = 0, oneHand = 0, handTrip = 0;
     size_t tricky = std::max<size_t>(1,chart.full->GetTimingPoints().size())-1;
     std::array<float,6> last{-10,-10,-10,-10,-10,-10};
@@ -229,6 +235,16 @@ Chart parseChart(const std::string& source, const std::string& id, float importe
                    oneHand*3/count,handTrip*4/count,tricky*4/count};
     for (float& value : chart.radar) value = std::min(1.f,value);
     return chart;
+}
+
+Chart parseChart(const std::string& source, const std::string& id, float importedDuration)
+{
+    return readChart(source,id,importedDuration,false);
+}
+
+SkillRadar previewRadar(const std::string& source)
+{
+    return readChart(source,{},0,true).radar;
 }
 
 class Session
