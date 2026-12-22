@@ -2162,6 +2162,15 @@ static void cabinetTests(const Chart& chart)
     scene.advance.fill(36);
     scene.draw(game);
 
+    // The USB tap happened between frames. Its key must reach bottom,
+    // release independently of scoring and return to the other keys' height.
+    auto leftKeyHeight=[&] {
+        for (const auto& v:scene.vertices)
+            if (v.finish==Finish::KeyLens && v.position.x<-.09f && v.position.z<-.49f)
+                return v.position.y;
+        throw std::runtime_error("Missing left BT key");
+    };
+    const float pressed=leftKeyHeight();
     int glyphs=0;
     for(const auto& v : scene.vertices)
     {
@@ -2172,6 +2181,14 @@ static void cabinetTests(const Chart& chart)
     require(glyphs>48,"gameplay HUD projected onto cabinet");
     game.update({},2.01f);
     require(!game.buttons[0] && !game.movement[0] && !game.movement[1],"tap and deltas consumed once");
+    scene.draw(game);
+    const float returning=leftKeyHeight();
+    auto released=rest();
+    released.frameSeconds=.08f;
+    game.update(released,2.09f);
+    scene.draw(game);
+    require(pressed<returning && returning<leftKeyHeight() && std::abs(leftKeyHeight()-pressed-.010f)<.00001f,
+            "cabinet key springs back through a 10 mm stroke");
     pad.key(12,102,true);
     game.update({},2.1f);
     require(game.page == Page::Paused,"START pauses");

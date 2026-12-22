@@ -73,6 +73,7 @@ void Renderer::init(XrInstance instance, XrSystemId system, AAssetManager* asset
         in highp vec3 world;
         flat in highp uint material;
         uniform highp float shimmer;
+        uniform highp vec3 eye;
         uniform sampler2D glyphs;
         in vec4 tint;
         out vec4 pixel;
@@ -88,6 +89,12 @@ void Renderer::init(XrInstance instance, XrSystemId system, AAssetManager* asset
                        mix(grain(i+vec2(0,1)),grain(i+1.0),u.x),u.y);
         }
 
+        // Two overhead strips reflected in the deck, dial lids and lenses.
+        // The reflection slides across the surface as either eye moves.
+        float stripLight(vec2 slope, float spread) {
+            float band = abs(abs(slope.x+.29*slope.y)-.32);
+            return 1.-smoothstep(.025,.025+spread,band);
+        }
         void main() {
             // Local UVs on the plate and world-space highlights shared by both eyes.
             vec2 p = atlas + vec2(2.0, 0.0);
@@ -181,7 +188,8 @@ void Renderer::init(XrInstance instance, XrSystemId system, AAssetManager* asset
                 if (speaker) {
                     // Rolled rubber surround, recessed cone and domed dust cap.
                     float dome = 1.-smoothstep(.22-aa,.22+aa,r);
-                    float gloss = max(0.,1.-length(local+vec2(.06,-.12))/.21);
+                    vec2 view = normalize(eye-world).xy;
+                    float gloss = max(0.,1.-length(local+vec2(.06,-.12)-.075*view)/.21);
                     vec3 cone = metal*(.012+.067*(1.-sheen)*r);
                     cone += (.022+light*.065)*smoothstep(.26,.54,r);
                     cone *= .26+.74*smoothstep(.0,.12,abs(r-.52));
@@ -197,8 +205,11 @@ void Renderer::init(XrInstance instance, XrSystemId system, AAssetManager* asset
                     cone += metal*(.10+.32*sheen)*(1.-smoothstep(.0,.023+aa,abs(r-.235)));
                     housing = mix(cone,housing,smoothstep(.67-aa,.67+aa,r));
                 } else {
-                    float reflection = 1.-smoothstep(.0,.62,abs(key-.26));
-                    vec3 lid = metal*(.012+.13*reflection*reflection)+light*.030;
+                    vec3 view = normalize(eye-world);
+                    float reflection = stripLight(view.xz-.46*local,.22);
+                    float turned = .5+.5*cos(95.*r);
+                    float rings = (turned-.5)*(1.-smoothstep(.012,.046,aa));
+                    vec3 lid = metal*(.026+.115*reflection+.026*rings)+light*.030;
                     lid += metal*.13*sheen*(1.-smoothstep(.0,.025+aa,abs(r-.68)));
                     housing = mix(lid,housing,smoothstep(.71-aa,.71+aa,r));
                 }
@@ -212,8 +223,9 @@ void Renderer::init(XrInstance instance, XrSystemId system, AAssetManager* asset
             } else if (material == 17u) { // Acrylic encoder barrel
                 float x = p.x, y = p.y;
                 float rim = x*x;
-                float strip = 1.-smoothstep(.0,.28,abs(x+.43));
-                float bounce = 1.-smoothstep(.0,.16,abs(x-.7));
+                float shift = normalize(eye-world).x*.55;
+                float strip = 1.-smoothstep(.0,.28,abs(x+.43-shift));
+                float bounce = 1.-smoothstep(.0,.16,abs(x-.7-shift));
                 float base = smoothstep(-.93,-.55,y);
                 float edge = 1.-smoothstep(.02,.20,abs(y-.72));
                 float flute = .5+.5*cos(x*69.);
@@ -228,7 +240,9 @@ void Renderer::init(XrInstance instance, XrSystemId system, AAssetManager* asset
                 float sky = smoothstep(-1.,1.,p.y);
                 float edge = max(abs(p.x),abs(p.y));
                 float reflection = 1.-smoothstep(.0,.62,abs(p.x+.3*p.y+.58));
-                rgb *= .64+.32*sky+.13*reflection-.12*smoothstep(.91,1.,edge);
+                highp vec2 coat = vec2(world.x,world.y-world.z)*340.;
+                float fleck = (noise2d(coat)-.5)*(1.-smoothstep(.45,1.45,length(fwidth(coat))));
+                rgb *= .62+.32*sky+.13*reflection-.17*smoothstep(.91,1.,edge)+.042*fleck;
             } else if (material == 20u) { // Recessed light pipe
                 float d = abs(p.x);
                 float ends = 1.-smoothstep(.93,1.,abs(p.y));
@@ -236,18 +250,45 @@ void Renderer::init(XrInstance instance, XrSystemId system, AAssetManager* asset
                 float glow = 1.-smoothstep(.0,1.,d);
                 rgb += vec3(.54)*core;
                 a *= ends*(core+.36*glow*glow);
-            } else if (material == 21u) { // Moulded translucent button
+            } else if (material == 21u) { // Frosted insert beneath a clear moulded lip
+                vec2 view = normalize(eye-world).xz;
+                // Compensate for the lens aspect ratio on wide FX keys.
+                float edge = 1.-min((1.-abs(p.x))/tint.a,1.-abs(p.y));
+                a = 1.;
+                float bevel = smoothstep(.73,.98,edge);
+                float glint = stripLight(view-.12*p,.07);
+                float lip = 1.-smoothstep(.015,.079,abs(edge-.86));
+                float diffuse = 1.-smoothstep(.08,1.32,length(p));
+                rgb *= .72+.34*diffuse+.09*p.y;
+                rgb *= 1.-.32*smoothstep(.70,.82,edge);
+                rgb += vec3(.68,.85,1.)*(.17*glint+.045*bevel);
+                rgb += (.23+.48*lip)*bevel*(rgb+.33);
+                rgb += vec3(.38)*lip*(.48+.37*p.y-.15*p.x);
+            } else if (material == 25u) { // Hairline brushed anodized control plate
+                highp vec2 st = world.xz*vec2(30.,940.);
+                float grainFade = 1.-smoothstep(.4,1.35,fwidth(st.y));
+                float brush = (noise2d(st)-.5)*grainFade;
+                float reflection = stripLight(normalize(eye-world).xz,.23);
                 float edge = max(abs(p.x),abs(p.y));
-                float lens = smoothstep(-.06,.14,p.y+.23*p.x);
-                rgb *= .82+.13*lens-.21*smoothstep(.78,1.,edge);
-                rgb += vec3(.30)*smoothstep(.90,1.,edge) + vec3(.06)*lens;
+                rgb *= .73+.23*p.y+.24*brush+.28*reflection;
+                rgb *= 1.-.43*smoothstep(.93,1.,edge);
+                rgb += vec3(.065,.079,.096)*(1.-smoothstep(.0,.011,abs(edge-.968)));
+            } else if (material == 26u) { // Light transmitted down the moving key skirt
+                float wall = smoothstep(-1.,.92,p.y);
+                float rim = smoothstep(.77,.97,abs(p.x));
+                float reflection = stripLight(normalize(eye-world).xz-.42*p,.14);
+                rgb *= (.07+.34*wall+.26*rim);
+                rgb += vec3(.22)*reflection*wall;
+                rgb *= .18+.82*smoothstep(-1.,-.25,p.y);
             } else if (material == 22u) { // Perforated grille
                 vec2 cell = p*51.;
                 vec2 footprint = fwidth(cell);
                 float detail = 1.-smoothstep(.28,.65,max(footprint.x,footprint.y));
                 cell.x += .5*mod(floor(cell.y),2.);
                 float hole = 1.-smoothstep(.26,.41,length(fract(cell)-.5));
-                rgb *= (.68+detail*(.32-.94*hole))*(1.-.35*abs(p.x));
+                float recess = smoothstep(.12,.68,abs(p.x));
+                rgb *= (.65+detail*(.35-.91*hole))*(.54+.24*recess);
+                rgb += vec3(.085,.11,.12)*(1.-hole)*detail*(1.-smoothstep(.0,.13,length(fract(cell)-vec2(.5,.83))));
             } else if (material == 23u || material == 24u) {
                 float r=length(p);
                 float aa=max(.01,.6*fwidth(r));
@@ -313,6 +354,7 @@ void Renderer::init(XrInstance instance, XrSystemId system, AAssetManager* asset
     translation = glGetUniformLocation(program,"offset");
     tangents = glGetUniformLocation(program,"fov");
     shimmer = glGetUniformLocation(program,"shimmer");
+    eyePosition = glGetUniformLocation(program,"eye");
     glGenFramebuffers(1,&fbo);
     glGenVertexArrays(1,&vao);
     glBindVertexArray(vao);
@@ -406,6 +448,8 @@ void Renderer::render(const Game& game, const XrPosef& origin, const XrView* vie
         auto inv = inverse(rotation(view.pose.orientation));
         auto q = inv * rotation(origin.orientation);
         auto delta = rotate(inv, relative(origin.position,view.pose.position));
+        const auto camera = rotate(local,relative(view.pose.position,origin.position));
+        glUniform3f(eyePosition,camera.x,camera.y,camera.z);
         glUniform1f(shimmer,std::fmod(game.menuTime*0.16f,1.f));
         glUniform4f(orientation,q.x,q.y,q.z,q.w);
         glUniform3f(translation,delta.x,delta.y,delta.z);

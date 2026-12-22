@@ -135,16 +135,31 @@ void Scene::cabinetPanel(Point center,float w,float h,float cut,float rise,
             point(a,b-c,lift),point(a,-b+c,lift),point(a-c,-b,lift),point(-a+c,-b,lift),
             point(-a,-b+c,lift),point(-a,b-c,lift)};
     };
-    const float inset=std::min(rise,cut);
+    const bool key=finish==Finish::KeyLens;
+    const float inset=key ? .003f : std::min(rise,cut);
     auto face=outline(inset,rise);
     if (rise>0)
     {
-        const auto base=outline(0,0);
+        auto base=outline(0,0);
+        if (key)
+        {
+            // A vertical skirt slides through the socket. The crown keeps
+            // the same profile throughout the stroke, including at bottom-out.
+            auto shoulder=outline(0,rise-inset);
+            for (int i=0;i<8;++i)
+            {
+                const int j=(i+1)%8;
+                quad(base[i],base[j],shoulder[j],shoulder[i],color);
+                finishQuad(Finish::KeySkirt,(base[i].x-center.x)/x,(base[j].x-center.x)/x);
+            }
+            base=shoulder;
+        }
         constexpr float shade[]={1.19f,.93f,.62f,.47f,.34f,.45f,.57f,1.09f};
         for(int i=0;i<8;++i)
         {
             const int j=(i+1)%8;
-            auto channel=[&](int shift) { return unsigned(std::min(255.f,((color>>shift)&255)*shade[i])); };
+            const float light=key ? .67f+.43f*shade[i] : shade[i];
+            auto channel=[&](int shift) { return unsigned(std::min(255.f,((color>>shift)&255)*light)); };
             quad(base[i],base[j],face[j],face[i],(channel(16)<<16)|(channel(8)<<8)|channel(0));
         }
     }
@@ -158,6 +173,8 @@ void Scene::cabinetPanel(Point center,float w,float h,float cut,float rise,
         v.u=-2.f+(v.position.x-center.x)/(x-inset);
         v.v=(horizontal ? center.z-v.position.z : v.position.y-center.y)/(y-inset);
         v.finish=finish;
+        // Opaque key lenses use alpha for the height-to-width ratio.
+        if (key) v.a=uint8_t(std::round(255*(y-inset)/(x-inset)));
     }
 }
 
@@ -241,7 +258,7 @@ void Scene::controlDeck(const Game& game,float beat)
     for(size_t i=vertices.size()-6;i<vertices.size();++i)
         vertices[i].v*=.70f*slopeLength/.576f;
 
-    // A small enamel inlay echoes the ringed planet outside the booth.
+    // Size the inlay in metres along the angled fascia.
     const float inlay=.036f/slopeLength;
     auto emblem=[&](float u,float v) { return fascia(.036f*u,.51f-inlay*v); };
     auto orbit=[&](float angle,float radius) {
@@ -249,20 +266,21 @@ void Scene::controlDeck(const Game& game,float beat)
         return emblem(.94f*a-.34f*b,.34f*a+.94f*b);
     };
     constexpr float step=3.14159265f/24;
+    // Set the same banded planet seen through the window into the grille.
+    quad(emblem(-1.9f,-1.75f),emblem(1.9f,-1.75f),emblem(1.9f,1.45f),emblem(-1.9f,1.45f),0,240);
+    finishQuad(Finish::Halo);
     auto halfRing=[&](int start) {
         for(int i=start;i<start+24;++i)
         {
             const float a=i*step, b=a+step;
-            quad(orbit(a,1.27f),orbit(a,1.56f),orbit(b,1.56f),orbit(b,1.27f),shell);
+            const unsigned metal=std::cos(3*a)>.55f ? white : shell;
+            quad(orbit(a,1.23f),orbit(a,1.63f),orbit(b,1.63f),orbit(b,1.23f),gasket);
+            quad(orbit(a,1.27f),orbit(a,1.56f),orbit(b,1.56f),orbit(b,1.27f),metal);
         }
     };
     halfRing(0);
-    for(int i=0;i<24;++i)
-    {
-        const float a=i*step*2, b=(i+1)*step*2;
-        quad(emblem(0,0),emblem(std::cos(a),std::sin(a)),
-             emblem(std::cos(b),std::sin(b)),emblem(0,0),0xffa02e);
-    }
+    quad(emblem(-1,-1),emblem(1,-1),emblem(1,1),emblem(-1,1),white);
+    finishQuad(Finish::Moon);
     halfRing(24);
 
     // Raised deck, wrist rail and replaceable control plate.
@@ -274,24 +292,48 @@ void Scene::controlDeck(const Game& game,float beat)
     };
     deckPart(0,mid,-.014f,.668f,front-back,.029f,.014f,shell);
     deckPart(0,mid-.007f,0,.607f,.269f,.022f,.003f,gasket);
-    deckPart(0,mid-.007f,.003f,.593f,.259f,.018f,.002f,0x343b40);
-    auto button=[&](float x,float depth,float w,float d,unsigned tint,bool down) {
-        const float l=x-w*.5f-.014f, r=x+w*.5f+.014f;
-        const float b=depth-d*.5f-.006f, f=depth+d*.5f+.021f;
-        quad({l,y+.005f,b},{r,y+.005f,b},{r,y+.005f,f},{l,y+.005f,f},0,down ? 65 : 180);
+    cabinetPanel({0,y+.003f,mid-.007f},.593f,.259f,.018f,.002f,0x38454d,Finish::ControlPlate,true);
+
+    // Inlaid hand guides run from the encoders to their two BT keys.
+    for (int side : {-1,1})
+    {
+        auto mark=[&](float x,float v) -> Point { return {side*x,y+.005f,v}; };
+        const auto color=side<0 ? blue : rose;
+        quad(mark(.014f,-.579f),mark(.145f,-.579f),mark(.144f,-.576f),mark(.014f,-.576f),color,160);
+        quad(mark(.145f,-.579f),mark(.168f,-.602f),mark(.168f,-.598f),mark(.144f,-.576f),color,160);
+    }
+    auto button=[&](float x,float depth,float w,float d,unsigned tint,float travel) {
+        // Shallow pressed-steel bezel around a dark rubber insert.
+        const float l=x-w*.5f-.023f, r=x+w*.5f+.023f;
+        const float b=depth-d*.5f-.008f, f=depth+d*.5f+.034f;
+        quad({l,y+.005f,b},{r,y+.005f,b},{r,y+.005f,f},{l,y+.005f,f},0,210);
         finishQuad(Finish::Halo);
-        deckPart(x,depth,.005f,w+.015f,d+.015f,.007f,.002f,steel);
-        deckPart(x,depth,.007f,w+.012f,d+.012f,.006f,.002f,gasket);
-        const float lift=down ? .01f : .016f;
-        cabinetPanel({x,y+.009f,depth},w,d,.004f,lift-.009f,tint,Finish::KeyLens,true);
+        if (travel>0)
+        {
+            quad({l,y+.005f,b},{r,y+.005f,b},{r,y+.005f,f},{l,y+.005f,f},tint,uint8_t(130*travel));
+            finishQuad(Finish::Halo);
+        }
+        deckPart(x,depth,.005f,w+.016f,d+.016f,.009f,.002f,graphite);
+        deckPart(x,depth,.007f,w+.014f,d+.014f,.008f,.0015f,steel);
+        deckPart(x,depth,.0085f,w+.008f,d+.008f,.006f,.0015f,gasket);
+        const float rise=.015f-.010f*travel*travel;
+        cabinetPanel({x,y+.010f,depth},w,d,.006f,rise,tint,Finish::KeyLens,true);
     };
-    button(0,back+.056f,.058f,.035f,0xffb53d,false);
+    button(0,back+.056f,.058f,.035f,0xffb53d,0);
+    auto symbol=[&](float u,float v) -> Point { return {u,y+.0252f,back+.056f+v}; };
+    quad(symbol(-.004f,-.006f),symbol(.006f,0),symbol(-.004f,.006f),symbol(-.004f,.006f),graphite);
     for(int i=0;i<6;++i)
     {
         const bool fx=i>=4;
         const float x=fx ? (i-4.5f)*.165f : (i-1.5f)*.081f;
+        const unsigned idle=fx ? 0xff8526 : 0xd4e4ed;
+        const float travel=game.keyTravel[i];
+        const unsigned lit=x<0 ? blue : rose;
+        auto channel=[&](int shift) {
+            return unsigned(((idle>>shift)&255)*(1-travel)+((lit>>shift)&255)*travel);
+        };
         button(x,front-(fx ? .073f : .156f),fx ? .115f : .064f,fx ? .04f : .064f,
-               game.buttons[i] ? (x<0 ? blue : rose) : fx ? 0xff8324 : 0xe3ebeb,game.buttons[i]);
+               (channel(16)<<16)|(channel(8)<<8)|channel(0),travel);
     }
     for(int s : {-1,1})
     {
@@ -308,7 +350,7 @@ void Scene::controlDeck(const Game& game,float beat)
         for(float v : {-.626f,-.423f})
         {
             constexpr float head=.006f;
-            const float u=.276f*s;
+            const float u=.264f*s;
             quad({u-head,y+.005f,v-head},{u+head,y+.005f,v-head},
                  {u+head,y+.005f,v+head},{u-head,y+.005f,v+head},steel);
             finishQuad(Finish::Fastener);

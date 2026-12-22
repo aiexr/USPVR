@@ -1315,7 +1315,12 @@ void Game::update(const Input& next, float audioSeconds)
     {
         if (back) { suspend(); return; }
         for (size_t i = 0; i < buttons.size(); ++i)
+        {
             buttons[i] = input.down[i] && (buttons[i] || !previous.down[i]);
+            // Give even a single-frame tap a visible spring return. Scoring
+            // still consumes the unmodified button state on this frame.
+            keyTravel[i] = buttons[i] ? 1.f : std::max(0.f,keyTravel[i]-std::max(0.f,input.frameSeconds)/.075f);
+        }
         time = audioSeconds - settings.offsetMs * 0.001f * (playbackRate()/100.f);
         tick();
         if (time >= activeChart().duration)

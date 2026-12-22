@@ -267,6 +267,7 @@ public:
     bool usingPad() const { return padButtons() || padLasers(); }
     // Gameplay lanes exclude presses carried over from menu actions.
     std::array<bool, 6> buttons{};
+    std::array<float, 6> keyTravel{};
     std::array<float, 2> dial{};
     float dialAngle(int h) const { return dial[h]*(trackingSettings().relativeLasers() ? 3.14159265f : 2.2f); }
     float time = 0;

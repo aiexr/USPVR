@@ -335,6 +335,7 @@ void Game::releaseSession() { session.reset(); }
 void Game::start()
 {
     buttons = {};
+    keyTravel = {};
     if (!manualCenter) recenter();
     else
     {
