@@ -173,7 +173,7 @@ void Renderer::init(XrInstance instance, XrSystemId system, AAssetManager* asset
                 vec3 metal = vec3(.50,.63,.72);
                 float edge = speaker ? .765 : .866;
                 float d = abs(r-edge);
-                float ring = 1.-smoothstep(.046-aa,.046+aa,d);
+                float ring = 1.-smoothstep(.024-aa,.024+aa,d);
                 float bloom = max(0.,1.-d/.26);
                 vec3 housing = metal*(.023+.12*sheen*sheen);
                 housing += metal*(.20+.55*sheen)*(1.-smoothstep(.0,.05+aa,abs(r-.945)));
@@ -203,12 +203,12 @@ void Renderer::init(XrInstance instance, XrSystemId system, AAssetManager* asset
                     housing = mix(lid,housing,smoothstep(.71-aa,.71+aa,r));
                 }
                 float core = 1.-smoothstep(.0,.033+aa,d);
-                rgb = housing + light*(bloom*bloom*.52+ring);
+                rgb = housing + light*(bloom*bloom*.23+ring);
                 rgb += vec3(.14+.47*core+.17*sheen)*ring*level;
                 float body = 1.-smoothstep(1.-aa,1.+aa,r);
                 float spill = 1.-smoothstep(1.,1.44,r);
                 rgb = mix(light,rgb,body);
-                a = mix(speaker ? .13*spill*spill*spill : 0.,1.,body);
+                a = mix(speaker ? .04*spill*spill*spill : 0.,1.,body);
             } else if (material == 17u) { // Acrylic encoder barrel
                 float x = p.x, y = p.y;
                 float rim = x*x;
@@ -224,6 +224,45 @@ void Renderer::init(XrInstance instance, XrSystemId system, AAssetManager* asset
                 rgb *= .09+.91*base;
                 rgb += tint.rgb*(.16+.5*tint.a)*(1.-smoothstep(.02,.10,abs(y+.73)));
                 a = 1.;
+            } else if (material == 19u) { // Satin finish on the cabinet
+                float sky = smoothstep(-1.,1.,p.y);
+                float edge = max(abs(p.x),abs(p.y));
+                float reflection = 1.-smoothstep(.0,.62,abs(p.x+.3*p.y+.58));
+                rgb *= .64+.32*sky+.13*reflection-.12*smoothstep(.91,1.,edge);
+            } else if (material == 20u) { // Recessed light pipe
+                float d = abs(p.x);
+                float ends = 1.-smoothstep(.93,1.,abs(p.y));
+                float core = 1.-smoothstep(.10,.21,d);
+                float glow = 1.-smoothstep(.0,1.,d);
+                rgb += vec3(.54)*core;
+                a *= ends*(core+.36*glow*glow);
+            } else if (material == 21u) { // Moulded translucent button
+                float edge = max(abs(p.x),abs(p.y));
+                float lens = smoothstep(-.06,.14,p.y+.23*p.x);
+                rgb *= .82+.13*lens-.21*smoothstep(.78,1.,edge);
+                rgb += vec3(.30)*smoothstep(.90,1.,edge) + vec3(.06)*lens;
+            } else if (material == 22u) { // Perforated grille
+                vec2 cell = p*51.;
+                vec2 footprint = fwidth(cell);
+                float detail = 1.-smoothstep(.28,.65,max(footprint.x,footprint.y));
+                cell.x += .5*mod(floor(cell.y),2.);
+                float hole = 1.-smoothstep(.26,.41,length(fract(cell)-.5));
+                rgb *= (.68+detail*(.32-.94*hole))*(1.-.35*abs(p.x));
+            } else if (material == 23u || material == 24u) {
+                float r=length(p);
+                float aa=max(.01,.6*fwidth(r));
+                float sheen = .45-.34*dot(p,vec2(.62,.78));
+                a *= 1.-smoothstep(1.-aa,1.+aa,r);
+                if (material == 23u) { // Recessed socket with engraved index marks
+                    float index = r<.6 ? .5 : abs(fract(atan(p.y,p.x)*5.093+.5)-.5);
+                    float tick = 1.-smoothstep(.04,.12,index);
+                    rgb *= .06+sheen*.34+(.52+sheen)*(1.-smoothstep(.0,.043+aa,abs(r-.93)));
+                    rgb += vec3(.43)*tick*smoothstep(.75,.83,r)*(1.-smoothstep(.84,.89,r));
+                    rgb *= smoothstep(.69,.79,r);
+                } else {
+                    float drive = 1.-smoothstep(.09,.16,abs(p.y+.32*p.x));
+                    rgb *= sheen*(1.-drive*(1.-smoothstep(.5,.74,r)));
+                }
             } else if (material == 2u) { // Halo
                 float falloff = max(0.0, 1.0 - dot(p,p));
                 a *= falloff * falloff * falloff;
