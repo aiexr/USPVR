@@ -78,6 +78,15 @@ final class SongFiles {
             return Charset.forName("windows-31j").newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
         }
     }
+    static String displayTitle(String title,String id) {
+        String value=shortText(title).trim();
+        return value.isEmpty() ? "Chart "+id.substring(0,Math.min(8,id.length())) : value;
+    }
+    static String shortText(String text) {
+        String value=Normalizer.normalize(text,Normalizer.Form.NFC);
+        int count=Math.min(128,value.codePointCount(0,value.length()));
+        return value.substring(0,value.offsetByCodePoints(0,count)).replaceAll("[\\p{Cntrl}]"," ");
+    }
     static String digest(byte[] bytes) {
         try {
             byte[] hash=MessageDigest.getInstance("SHA-256").digest(bytes);

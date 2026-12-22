@@ -58,6 +58,7 @@ Quest/licenses/JsonCpp.txt
 Quest/licenses/KSH.txt
 Quest/licenses/NOTICE.gz
 Quest/licenses/NOTICE.toolchain.gz
+Quest/licenses/NotoSansCJKjp-OFL.txt
 Quest/licenses/RussoOne-OFL.txt
 Quest/licenses/UTF8.txt
 Quest/licenses/WashingVR.txt
@@ -143,6 +144,7 @@ Shared/src/TextStream.cpp
 Shared/src/UTF8.cpp
 THIRD_PARTY_NOTICES.md
 docs/controls.md
+bin/fonts/NotoSansCJKjp-Regular.otf
 docs/images/launcher.svg
 docs/vr-port.md
 third_party/nlohmann_json/json.hpp

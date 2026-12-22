@@ -18,7 +18,7 @@ Test builds expire after 14 days and may use different signing keys. Uninstallin
 
 ## Add songs
 
-Already play USC? Launch USP VR once, then copy your entire USC `songs` folder into `Android/data/dev.uscvr.rhythm/files/` on the Quest. Keep the packs, charts and audio together. Open **Play** after restarting, or choose **Get Songs → Scan folder** if the game is running.
+Already play USC? Launch USP VR once, then copy your entire USC `songs` folder into `Android/data/dev.uscvr.rhythm/files/` on the Quest. Keep the packs, charts and audio together. Japanese titles and artist names work with both UTF-8 and Windows-31J charts. Open **Play** after restarting, or choose **Get Songs → Scan folder** if the game is running.
 
 For individual songs, **Get Songs → Import files** accepts a ZIP or a `.ksh` and its audio together. [USB instructions and supported formats](docs/controls.md#add-songs)
 

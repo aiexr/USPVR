@@ -246,6 +246,12 @@ static void menuFeedback(int hz)
     require(draw(2) == focused,"new selection cancels the old confirmation");
 }
 
+static int asciiGlyph(const Vertex& v)
+{
+    int x=int(v.u*Scene::AtlasSize)/96, y=int(v.v*Scene::AtlasSize)/96;
+    return 32+x+16*(y%6);
+}
+
 // Recover visible glyphs from the atlas, ignoring spaces (no geometry).
 static std::string drawText(Scene& scene, const Game& game)
 {
@@ -254,7 +260,7 @@ static std::string drawText(Scene& scene, const Game& game)
     for (size_t i = 0; i < scene.vertices.size(); i += 6)
     {
         const auto& v = scene.vertices[i];
-        if (v.u >= 0 && (v.r || v.g || v.b)) text += char(32 + int(v.u*16) + 16*(int(v.v*12)%6));
+        if (v.u >= 0 && (v.r || v.g || v.b)) text += char(asciiGlyph(v));
     }
     return text;
 }
@@ -1087,7 +1093,7 @@ static void hudTests(const Chart& chart)
         {
             const auto& v = scene.vertices[i];
             if (v.u < 0 || v.position.x < 0.4f || v.position.y < 0.43f) continue;
-            const int glyph = 32 + int(v.u*16) + 16*(int(v.v*12)%6);
+            const int glyph = asciiGlyph(v);
             if (glyph >= '0' && glyph <= '9') positions.push_back(v.position.x);
         }
         return positions;
@@ -2287,6 +2293,38 @@ static void scrollLibrary(const Chart& chart)
     require(game.page==Page::Home,"Back from song list returns home");
 }
 
+static void japaneseTitles(const Chart& elise)
+{
+    std::string title;
+    for (int i=0;i<127;++i) title+="夜";
+    title+="𠮟";
+    auto jp=parseChart("title="+title+"!\nartist=星野 / Mix\nt=120\n--\n1000|00|--\n--\n","jp",6);
+    require(jp.song.title==title && jp.song.artist=="星野 / Mix","KSH preserves 128 complete Unicode characters");
+
+    Scene scene;
+    std::vector<uint8_t> header(Scene::FontHeader);
+    std::fill_n(header.begin(),192,36);
+    int slot=48;
+    for (uint32_t cp:{U'夜',U'空',U'𠮟'})
+    {
+        auto entry=header.data()+192+slot++*4;
+        entry[0]=cp>>16;
+        entry[1]=cp>>8;
+        entry[2]=cp;
+        entry[3]=52;
+    }
+    scene.loadFont(header.data());
+    Game game(elise);
+    game.scanComplete({{"夜空 / 𠮟","Test",4,120,0,0,0,"jp"}},0);
+    step(game);
+    game.update(rest(),0);
+    scene.draw(game);
+    for (int cell=48;cell<51;++cell)
+        require(std::any_of(scene.vertices.begin(),scene.vertices.end(),[cell](const Vertex& v){
+            return std::abs(v.u*Scene::AtlasSize-(cell*32+1))<.01f && std::abs(v.v*Scene::AtlasSize-1)<.01f;
+        }),"song list draws the Japanese glyph from its atlas cell");
+}
+
 static void libraryTests(const Chart& elise)
 {
     const std::string id(64,'a');
@@ -2377,6 +2415,7 @@ int main()
     }
     hoverRadar(chart);
     scrollLibrary(chart);
+    japaneseTitles(chart);
     libraryTests(chart);
     menuComfortTests(chart);
     menuSounds(chart);

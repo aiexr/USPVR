@@ -2,6 +2,7 @@
 import gzip
 from pathlib import Path
 import re
+import struct
 import sys
 import zipfile
 
@@ -15,7 +16,8 @@ expected = {
 for song in ('Switchyard', 'Undertow'):
     for ext in ('pcm', 'ksh'):
         expected[f'assets/{song}.{ext}'] = quest / f'{song}.{ext}'
-for name in ('Apache-2.0.txt', 'ChakraPetch-OFL.txt', 'RussoOne-OFL.txt', 'JSON.txt', 'JsonCpp.txt', 'WashingVR.txt', 'KSH.txt', 'UTF8.txt',
+for name in ('Apache-2.0.txt', 'ChakraPetch-OFL.txt', 'RussoOne-OFL.txt', 'NotoSansCJKjp-OFL.txt',
+             'JSON.txt', 'JsonCpp.txt', 'WashingVR.txt', 'KSH.txt', 'UTF8.txt',
              'android-jni-wrappers.txt', 'jlib.txt', 'jnipp.txt', 'native_app_glue.txt',
              'NOTICE.gz', 'NOTICE.toolchain.gz'):
     expected['assets/licenses/' + name.removesuffix('.gz')] = quest / 'licenses' / name
@@ -39,6 +41,19 @@ with zipfile.ZipFile(sys.argv[1]) as apk:
     dex = apk.read('classes.dex')
     if not dex.startswith(b'dex\n') or b'Ldev/uscvr/rhythm/SongActivity;' not in dex:
         sys.exit('Missing song service')
-    if len(apk.read('assets/type.bin')) != 192 + 1536 * 1152:
+    font = apk.read('assets/type.bin')
+    header = 192 + 4 * 128 * 128
+    if len(font) != header + 4096 * 4096:
         sys.exit('Invalid glyph atlas')
+    cells = struct.unpack_from('>16384I', font, 192)
+    slots = {cell >> 8: i for i, cell in enumerate(cells) if cell}
+    if len(slots) < 11000:
+        sys.exit('Incomplete Japanese font')
+    for char in '夜空のカナあ音楽ｶ☆！𠮟':
+        slot = slots.get(ord(char))
+        if slot is None or not (cells[slot] & 255):
+            sys.exit(f'Missing glyph for {char}')
+        start = header + (slot // 128) * 32 * 4096 + (slot % 128) * 32
+        if not any(any(font[row:row+32]) for row in range(start, start+32*4096, 4096)):
+            sys.exit(f'Empty glyph for {char}')
 print('Verified Quest payload and notices')

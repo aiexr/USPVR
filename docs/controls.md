@@ -33,11 +33,13 @@ Use music and charts you have permission to play.
 - **Import files** opens the system picker if one is installed. Select one ZIP, or select the KSH and its matching audio together. Keep the original folder structure inside a ZIP. Multiple difficulties can share one audio file.
 - **My songs** opens the same library as **Play**. Keep a backup outside the app before uninstalling.
 
-USP VR reads UTF-8 and Windows-31J `.ksh` files. The first `m=` entry must point to the main audio file relative to the chart. Backslashes and shared audio paths like `..\Audio\song.ogg` work inside the songs folder. Absolute paths, links and paths outside the library are skipped. Unpack ZIPs before copying them over USB. USC’s score database, collections, challenges, jackets and separate FX recordings aren’t imported.
+USP VR reads UTF-8 and Windows-31J `.ksh` files. Song titles and artist names can mix Japanese and Latin text. The search keyboard uses Latin letters and numbers.
+
+The first `m=` entry must point to the main audio file relative to the chart. Backslashes and shared audio paths like `..\Audio\song.ogg` work inside the songs folder. Absolute paths, links and paths outside the library are skipped. Unpack ZIPs before copying them over USB. USC’s score database, collections, challenges, jackets and separate FX recordings aren’t imported.
 
 Try Ogg Vorbis or 16-bit WAV. Other audio depends on the headset decoder. Each chart can be up to 2 MiB and its audio up to 96 MiB and ten minutes. ZIPs can expand to 192 MiB. Local scores and speed overrides follow the chart file’s contents, so editing a chart starts a new record.
 
-BT, FX, holds, lasers, offsets, tempo changes and measure signatures are supported. Custom effect definitions, camera commands and stops are ignored. The current font shows ASCII. Titles without Latin letters or digits get a short chart ID.
+BT, FX, holds, lasers, offsets, tempo changes and measure signatures are supported. Custom effect definitions, camera commands and stops are ignored.
 
 ## Song search
 

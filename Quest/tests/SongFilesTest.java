@@ -30,7 +30,7 @@ public final class SongFilesTest {
         File audio=new File(pack,"Audio/音楽.OGG");
         check(charts.mkdirs() && audio.getParentFile().mkdirs());
         Files.write(audio.toPath(),new byte[]{1});
-        String source="title=Track\r\nartist=Artist\r\nt=160.5\r\nm=..\\audio\\.\\音楽.ogg;fx.ogg\r\n"+
+        String source="title=夜空のかけら\r\nartist=星野ミナ\r\nt=160.5\r\nm=..\\audio\\.\\音楽.ogg;fx.ogg\r\n"+
                       "level=12\r\ndifficulty=extended\r\n--\r\n1000|00|--\r\n--\r\n";
         File hard=new File(charts,"exh.KSH");
         Files.write(hard.toPath(),source.getBytes("windows-31j"));
@@ -49,13 +49,21 @@ public final class SongFilesTest {
         check(new SongFiles.Index().scan(root,songs)==5 && songs.size()==2);
         SongFiles.Entry entry=songs.get(SongFiles.digest(Files.readAllBytes(hard.toPath())));
         check(entry.level==12 && entry.difficulty.equals("extended") && entry.source().equals(source));
-        for (SongFiles.Entry e:songs.values()) check(e.music.equals(audio) && e.bpm==161);
+        for (SongFiles.Entry e:songs.values()) {
+            check(e.music.equals(audio) && e.bpm==161);
+            check(SongFiles.displayTitle(e.title,e.id).equals("夜空のかけら") && e.artist.equals("星野ミナ"));
+        }
+        check(SongFiles.displayTitle("か\u3099 / Remix",entry.id).equals("が / Remix"));
+        String longTitle="星".repeat(127)+"𠮟";
+        check(SongFiles.shortText(longTitle+"!").equals(longTitle));
+        check(SongFiles.displayTitle("  ","0123456789").equals("Chart 01234567"));
         File cache=new File(parent,"index");
         SongFiles.Index.save(cache,songs.values());
         songs.clear();
         check(new SongFiles.Index(cache).scan(root,songs)==5 && songs.size()==2);
+        for (SongFiles.Entry e:songs.values()) check(e.title.equals("夜空のかけら") && e.artist.equals("星野ミナ"));
         check(easy.delete());
-        Files.writeString(hard.toPath(),source.replace("Track","Changed title"));
+        Files.writeString(hard.toPath(),source.replace("夜空のかけら","Changed title"));
         try { entry.source(); throw new AssertionError("stale chart"); }
         catch (IOException expected) {}
         songs.clear();

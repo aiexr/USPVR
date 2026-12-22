@@ -129,19 +129,13 @@ public final class SongActivity extends NativeActivity {
         SongFiles.Index.save(cache,found.values());
         JSONArray items=new JSONArray();
         for (SongFiles.Entry song:found.values()) {
-            items.put(new JSONObject().put("id",song.id).put("title",displayTitle(song.title,song.id))
-                .put("artist",shortText(song.artist)).put("difficulty",shortText(song.difficulty))
+            items.put(new JSONObject().put("id",song.id).put("title",SongFiles.displayTitle(song.title,song.id))
+                .put("artist",SongFiles.shortText(song.artist)).put("difficulty",SongFiles.shortText(song.difficulty))
                 .put("level",song.level).put("bpm",song.bpm));
         }
         local.clear();
         local.putAll(found);
         reply(new JSONObject().put("local",items).put("skipped",skipped));
-    }
-    private static String displayTitle(String title,String id) {
-        return shortText(title).matches(".*[a-zA-Z0-9].*") ? shortText(title) : "Chart "+id.substring(0,Math.min(8,id.length()));
-    }
-    private static String shortText(String text) {
-        return text.substring(0,Math.min(text.length(),128)).replaceAll("[\\p{Cntrl}]"," ");
     }
     private void install(Intent data) throws Exception {
         File root=new File(getFilesDir(),"songs");
@@ -180,7 +174,7 @@ public final class SongActivity extends NativeActivity {
 
     private void load(SongFiles.Entry song) throws Exception {
         if (song==null) throw new IOException();
-        String ksh=song.source();
+        String ksh=java.text.Normalizer.normalize(song.source(),java.text.Normalizer.Form.NFC);
         File pcm=new File(getCacheDir(),"selected.pcm");
         MediaExtractor extractor=new MediaExtractor();
         MediaCodec decoder=null;

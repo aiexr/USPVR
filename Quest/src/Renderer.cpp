@@ -284,9 +284,9 @@ void Renderer::init(XrInstance instance, XrSystemId system, AAssetManager* asset
             } else {
                 if (atlas.x >= 0.0) a *= texture(glyphs,atlas).r;
                 if (material == 11u) {
-                    // Use the glyph's own height in the 12-row atlas. The
+                    // Use the glyph's own height in its 96px cell. The
                     // spectrum stays registered in both eyes and on the monitor.
-                    float y = fract(atlas.y*12.0);
+                    float y = fract(atlas.y*float(textureSize(glyphs,0).y)/96.0);
                     vec3 hue = 0.5 + 0.5*cos(6.283185*(y*1.64 + vec3(-0.32,0.35,0.01)));
                     rgb = 0.10 + 0.89*hue + 0.46*(1.0-smoothstep(0.0,0.064,abs(y-0.47)));
                 }
@@ -325,14 +325,15 @@ void Renderer::init(XrInstance instance, XrSystemId system, AAssetManager* asset
     glVertexAttribIPointer(3,1,GL_UNSIGNED_INT,sizeof(Vertex),(void*)offsetof(Vertex,finish));
     glVertexAttribPointer(2,2,GL_FLOAT,GL_FALSE,sizeof(Vertex),(void*)offsetof(Vertex,u));
     AAsset* font = AAssetManager_open(assets,"type.bin",AASSET_MODE_BUFFER);
-    if (!font || AAsset_getLength(font) != 192 + 1536*1152) throw std::runtime_error("Missing font atlas");
+    if (!font || AAsset_getLength(font) != Scene::FontHeader + Scene::AtlasSize*Scene::AtlasSize) throw std::runtime_error("Missing font atlas");
     auto bytes = static_cast<const uint8_t*>(AAsset_getBuffer(font));
-    std::copy_n(bytes,192,scene.advance.begin());
+    if (!bytes) throw std::runtime_error("Unreadable font atlas");
+    scene.loadFont(bytes);
     glUniform1i(glGetUniformLocation(program,"glyphs"),0);
     glActiveTexture(GL_TEXTURE0);
     glGenTextures(1,&texture);
     glBindTexture(GL_TEXTURE_2D,texture);
-    glTexImage2D(GL_TEXTURE_2D,0,GL_R8,1536,1152,0,GL_RED,GL_UNSIGNED_BYTE,bytes+192);
+    glTexImage2D(GL_TEXTURE_2D,0,GL_R8,Scene::AtlasSize,Scene::AtlasSize,0,GL_RED,GL_UNSIGNED_BYTE,bytes+Scene::FontHeader);
     glGenerateMipmap(GL_TEXTURE_2D);
     glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR);
     glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);

@@ -24,40 +24,96 @@ void Scene::rect(float x, float y, float w, float h, unsigned color)
 // Select the face before fitting the text to its available width.
 static int fontOffset(float size) { return size >= 0.042f ? 96 : 0; }
 
+// The original 96px faces occupy the top left of the atlas. Other cells
+// store a 24-bit code point and the advance measured by FontAtlas.java.
+void Scene::loadFont(const uint8_t* bytes)
+{
+    std::copy_n(bytes,advance.size(),advance.begin());
+    extraGlyphs.clear();
+    for (unsigned slot=0;slot<AtlasCells;++slot)
+    {
+        const auto* entry=bytes+advance.size()+slot*4;
+        const unsigned code=(entry[0]<<16)|(entry[1]<<8)|entry[2];
+        if (code) extraGlyphs.emplace(code,ExtraGlyph{uint16_t(slot),entry[3]});
+    }
+}
+
+// Always consume at least one byte, even for a malformed imported header.
+static uint32_t nextCodepoint(std::string_view& text)
+{
+    const uint8_t first=text.front();
+    text.remove_prefix(1);
+    if (first<0x80) return first;
+    if (first<0xc2 || first>0xf4) return 0xfffd;
+    const int more=first<0xe0 ? 1 : first<0xf0 ? 2 : 3;
+    uint32_t cp=first & (0x3f>>more);
+    for (int i=0;i<more;++i)
+    {
+        if (text.empty() || (text.front()&0xc0)!=0x80) return 0xfffd;
+        cp=(cp<<6)|(text.front()&0x3f);
+        text.remove_prefix(1);
+    }
+    if ((more==2 && cp<0x800) || (more==3 && cp<0x10000) ||
+        (cp>=0xd800 && cp<=0xdfff) || cp>0x10ffff) return 0xfffd;
+    return cp;
+}
+
+// Measure and draw with the same glyphs, including full-width punctuation.
+template<class Emit>
+static float layoutRun(const Scene& scene,std::string_view line,int face,Emit emit)
+{
+    float pen=0;
+    while (!line.empty())
+    {
+        auto cp=nextCodepoint(line);
+        if (cp<32 || cp==127 || cp==0xfeff || (cp>=0xfe00 && cp<=0xfe0f)) continue;
+        if (cp>=128)
+        {
+            auto it=scene.extraGlyphs.find(cp);
+            if (it!=scene.extraGlyphs.end())
+            {
+                int slot=it->second.slot;
+                if (cp!=0x3000) emit(pen-4,30,60,slot%128*32+1,slot/128*32+1,30);
+                pen+=it->second.advance+2;
+                continue;
+            }
+            cp='?';
+        }
+        int id=face+cp-32;
+        if (cp!=' ') emit(pen-7,44,94,id%16*96+1,id/16*96+1,94);
+        pen+=scene.advance[id]+2;
+    }
+    return pen;
+}
+
+static float measureRun(const Scene& scene,std::string_view line,int face)
+{
+    return layoutRun(scene,line,face,[](auto...){});
+}
+
 static void drawRun(Scene& scene, float x, float y, float size, std::string_view line,
                     unsigned color, float depth, int face)
 {
-    const float unit = size/49;
-    const float skew = face && size*PanelZ/depth > 0.055f ? 0.16f : 0;
-    for (unsigned char c : line)
-    {
-        if (c < 32 || c >= 128) continue;
-        const int id = face+c-32;
-        float l = x-7*unit, r = l+94*unit, top = y+44*unit, bottom = y-50*unit;
-        float u = (id%16*96+1)/1536.f, v = (id/16*96+1)/1152.f;
-        if (c != ' ')
+    const float unit=size/49;
+    const float skew=face && size*PanelZ/depth>0.055f ? 0.16f : 0;
+    layoutRun(scene,line,face,[&](float left,int top,int side,int u,int v,int pixels) {
+        for (int corner : {0,1,2,0,2,3})
         {
-            for (int corner : {0,1,2,0,2,3})
-            {
-                bool right = corner == 1 || corner == 2;
-                bool low = corner >= 2;
-                float py = low ? bottom : top;
-                scene.vertices.push_back({{(right ? r : l)+(py-y)*skew,py,depth},
-                    uint8_t(color>>16),uint8_t(color>>8),uint8_t(color),255,
-                    u+(right ? 94/1536.f : 0),v+(low ? 94/1152.f : 0)});
-            }
+            bool right=corner==1 || corner==2;
+            bool low=corner>=2;
+            float py=y+(top-(low ? side : 0))*unit;
+            float px=x+(left+(right ? side : 0))*unit;
+            scene.vertices.push_back({{px+(py-y)*skew,py,depth},
+                uint8_t(color>>16),uint8_t(color>>8),uint8_t(color),255,
+                float(u+(right ? pixels : 0))/Scene::AtlasSize,float(v+(low ? pixels : 0))/Scene::AtlasSize});
         }
-        x += (scene.advance[id]+2)*unit;
-    }
+    });
 }
 
 void Scene::text(float x, float y, float size, const std::string& line, unsigned color, float depth)
 {
-    const float unit = size/49;
-    const int face = fontOffset(size*PanelZ/depth);
-    for (unsigned char c : line)
-        if (c >= 32 && c < 128) x -= (advance[face+c-32]+2)*unit*0.5f;
-    drawRun(*this,x,y,size,line,color,depth,face);
+    const int face=fontOffset(size*PanelZ/depth);
+    drawRun(*this,x-measureRun(*this,line,face)*size/98,y,size,line,color,depth,face);
 }
 
 void Scene::ring(Point p, float radius, float width, unsigned color, uint8_t alpha, float aspect)
@@ -277,9 +333,7 @@ void Scene::menuText(float x, float y, float size, std::string_view line, unsign
                      float width, float align)
 {
     const int face = fontOffset(size);
-    float units = 0;
-    for (unsigned char c : line)
-        if (c >= 32 && c < 128) units += advance[face+c-32]+2;
+    const float units=measureRun(*this,line,face);
     if (!units) return;
     size = std::min(size,49*width/units);
     drawRun(*this,x-align*units*(size/49),y,size,line,color,PanelZ,face);

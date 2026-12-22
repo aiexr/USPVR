@@ -98,8 +98,14 @@ static std::string importKsh(const std::string& source,int& bars)
         {
             if (key=="o") { offset=int(number(value,-20000,60000)); continue; }
             if (key=="level") number(value,0,99);
-            else if (key=="title" || key=="artist") line=line.substr(0,128);
-            else if (key!="title" && key!="artist" && key!="difficulty") continue;
+            else if (key=="title" || key=="artist")
+            {
+                // Match the library's 128-character limit at a UTF-8 boundary.
+                int characters=0;
+                for (size_t i=split+1;i<line.size();++i)
+                    if ((line[i]&0xc0)!=0x80 && ++characters>128) { line.resize(i); break; }
+            }
+            else if (key!="difficulty") continue;
         }
         else if (key=="beat")
         {
@@ -168,9 +174,7 @@ static Chart readChart(const std::string& source, const std::string& id, float i
     }
     const auto& info = chart.full->GetMapSettings();
     chart.song = {info.title.c_str(),info.artist.c_str(),info.level,chart.bpmAt(0),0,0,0,id,{}};
-    // The current glyph atlas contains printable ASCII. Keep charts with
-    // non-Latin titles distinguishable until we have a Unicode atlas.
-    if (chart.song.title.find_first_of("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")==std::string::npos)
+    if (chart.song.title.empty())
         chart.song.title="Chart "+id.substr(0,8);
     for (const auto& state : chart.full->GetObjectStates())
     {

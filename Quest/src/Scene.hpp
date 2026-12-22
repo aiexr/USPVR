@@ -2,6 +2,7 @@
 #include "Game.hpp"
 #include <cstdint>
 #include <string_view>
+#include <unordered_map>
 
 namespace vr
 {
@@ -32,7 +33,12 @@ class Scene
 {
 public:
     std::vector<Vertex> vertices;
+    static constexpr int AtlasSize=4096, AtlasCells=128*128;
+    static constexpr int FontHeader=192+4*AtlasCells;
+    struct ExtraGlyph { uint16_t slot; uint8_t advance; };
+    std::unordered_map<uint32_t,ExtraGlyph> extraGlyphs;
     std::array<uint8_t,192> advance{};
+    void loadFont(const uint8_t* bytes);
     void draw(const Game& game, Point head = {}, Rotation facing = {});
 private:
     void quad(Point a, Point b, Point c, Point d, unsigned color, uint8_t alpha = 255);
