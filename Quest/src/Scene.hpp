@@ -7,7 +7,7 @@ namespace vr
 {
 // Matches the single-pass materials in Renderer.cpp.
 enum class Finish : uint32_t { Flat, Alloy, Halo, Foil, Enamel, Sky, Deck, Moon, Hull, Blackout, MenuDepth, Spectrum,
-                               Chip, FxChip, Hold, Beam };
+                               Chip, FxChip, Hold, Beam, Speaker, DialSide, DialCap };
 
 struct Vertex
 {
@@ -58,6 +58,7 @@ private:
     void countIn(const Game& game);
     void tutorialCaption(const Game& game);
     void hud(const Game& game, bool counting);
+    void finishQuad(Finish finish, float left=-1.f, float right=1.f);
     void trackFace(const TrackLayout& layout, float x, float width, float from, float to, unsigned color, Finish finish);
     void strikeFrame(const TrackLayout& layout, float unit);
     void highway(const Game& game);

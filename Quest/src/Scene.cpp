@@ -1558,9 +1558,15 @@ void Scene::trackFace(const TrackLayout& layout, float x, float width, float fro
 {
     const float left=x-width*.5f, right=x+width*.5f;
     quad(layout.deck(left,from),layout.deck(right,from),layout.deck(right,to),layout.deck(left,to),color);
+    finishQuad(finish);
+}
+
+void Scene::finishQuad(Finish finish, float left, float right)
+{
     auto* v=vertices.data()+vertices.size()-6;
-    // Vertex UVs default to (-1,-1). Offset U by -2 to bypass the font atlas.
-    v[0].u=v[3].u=v[5].u=-3.f;
+    // Offset U by -2 to bypass the font atlas. V defaults to -1.
+    v[0].u=v[3].u=v[5].u=-2.f+left;
+    v[1].u=v[2].u=v[4].u=-2.f+right;
     v[2].v=v[4].v=v[5].v=1.f;
     for (int i=0;i<6;++i) v[i].finish=finish;
 }

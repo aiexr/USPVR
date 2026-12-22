@@ -1,4 +1,5 @@
 #include "Scene.hpp"
+#include <algorithm>
 #include <cmath>
 
 namespace vr
@@ -122,6 +123,11 @@ void Scene::cabinet(const Game& game)
     // Metres relative to the calibrated eye. The raised side panels frame a
     // 43-inch portrait display. Keep the controls below its bottom edge.
     const float z = game.settings.monitorZ();
+    // Decay from the most recent grid beat, including tempo changes and
+    // practice seeks. Use chart time so the cabinet follows playback rate.
+    const auto& grid=game.activeChart().grid;
+    const auto next=std::upper_bound(grid.begin(),grid.end(),game.time);
+    const float beat=next==grid.begin() ? 0.f : std::exp(-10.f*(game.time-*std::prev(next)));
     auto plate3 = [&](float x,float y,float depth,float w,float h,unsigned color) {
         quad({x-w/2,y+h/2,depth},{x+w/2,y+h/2,depth},
              {x+w/2,y-h/2,depth},{x-w/2,y-h/2,depth},color);
@@ -150,15 +156,13 @@ void Scene::cabinet(const Game& game)
         }
         for(float y : {0.477f,-0.49f})
         {
-            Point center{s*0.426f,y,z+0.019f};
-            const float beat = 1-std::fmod(std::max(0.f,game.time)*2,1.f);
-            ring(center,0.119f,0.119f,0x10172b,255);
-            ring(center,0.101f,0.012f,0x46637c,255);
-            halo(center,0.19f,0.19f,color,80+int(beat*80));
-            ring(center,0.083f,0.009f,color,255);
-            ring(center,0.074f,0.058f,0x1b2023,255);
-            ring(center,0.064f,0.004f,0x344260,255);
-            ring(center,0.032f+0.005f*beat,0.019f,0x394f70,255);
+            // Alpha controls LED brightness. The speaker cone and housing
+            // stay opaque between beats.
+            const float x=s*.426f, depth=z+.019f;
+            constexpr float r=.176f;
+            quad({x-r,y+r,depth},{x+r,y+r,depth},{x+r,y-r,depth},{x-r,y-r,depth},
+                 color,uint8_t(130+beat*90+(game.onPath[s>0] ? 35 : 0)));
+            surface(vertices.size()-6,x,y,2*r,2*r,Finish::Speaker);
         }
     }
     size_t first=vertices.size();
@@ -187,7 +191,6 @@ void Scene::cabinet(const Game& game)
         for (int j=0;j<19;++j)
         {
             float x = side*(0.016f+j*0.012f);
-            float beat = std::max(0.f,1.f-std::fmod(std::max(game.time,0.f)*2.f,1.f)*1.55f);
             float height = 0.013f+0.025f*(1+std::sin(0.83f*j+game.time*6.f))*
                            (game.onPath[h] ? 1.5f : 0.35f+beat);
             plate3(x,-0.613f,fascia,0.007f,0.092f,0x17191b);
@@ -196,8 +199,8 @@ void Scene::cabinet(const Game& game)
     }
     plate3(0,y-0.053f,front,0.64f,0.106f,0x1b2023);
     plate3(0,y-0.021f,front,0.64f,0.008f,rose);
-    auto key = [&](float x,float depth,float w,float d,unsigned color) {
-        quad({x-w/2,y,depth-d/2},{x+w/2,y,depth-d/2},{x+w/2,y,depth+d/2},{x-w/2,y,depth+d/2},color);
+    auto key = [&](float x,float depth,float w,float d,unsigned color,int alpha=255) {
+        quad({x-w/2,y,depth-d/2},{x+w/2,y,depth-d/2},{x+w/2,y,depth+d/2},{x-w/2,y,depth+d/2},color,alpha);
     };
     key(0,(front+back)/2,0.64f,front-back,0x435876);
     key(0,(front+back)/2,0.556f,front-back-0.016f,0x15213b);
@@ -211,6 +214,9 @@ void Scene::cabinet(const Game& game)
             quad({x,y,u},{x+s*0.006f,y,u},{x+s*0.029f,y,v},{x+s*0.023f,y,v},color,j%3 ? 52 : 195);
         }
         key(0.20f*s,back+0.064f,0.123f,0.116f,0x344565);
+        // Keep the pool of reflected light on the horizontal deck, behind the buttons.
+        key(.203f*s,back+.075f,.21f,.15f,color,game.onPath[s>0] ? 204 : 80);
+        finishQuad(Finish::Halo);
     }
     key(0,back+0.049f,0.082f,0.065f,0x344565);
     key(0,back+0.049f,0.066f,0.049f,blue);
@@ -226,24 +232,34 @@ void Scene::cabinet(const Game& game)
     {
         const float x=0.203f*s, depth=back+0.064f;
         const unsigned c=s<0 ? blue : rose;
-        for(int cap=0;cap<2;++cap) for(int j=0;j<24;++j)
+        const bool active=game.onPath[s>0];
+        const uint8_t power=active ? 255 : uint8_t(118+38*beat);
+
+        constexpr float radius=.044f, height=.057f;
+        // Paint the rear half first. Interpolate the horizontal component
+        // of the cylinder normal for continuous reflections around the grip.
+        constexpr int segments=48;
+        auto rim = [&](int j) -> Point {
+            const float a=j*(6.2831853f/segments);
+            return {x+radius*std::cos(a),y,depth+radius*std::sin(a)};
+        };
+        Point a=rim(-segments/2);
+        for(int j=1-segments/2;j<=segments/2;++j)
         {
-            auto v = [&](int k,float h) -> Point {
-                return {x+0.044f*std::cos(k*0.2617994f),y+h,depth+0.044f*std::sin(k*0.2617994f)};
-            };
-            if (!cap) quad(v(j,0),v(j+1,0),v(j+1,0.057f),v(j,0.057f),j%2 ? c : 0x476292);
-            else quad(v(j,0.057f),v(j+1,0.057f),{x,y+0.057f,depth},{x,y+0.057f,depth},c);
+            Point b=rim(j);
+            quad(a,b,{b.x,y+height,b.z},{a.x,y+height,a.z},c,power);
+            finishQuad(Finish::DialSide,(a.x-x)/radius,(b.x-x)/radius);
+            a=b;
         }
+        quad({x-radius,y+height,depth-radius},{x+radius,y+height,depth-radius},
+             {x+radius,y+height,depth+radius},{x-radius,y+height,depth+radius},c,power);
+        finishQuad(Finish::DialCap);
         const float angle=game.dialAngle(s>0);
         auto tick = [&](float d,float w) -> Point {
-            return {x+d*std::sin(angle)+w*std::cos(angle), y+0.058f,
+            return {x+d*std::sin(angle)+w*std::cos(angle), y+height+.001f,
                     depth-d*std::cos(angle)+w*std::sin(angle)};
         };
-        quad(tick(0.014f,-0.004f),tick(0.044f,-0.004f),tick(0.044f,0.004f),tick(0.014f,0.004f),dark);
-        if (game.onPath[s>0])
-        {
-            halo({x,y+0.042f,depth},0.109f,0.07f,c,195);
-        }
+        quad(tick(.010f,-.003f),tick(.036f,-.003f),tick(.036f,.003f),tick(.010f,.003f),white);
     }
 }
 

@@ -161,6 +161,69 @@ void Renderer::init(XrInstance instance, XrSystemId system, AAssetManager* asset
                 rgb = mix(rgb,vec3(1.,.72,.26),1.-smoothstep(.06,.21,d));
                 a *= (.33*glow*glow*glow + .67*(1.-smoothstep(.10,.24,d)))
                     * (1.-smoothstep(.83,1.,abs(p.x)));
+            } else if (material == 16u || material == 18u) { // Speaker and dial light guides
+                bool speaker = material == 16u;
+                vec2 local = speaker ? p*1.48 : vec2(p.x,-p.y);
+                float r = length(local);
+                float aa = max(.006,.58*fwidth(r));
+                float key = dot(local,vec2(-.46,.89));
+                float sheen = .5+.5*key/max(.01,r);
+                float level = tint.a;
+                vec3 light = rgb*level;
+                vec3 metal = vec3(.50,.63,.72);
+                float edge = speaker ? .765 : .866;
+                float d = abs(r-edge);
+                float ring = 1.-smoothstep(.046-aa,.046+aa,d);
+                float bloom = max(0.,1.-d/.26);
+                vec3 housing = metal*(.023+.12*sheen*sheen);
+                housing += metal*(.20+.55*sheen)*(1.-smoothstep(.0,.05+aa,abs(r-.945)));
+                housing *= .32+.68*smoothstep(.01,.06,abs(r-.89));
+                if (speaker) {
+                    // Rolled rubber surround, recessed cone and domed dust cap.
+                    float dome = 1.-smoothstep(.22-aa,.22+aa,r);
+                    float gloss = max(0.,1.-length(local+vec2(.06,-.12))/.21);
+                    vec3 cone = metal*(.012+.067*(1.-sheen)*r);
+                    cone += (.022+light*.065)*smoothstep(.26,.54,r);
+                    cone *= .26+.74*smoothstep(.0,.12,abs(r-.52));
+                    cone += metal*.16*sheen*(1.-smoothstep(.0,.07,abs(r-.60)));
+                    // Fade the grille to its average before the holes become subpixel.
+                    vec2 cell = local*22.;
+                    float detail = 1.-smoothstep(.15,.52,aa*44.);
+                    cell.x += .5*mod(floor(cell.y),2.);
+                    float hole = 1.-smoothstep(.20,.39,length(fract(cell)-.5));
+                    cone *= 1.+detail*(.26-.86*hole);
+                    cone += light*.16*(1.-smoothstep(.0,.013+aa,abs(r-.555)));
+                    cone = mix(cone,metal*(.012+.54*gloss*gloss)+light*.042,dome);
+                    cone += metal*(.10+.32*sheen)*(1.-smoothstep(.0,.023+aa,abs(r-.235)));
+                    housing = mix(cone,housing,smoothstep(.67-aa,.67+aa,r));
+                } else {
+                    float reflection = 1.-smoothstep(.0,.62,abs(key-.26));
+                    vec3 lid = metal*(.012+.13*reflection*reflection)+light*.030;
+                    lid += metal*.13*sheen*(1.-smoothstep(.0,.025+aa,abs(r-.68)));
+                    housing = mix(lid,housing,smoothstep(.71-aa,.71+aa,r));
+                }
+                float core = 1.-smoothstep(.0,.033+aa,d);
+                rgb = housing + light*(bloom*bloom*.52+ring);
+                rgb += vec3(.14+.47*core+.17*sheen)*ring*level;
+                float body = 1.-smoothstep(1.-aa,1.+aa,r);
+                float spill = 1.-smoothstep(1.,1.44,r);
+                rgb = mix(light,rgb,body);
+                a = mix(speaker ? .13*spill*spill*spill : 0.,1.,body);
+            } else if (material == 17u) { // Acrylic encoder barrel
+                float x = p.x, y = p.y;
+                float rim = x*x;
+                float strip = 1.-smoothstep(.0,.28,abs(x+.43));
+                float bounce = 1.-smoothstep(.0,.16,abs(x-.7));
+                float base = smoothstep(-.93,-.55,y);
+                float edge = 1.-smoothstep(.02,.20,abs(y-.72));
+                float flute = .5+.5*cos(x*69.);
+                float detail = 1.-smoothstep(.014,.045,fwidth(x));
+                rgb *= tint.a*(.31+.52*rim+.32*base+.25*y+edge);
+                rgb *= 1.-.31*detail*flute;
+                rgb += vec3(.62,.78,.87)*(.72*strip*strip+.43*bounce*bounce+.47*edge);
+                rgb *= .09+.91*base;
+                rgb += tint.rgb*(.16+.5*tint.a)*(1.-smoothstep(.02,.10,abs(y+.73)));
+                a = 1.;
             } else if (material == 2u) { // Halo
                 float falloff = max(0.0, 1.0 - dot(p,p));
                 a *= falloff * falloff * falloff;
