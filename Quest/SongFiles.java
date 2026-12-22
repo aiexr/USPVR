@@ -138,6 +138,8 @@ final class SongFiles {
     // and resolves the audio again. Loading rechecks the exact chart content.
     private static final class Header {
         final String id,title,artist,track,difficulty;
+        String aliases;
+        String hints="";
         final int bpm,level;
         final long modified,size;
         Header(File file) throws IOException {
@@ -155,6 +157,11 @@ final class SongFiles {
             }
             title=header.getOrDefault("title",file.getName());
             artist=header.getOrDefault("artist","");
+            StringJoiner extra=new StringJoiner("\n");
+            for (String field:new String[]{"title","artist"})
+                for (String suffix:new String[]{"_translit","_yomi","_reading","_romanized","_romaji"})
+                    if (header.containsKey(field+suffix)) extra.add(shortText(header.get(field+suffix)));
+            hints=extra.toString();
             difficulty=header.getOrDefault("difficulty","");
             level=Integer.parseInt(header.getOrDefault("level","0"));
             float tempo=Float.parseFloat(header.getOrDefault("t","").split("-",-1)[0]);
@@ -166,17 +173,22 @@ final class SongFiles {
             modified=in.readLong(); size=in.readLong();
             id=in.readUTF(); title=in.readUTF(); artist=in.readUTF(); track=in.readUTF(); difficulty=in.readUTF();
             bpm=in.readInt(); level=in.readInt();
+            if (in.readBoolean()) aliases=in.readUTF();
+            else hints=in.readUTF();
         }
         void write(DataOutputStream out) throws IOException {
             out.writeLong(modified); out.writeLong(size);
             out.writeUTF(id); out.writeUTF(title); out.writeUTF(artist); out.writeUTF(track); out.writeUTF(difficulty);
             out.writeInt(bpm); out.writeInt(level);
+            out.writeBoolean(aliases!=null);
+            out.writeUTF(aliases!=null ? aliases : hints);
         }
     }
 
     static final class Entry {
         final File file,music;
         final String id,title,artist,difficulty;
+        String folder;
         final int bpm,level;
         private final Header header;
         Entry(File root,File file,Header cached) throws IOException {
@@ -186,6 +198,35 @@ final class SongFiles {
             id=header.id; title=header.title; artist=header.artist; difficulty=header.difficulty;
             bpm=header.bpm; level=header.level;
             music=resolveAudio(root,file,header.track);
+        }
+        void assignFolder(File root,boolean shared) {
+            // Hide import hashes and copied roots. A directory containing
+            // several titles is itself a pack, not a per-song wrapper.
+            File leaf=file.getParentFile();
+            if (!leaf.equals(root) && leaf.getName().equalsIgnoreCase("charts")) leaf=leaf.getParentFile();
+            Deque<String> path=new ArrayDeque<>();
+            while (!leaf.equals(root)) {
+                path.addFirst(leaf.getName());
+                leaf=leaf.getParentFile();
+            }
+            while (!path.isEmpty() && (path.peek().equalsIgnoreCase("songs") || path.peek().matches("[0-9a-f]{64}")))
+                path.removeFirst();
+            if (!shared && !path.isEmpty()) path.removeLast();
+            folder=path.isEmpty() ? "Imports" : shortText(String.join(" / ",path));
+        }
+        String favoriteId() {
+            String identity=artist.trim()+"\n"+title.trim();
+            return digest(Normalizer.normalize(identity,Normalizer.Form.NFC).getBytes(StandardCharsets.UTF_8));
+        }
+        String aliases(Romaji romaji) throws IOException {
+            if (header.aliases==null) {
+                StringJoiner terms=new StringJoiner(" ");
+                terms.add(romaji.aliases(title)).add(romaji.aliases(artist));
+                if (!header.hints.isEmpty()) for (String hint:header.hints.split("\n"))
+                    terms.add(hint).add(hint.replace(" ","")).add(romaji.aliases(hint));
+                header.aliases=terms.toString().trim();
+            }
+            return header.aliases;
         }
         String source() throws IOException {
             if (!music.getCanonicalFile().equals(music) || !music.isFile() || music.length()>MAX_AUDIO ||
@@ -225,6 +266,7 @@ final class SongFiles {
                 if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException();
                 File[] files=pending.pop().listFiles();
                 if (files==null) { skipped++; continue; }
+                List<Entry> charts=new ArrayList<>();
                 for (File f:files) {
                     String name=f.getName();
                     if (name.startsWith(".") || name.equals("__MACOSX") || Files.isSymbolicLink(f.toPath())) continue;
@@ -232,9 +274,14 @@ final class SongFiles {
                     else if (chart(name) && f.isFile()) {
                         try {
                             Entry e=new Entry(root,f,cached.remove(f.getPath()));
-                            result.putIfAbsent(e.id,e);
+                            charts.add(e);
                         } catch (IOException | IllegalArgumentException bad) { skipped++; }
                     }
+                }
+                boolean shared=charts.stream().anyMatch(e->!e.title.equals(charts.get(0).title));
+                for (Entry e:charts) {
+                    e.assignFolder(root,shared);
+                    result.putIfAbsent(e.id,e);
                 }
             }
             return skipped;

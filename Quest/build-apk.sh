@@ -38,10 +38,11 @@ lib="$stage/lib/arm64-v8a"
 cp "$stage/xr/jni/arm64-v8a/libopenxr_loader.so" "$lib/"
 "$ndk"/toolchains/llvm/prebuilt/*/bin/llvm-strip --strip-unneeded \
     -o "$lib/libuscvr.so" build/android/libuscvr.so
+gzip -dc readings.tsv.gz > "$stage/assets/readings.tsv"
 cp {Elise,Switchyard,Undertow}.{ksh,pcm} "$stage/assets/"
 mkdir -p "$stage"/{classes,dex}
 platform="$sdk/platforms/android-36/android.jar"
-javac --release 11 -cp "$platform" -d "$stage/classes" SongFiles.java SongActivity.java
+javac --release 11 -cp "$platform" -d "$stage/classes" Romaji.java SongFiles.java SongActivity.java
 "$tools/d8" --min-api 32 --lib "$platform" --output "$stage/dex" "$stage"/classes/dev/uscvr/rhythm/*.class
 cp "$stage/dex/classes.dex" "$stage/"
 java -Djava.awt.headless=true FontAtlas.java fonts/ChakraPetch-Medium.ttf fonts/RussoOne-Regular.ttf ../bin/fonts/NotoSansCJKjp-Regular.otf "$stage/assets/type.bin"

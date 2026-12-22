@@ -5,8 +5,7 @@
 
 namespace vr
 {
-constexpr unsigned ice = 0xeefdff, cyan = 0x54ebff, pink = 0xff659d, gold = 0xffbc58;
-constexpr unsigned ink = 0x101316, muted = 0xbfc6c9, panel = 0x2a3034;
+using namespace palette;
 constexpr unsigned handColor[] = {cyan, pink};
 
 void Scene::quad(Point a, Point b, Point c, Point d, unsigned color, uint8_t alpha)
@@ -375,21 +374,16 @@ void Scene::bezel(float x, float y, float w, float h, float cut, unsigned fill, 
     plate(x,y,w+0.007f,h+0.007f,cut+0.002f,ink);
     const size_t start = vertices.size();
     plate(x,y,w,h,cut,fill);
-    // Shade the dark faces. Preserve the tint on highlighted white rows.
-    const bool shade = (fill >> 16) < 128;
-    for (size_t i = start; shade && i < vertices.size(); ++i)
-    {
-        auto& v = vertices[i];
-        const float t = (v.position.y-y)/h+0.5f;
-        const float k = 0.81f + 0.24f*t;
-        v.r = std::min(255.f,v.r*k+10*t);
-        v.g = std::min(255.f,v.g*k+11*t);
-        v.b = std::min(255.f,v.b*k+12*t);
-    }
-    surface(start,x,y,w,h,shade ? Finish::Alloy : Finish::Enamel);
-    const float l = x-w/2, r = x+w/2;
-    rect(l+w*0.16f,y+h/2+0.006f,w*0.32f,0.007f,ice);
-    rect(r-w*0.09f,y-h/2-0.006f,w*0.18f,0.007f,trim);
+    surface(start,x,y,w,h,Finish::Alloy);
+}
+
+void Scene::housing(float x,float y,float w,float h,float radius)
+{
+    rounded(x,y-.005f,w+.016f,h+.021f,radius+.008f,0x080f13);
+    rounded(x,y,w+.008f,h+.008f,radius+.004f,0x51646b);
+    const size_t start=vertices.size();
+    rounded(x,y,w,h,radius,ink);
+    surface(start,x,y,w,h,Finish::Alloy);
 }
 
 void Scene::vents(float x, float y, int count, unsigned color)
@@ -407,7 +401,7 @@ void Scene::cover(float x, float y, float width, const SongInfo& song)
     if (song.id!=bundledChartId)
     {
         unsigned seed=0;
-        for (unsigned char c:song.id) seed=seed*31+c;
+        for (unsigned char c:song.favoriteKey()) seed=seed*31+c;
         const unsigned colors[]={0x24d5ba,0xff974b,0xff527f,0xd6f05e,0x4cb9ff};
         const auto glow=colors[seed%5];
         rect(x,y,width,width,0x0a171f);
@@ -466,7 +460,6 @@ static float arrival(const Game& game)
     return 1-(1-t)*(1-t)*(1-t);
 }
 
-// A light, upright title set into a folded silver header.
 void Scene::marquee(float x, float y, float width, std::string_view label)
 {
     menuText(x,y,0.061f,label,ice,width);
@@ -541,8 +534,8 @@ void Scene::results(const Game& game)
     const auto accent = score.clear ? gold : pink;
     const float reveal = arrival(game);
     const int delta = score.points-game.previousBest;
-    constexpr unsigned surface = 0x10191e, line = 0x344147;
-    rounded(0,0.111f,1.86f,1.117f,0.045f,surface);
+    constexpr unsigned line = 0x344147;
+    housing(0,0.111f,1.86f,1.117f,0.045f);
     cover(-0.707f,0.436f,0.328f,game.chart.song);
     menuText(-0.464f,0.563f,0.043f,score.clear ? "TRACK CLEAR" : "TRACK FAILED",accent,0.72f,0);
     const auto change = delta<0 ? pink : gold;
@@ -672,12 +665,12 @@ void Scene::modePicker(const Game& game, int row)
     {
         const float x = Game::modeX(i);
         const bool active = game.settings.mode == Mode(i);
-        if (i == hover || (focus && hover < 0 && active))
-            plate(x,y,Game::TileWidth+0.008f,2*h+0.012f,0.027f,ice);
-        plate(x,y,Game::TileWidth-0.004f,2*h,0.024f,active ? 0xa1460c : panel);
-        if (active) rect(x,y-h,0.2f,0.007f,gold);
-        modeIcon(Mode(i),x-0.093f,y,active ? ice : muted);
-        menuText(x+0.041f,y,0.036f,ModeNames[i],ice,0.18f);
+        const bool highlighted=i==hover || (focus && hover<0 && active);
+        const auto fg=highlighted ? ink : active ? cyan : ice;
+        keycap(x,y,Game::TileWidth-.012f,2*h,.018f,highlighted ? menuHighlight(game) : active ? activeFace : panel,highlighted);
+        if (active) rect(x,y-h+.005f,0.2f,0.007f,cyan);
+        modeIcon(Mode(i),x-0.093f,y,fg);
+        menuText(x+0.041f,y,0.036f,ModeNames[i],fg,0.18f);
     }
 }
 
@@ -692,28 +685,53 @@ void Scene::knobMeters(const Game& game, float y)
     }
 }
 
+void Scene::star(float x,float y,float radius,unsigned color,bool filled)
+{
+    auto point=[&](int i,float scale) -> Point {
+        const float r=scale*radius*(i%2 ? .47f : 1.f);
+        return {x+r*std::sin(.62831853f*i),y+r*std::cos(.62831853f*i),PanelZ};
+    };
+    const float inside=filled ? 0.f : .64f;
+    for (int i=0;i<10;++i)
+        quad(point(i,1),point(i+1,1),point(i+1,inside),point(i,inside),color);
+}
+
 void Scene::browserMenu(const Game& game)
 {
     const auto& browser=game.browser;
-    rounded(0,0,1.90f,1.414f,0.052f,0x10191e);
+    housing(0,0,1.90f,1.414f,0.052f);
     const auto& query=browser.query;
     if (!browser.typing)
     {
-        const bool available=!browser.matches.empty();
-        if (available)
+        if (browser.choosingFolder)
+        {
+            marquee(0,.593f,.98f,"FOLDERS");
+            const auto& pack=browser.folders[browser.index];
+            // Tab, rear cover, paper and a folded front.
+            rounded(-.642f,.286f,.172f,.067f,.021f,cyan);
+            rounded(-.55f,.164f,.355f,.254f,.021f,cyan);
+            rounded(-.55f,.169f,.321f,.20f,.013f,ice);
+            plate(-.55f,.112f,.37f,.181f,.024f,activeFace);
+            menuText(-.55f,.11f,.040f,pack.charts==1 ? "1 chart" : std::to_string(pack.charts)+" charts",ice,.34f);
+            menuText(-.55f,-.064f,.052f,pack.name.empty() ? "All folders" : pack.name,ice,.645f);
+            for (int i=0;i<int(pack.titles.size());++i)
+                menuText(-.55f,-.185f-.088f*i,.039f,pack.titles[i],muted,.625f);
+        }
+        else if (!browser.matches.empty())
         {
             const auto& song=browser.matches[browser.index];
             {
                 cover(-.756f,.217f,.261f,song);
-                menuText(-.587f,.307f,.054f,song.title,ice,.39f,0);
-                menuText(-.587f,.230f,.034f,song.difficulty,muted,.39f,0);
+                menuText(-.587f,.317f,.050f,song.title,ice,.39f,0);
+                menuText(-.587f,.247f,.034f,song.folder,muted,.39f,0);
+                menuText(-.587f,.187f,.031f,song.difficulty,cyan,.39f,0);
                 menuText(-.587f,.123f,.031f,"BEST",cyan,.111f,0);
                 menuText(-.196f,.123f,.046f,song.plays || song.best ? points8(song.best) : "-",ice,.258f,1);
                 if (auto values=game.hoveredRadar()) radar(*values,-.55f,-.205f,1.f,.155f);
             }
-            menuText(-.555f,-.566f,.034f,std::to_string(browser.index+1)+" / "+std::to_string(browser.matches.size()),ice,.245f);
         }
-        else menuText(.37f,-.08f,.048f,game.waiting ? "" : "No matching songs",muted,.96f);
+        else menuText(.37f,-.08f,.048f,game.waiting ? "" : browser.favoritesOnly ? "No matching favorites" : "No matching songs",muted,.96f);
+        if (browser.count()) menuText(-.555f,-.566f,.034f,std::to_string(browser.index+1)+" / "+std::to_string(browser.count()),ice,.245f);
         for (int i=0;i<int(browser.keys.size());++i)
         {
             if (!browser.enabled(i)) continue;
@@ -721,21 +739,42 @@ void Scene::browserMenu(const Game& game)
             const bool focus=game.selected==i;
             const auto fg=focus ? ink : ice;
             int row=browser.resultIndex(i);
+            if (const int target=browser.starIndex(i);target>=0)
+            {
+                const bool saved=browser.matches[target].favorite;
+                keycap(k.x,k.y,k.width,k.height,.025f,focus ? menuHighlight(game) : saved ? 0x493418 : panel,focus);
+                star(k.x,k.y,.053f,focus ? ink : saved ? gold : muted,saved);
+                continue;
+            }
             if (row<0)
             {
-                keycap(k.x,k.y,k.width,k.height,.021f,focus ? menuHighlight(game) : panel,focus);
+                const bool favorite=i==SongBrowser::FavoriteFilter;
+                const bool on=(favorite && browser.favoritesOnly) || (i==SongBrowser::Folder && !browser.folder.empty());
+                keycap(k.x,k.y,k.width,k.height,.021f,focus ? menuHighlight(game) : on ? activeFace : panel,focus);
                 const auto label=i==SongBrowser::Search && !query.empty() ? "Search   "+query : k.label;
-                menuText(k.x,k.y,.041f,label,fg,k.width-.042f);
+                if (favorite) star(k.x-.131f,k.y,.030f,focus ? ink : gold,browser.favoritesOnly);
+                menuText(k.x+(favorite ? .036f : 0.f),k.y,.041f,label,on && !focus ? cyan : fg,k.width-(favorite ? .107f : .042f));
+                continue;
+            }
+            const bool active=browser.index==row;
+            keycap(k.x,k.y,k.width,k.height,.015f,focus ? menuHighlight(game) : active ? activeFace : panel,focus);
+            if (browser.choosingFolder)
+            {
+                const auto& pack=browser.folders[row];
+                const auto accent=focus ? ink : cyan;
+                rounded(-.061f,k.y,.105f,.072f,.01f,accent);
+                rounded(-.085f,k.y+.036f,.056f,.026f,.008f,accent);
+                menuText(.04f,k.y,.048f,pack.name.empty() ? "All folders" : pack.name,fg,.565f,0);
+                menuText(.852f,k.y,.037f,std::to_string(pack.charts),accent,.18f,1);
                 continue;
             }
             const auto& song=browser.matches[row];
-            const bool active=browser.index==row;
-            keycap(k.x,k.y,k.width,k.height,.015f,focus ? menuHighlight(game) : active ? 0x12535a : 0x203138,focus);
+            const float right=k.x+k.width/2-.032f;
             cover(-.067f,k.y,.147f,song);
-            menuText(.04f,k.y+.035f,.052f,song.title,fg,.57f,0);
-            menuText(.04f,k.y-.038f,.033f,song.artist,focus ? ink : muted,.56f,0);
-            menuText(.855f,k.y+.031f,.038f,"Lv "+std::to_string(song.level),fg,.222f,1);
-            menuText(.855f,k.y-.039f,.030f,std::to_string(song.bpm)+" BPM",focus ? ink : cyan,.22f,1);
+            menuText(.04f,k.y+.035f,.052f,song.title,fg,right-.255f,0);
+            menuText(.04f,k.y-.038f,.033f,song.artist,focus ? ink : muted,right-.255f,0);
+            menuText(right,k.y+.031f,.038f,"Lv "+std::to_string(song.level),fg,.198f,1);
+            menuText(right,k.y-.039f,.030f,std::to_string(song.bpm)+" BPM",focus ? ink : cyan,.192f,1);
         }
         if (!game.songStatus.empty()) menuText(0,-.672f,.032f,game.songStatus,gold,1.55f);
         return;
@@ -761,7 +800,7 @@ void Scene::browserMenu(const Game& game)
                 continue;
             }
             const auto& song=browser.matches[browser.index];
-            keycap(k.x,k.y,k.width,k.height,.02f,focus ? face : 0x123c43,focus);
+            keycap(k.x,k.y,k.width,k.height,.02f,focus ? face : activeFace,focus);
             cover(-.633f,k.y,.134f,song);
             menuText(-.53f,k.y+.036f,.052f,song.title,fg,.76f,0);
             menuText(-.53f,k.y-.038f,.033f,song.artist,focus ? ink : muted,.83f,0);
@@ -784,7 +823,7 @@ void Scene::readyMenu(const Game& game)
     const float left = game.rowX(Game::ScoresRow);
     const float rail = game.rowX(Game::FirstLaser);
     constexpr float middle = 0.014f;
-    rounded(left,0.188f,0.487f,0.923f,0.037f,ink);
+    housing(left,0.188f,0.487f,0.923f,0.037f);
     const bool played = !game.scores.empty();
     cover(left,played ? 0.41f : 0.367f,0.375f+0.045f*open,game.chart.song);
     const float recordY = played ? 0.129f : 0.018f;
@@ -816,7 +855,7 @@ void Scene::readyMenu(const Game& game)
         action(game,row,choices[row],row==Game::PlayRow,row==Game::BackRow);
     if (game.padLasers())
     {
-        rounded(rail,0.188f,0.47f,0.923f,0.037f,ink);
+        housing(rail,0.188f,0.47f,0.923f,0.037f);
         menuText(rail,0.534f,0.046f,"Gamepad",ice);
         for (int i=0;i<2;++i)
         {
@@ -836,7 +875,7 @@ void Scene::readyMenu(const Game& game)
         const float y=game.rowY(row), w=game.rowWidth(row), h=game.rowHalfHeight(row);
         const bool active=game.settings.mode==Mode(i), focus=game.selected==row;
         const auto fg=focus ? ink : active ? cyan : ice;
-        keycap(rail,y,w,2*h,0.026f,focus ? menuHighlight(game) : active ? 0x103d45 : ink,focus);
+        keycap(rail,y,w,2*h,0.026f,focus ? menuHighlight(game) : active ? activeFace : panel,focus);
         modeIcon(Mode(i),rail-0.128f,y,fg);
         menuText(rail-0.043f,y,0.043f,choices[row],fg,0.172f,0);
         if (active) ring({rail+0.155f,y,PanelZ},0.013f,0.013f,fg,255);
@@ -873,7 +912,9 @@ void Scene::keycap(float x,float y,float w,float h,float radius,unsigned face,bo
         }
     }
     for (size_t i=start;i<vertices.size();++i) vertices[i].finish=Finish::MenuDepth;
+    const size_t front=vertices.size();
     rounded(x,y,w,h,radius,face);
+    surface(front,x,y,w,h,Finish::Enamel);
 }
 
 void Scene::action(const Game& game, int row, std::string_view label, bool launch, bool back)
@@ -950,7 +991,7 @@ void Scene::homeKey(const Game& game, int row, std::string_view label)
 
 void Scene::practiceMenu(const Game& game)
 {
-    rounded(0,0,1.75f,1.26f,0.04f,ink);
+    housing(0,0,1.75f,1.26f,0.04f);
     marquee(0,0.527f,1.03f,"PRACTICE");
     const auto choices=game.choices();
     auto stamp=[](int seconds) {
@@ -1002,7 +1043,7 @@ void Scene::practiceMenu(const Game& game)
 void Scene::speedMenu(const Game& game)
 {
     // Project a second, unjudged pass through the real chart onto the menu.
-    rounded(-0.457f,0,0.82f,1.22f,0.04f,ink);
+    housing(-0.457f,0,0.82f,1.22f,0.04f);
     const TrackLayout layout(game);
     const auto near = layout.deck(0,0), far = layout.deck(0,game.ahead());
     const size_t first = vertices.size();
@@ -1016,13 +1057,13 @@ void Scene::speedMenu(const Game& game)
         p = {-0.457f+width*p.x,-0.467f+0.867f*t,PanelZ};
     }
     menuText(-0.457f,0.512f,0.044f,game.tutorial ? "Tutorial" : game.chart.song.title,ice,.64f);
-    rounded(0.435f,0,0.88f,1.22f,0.04f,ink);
+    housing(0.435f,0,0.88f,1.22f,0.04f);
     marquee(0.435f,0.508f,0.82f,"NOTE SPEED");
     const auto labels = game.choices();
     const float x = game.rowX(0), y = game.rowY(0), w = game.rowWidth(0);
     const bool focus = game.selected == 0;
     const auto color = focus ? ink : ice;
-    keycap(x,y,w,2*game.rowHalfHeight(0),0.03f,focus ? gold : panel,focus);
+    keycap(x,y,w,2*game.rowHalfHeight(0),0.03f,focus ? menuHighlight(game) : panel,focus);
     menuText(x,y,0.077f,labels[0],color,w-0.075f);
     menuText(x-0.31f,y,0.060f,"<",color);
     menuText(x+0.31f,y,0.060f,">",color);
@@ -1044,7 +1085,7 @@ void Scene::menu(const Game& game)
     }
     if (page == Page::GetSongs)
     {
-        rounded(0,0,1.78f,1.31f,.04f,ink);
+        housing(0,0,1.78f,1.31f,.04f);
         marquee(0,.53f,.95f,"GET SONGS");
         const auto items=game.choices();
         for (int i=0;i<int(items.size());++i) action(game,i,items[i],false,i+1==int(items.size()));
@@ -1065,7 +1106,7 @@ void Scene::menu(const Game& game)
     }
     if (page != Page::Home && page != Page::Results)
     {
-        rounded(0,0,1.86f,1.40f,0.045f,0x10191e);
+        housing(0,0,1.86f,1.40f,0.045f);
     }
     if (page == Page::Metronome)
     {
@@ -1074,7 +1115,7 @@ void Scene::menu(const Game& game)
         const bool listen = beat < CountInBeats;
         const int current = listen ? beat : beat-CountInBeats;
         const int total = listen ? CountInBeats : TimingExercise::Taps;
-        menuText(0,0.52f,0.064f,"Audio timing",ice);
+        marquee(0,0.52f,1.02f,"AUDIO TIMING");
         menuText(0,0.30f,0.047f,listen ? "Listen for four clicks" : "Tap A on each click",listen ? gold : cyan);
         menuText(0,0.13f,0.055f,std::to_string(current+1)+" / "+std::to_string(total),ice);
         for (int i = 0; i < total; ++i)
@@ -1097,14 +1138,15 @@ void Scene::menu(const Game& game)
     case Page::Home:
     {
         const float x=Game::HomeLogoX;
-        // A pair of folded ribbons share the colours of the two laser paths.
+        // Same folded mark as the launcher, in its 108-unit viewport.
         for (float side : {-1.f,1.f})
         {
-            auto p=[&](float u,float v) -> Point { return {x+side*u,v,PanelZ}; };
+            auto p=[&](float u,float v) -> Point { return {x+side*u*.0046f,.235f+(55-v)*.0046f,PanelZ}; };
             const auto light=side<0 ? cyan : pink;
-            quad(p(0,.075f),p(.23f,.368f),p(.077f,.291f),p(0,.189f),light);
-            quad(p(.077f,.291f),p(.23f,.368f),p(.154f,.258f),p(.077f,.291f),
-                 side<0 ? 0x218399 : 0xb32b54);
+            quad(p(0,14),p(14,40),p(0,35),p(0,35),ice);
+            quad(p(45,21),p(16,41),p(5,72),p(30,53),ice);
+            quad(p(0,35),p(0,96),p(14,43),p(14,43),light);
+            quad(p(38,41),p(17,58),p(4,83),p(26,64),light);
         }
         const float pulse=.5f+.5f*std::sin(game.roomTime*1.6f);
         halo({x,.23f,PanelZ},.4f,.36f,0x458396,int(26+22*pulse));
@@ -1130,10 +1172,10 @@ void Scene::menu(const Game& game)
             const auto& s=plays[plays.size()-1-n].result;
             const float y=Game::scoreRowY(i);
             const bool focus=n==index;
-            plate(-0.491f,y,0.736f,0.155f,0.034f,focus ? 0x4b3c28 : panel);
-            if (focus) rect(-0.847f,y,0.013f,0.086f,gold);
+            plate(-0.491f,y,0.736f,0.155f,0.034f,focus ? activeFace : panel);
+            if (focus) rect(-0.847f,y,0.013f,0.086f,cyan);
             medal(s,-0.731f,y,0.054f,game.menuTime);
-            menuText(-0.59f,y+0.026f,0.053f,points8(s.points),focus ? gold : ice,0.43f,0);
+            menuText(-0.59f,y+0.026f,0.053f,points8(s.points),focus ? cyan : ice,0.43f,0);
             menuText(-0.59f,y-0.039f,0.028f,"Play "+std::to_string(plays.size()-n),muted,0.23f,0);
             menuText(-0.159f,y-0.039f,0.028f,s.clear ? "CLEAR" : "FAILED",s.clear ? cyan : pink,0.16f,1);
         }

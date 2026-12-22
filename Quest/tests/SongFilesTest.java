@@ -31,7 +31,7 @@ public final class SongFilesTest {
         check(charts.mkdirs() && audio.getParentFile().mkdirs());
         Files.write(audio.toPath(),new byte[]{1});
         String source="title=夜空のかけら\r\nartist=星野ミナ\r\nt=160.5\r\nm=..\\audio\\.\\音楽.ogg;fx.ogg\r\n"+
-                      "level=12\r\ndifficulty=extended\r\n--\r\n1000|00|--\r\n--\r\n";
+                      "title_translit=Night Sky\r\nlevel=12\r\ndifficulty=extended\r\n--\r\n1000|00|--\r\n--\r\n";
         File hard=new File(charts,"exh.KSH");
         Files.write(hard.toPath(),source.getBytes("windows-31j"));
         File easy=new File(charts,"nov.ksh");
@@ -57,11 +57,25 @@ public final class SongFilesTest {
         String longTitle="星".repeat(127)+"𠮟";
         check(SongFiles.shortText(longTitle+"!").equals(longTitle));
         check(SongFiles.displayTitle("  ","0123456789").equals("Chart 01234567"));
+        Romaji romaji=new Romaji(()->new GZIPInputStream(new FileInputStream("Quest/readings.tsv.gz")));
+        check(romaji.aliases("東京").contains("toukyou") && romaji.aliases("東京").contains("tokyo"));
+        check(romaji.aliases("ハッピー").contains("happi"));
+        Set<String> favorites=new HashSet<>();
+        for (SongFiles.Entry e:songs.values()) {
+            check(e.folder.equals("Pack A"));
+            favorites.add(e.favoriteId());
+            String aliases=e.aliases(romaji);
+            check(aliases.contains("yozoranokakera") && aliases.contains("hoshinomina") && aliases.contains("NightSky"));
+        }
+        check(favorites.size()==1);
         File cache=new File(parent,"index");
         SongFiles.Index.save(cache,songs.values());
         songs.clear();
         check(new SongFiles.Index(cache).scan(root,songs)==5 && songs.size()==2);
-        for (SongFiles.Entry e:songs.values()) check(e.title.equals("夜空のかけら") && e.artist.equals("星野ミナ"));
+        for (SongFiles.Entry e:songs.values()) {
+            check(e.title.equals("夜空のかけら") && e.artist.equals("星野ミナ"));
+            check(e.aliases(new Romaji(()->{throw new AssertionError();})).contains("yozora"));
+        }
         check(easy.delete());
         Files.writeString(hard.toPath(),source.replace("夜空のかけら","Changed title"));
         try { entry.source(); throw new AssertionError("stale chart"); }
@@ -83,6 +97,7 @@ public final class SongFilesTest {
             Files.writeString(new File(deep,i+".ksh").toPath(),"title="+i+"\nt=150\nm=music.ogg\n--\n1000|00|--\n--\n");
         Map<String,SongFiles.Entry> songs=new HashMap<>();
         check(new SongFiles.Index().scan(root,songs)==0 && songs.size()==2005);
+        check(songs.values().iterator().next().folder.endsWith("m / n"));
     }
 
     public static void main(String[] args) throws Exception {
@@ -92,6 +107,7 @@ public final class SongFilesTest {
             Map<String,SongFiles.Entry> songs=new HashMap<>();
             check(new SongFiles.Index().scan(root,songs)==1 && songs.size()==1);
             SongFiles.Entry entry=songs.values().iterator().next();
+            check(entry.folder.equals("Imports"));
             check(entry.title.equals("Short") && entry.bpm==174 && entry.level==9 && entry.source().startsWith("title="));
             check(!new File(root,"ignored.exe").exists());
             copiedLibrary(root);

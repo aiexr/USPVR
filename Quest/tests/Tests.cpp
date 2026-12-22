@@ -2280,6 +2280,53 @@ static void hoverRadar(const Chart& chart)
     require(game.songRequest=="load" && game.songArgument=="easy","select still loads the chart");
 }
 
+static void libraryCollections(const Chart& chart)
+{
+    Game game(chart);
+    std::vector<SongInfo> entries{
+        {"夜空のかけら","星野ミナ",12,161,0,0,0,"hard","","extended","yozoranokakera hoshinomina","Pack A","song"},
+        {"夜空のかけら","星野ミナ",4,161,0,0,0,"easy","","light","yozoranokakera hoshinomina","Pack A","song"},
+        {"Other","Artist",5,140,0,0,0,"other","","","","Pack B","second"}};
+    game.scanComplete(entries,0);
+    step(game);
+    auto& b=game.browser;
+    auto click=[&](int key){aim(game,key,game.rowX(key));};
+    click(SongBrowser::Folder);
+    require(b.choosingFolder && b.count()==4 && !game.hoveredRadar() && game.pendingRadar().empty(),
+            "pack list separates built-ins and suspends chart previews");
+    step(game,-1);
+    step(game,0,true);
+    require(!b.choosingFolder && b.index==0 && b.count()==4,"cancel keeps the original selection");
+    click(SongBrowser::Folder);
+    step(game,-1);
+    step(game,-1);
+    step(game);
+    require(b.folder=="Pack A" && b.count()==2 && b.matches[0].id=="easy","stick selects pack");
+    click(SongBrowser::FirstStar+1);
+    require(b.matches[0].favorite && b.matches[1].favorite && game.favorites.size()==1 &&
+            !game.waiting && game.songRequest.empty(),"favorite all difficulties without loading");
+    std::stringstream settings;
+    game.saveSettings(settings);
+    Game restored(chart);
+    restored.loadSettings(settings);
+    restored.scanComplete(entries,0);
+    step(restored);
+    aim(restored,SongBrowser::FavoriteFilter,restored.rowX(SongBrowser::FavoriteFilter));
+    require(restored.browser.count()==2 && restored.browser.matches[0].favorite,"favorites survive restart");
+    click(SongBrowser::FavoriteFilter);
+    click(SongBrowser::Search);
+    for (char c:std::string("YOZORA"))
+        for (int i=SongBrowser::FirstKey;i<int(b.keys.size());++i)
+            if (b.keys[i].label==std::string(1,c)) { click(i); break; }
+    require(b.query=="YOZORA" && b.count()==2 && b.matches[0].title=="夜空のかけら","hidden Japanese readings");
+    step(game,0,true);
+    click(SongBrowser::FirstStar);
+    require(!b.count() && game.favorites.empty() && game.selected==SongBrowser::FavoriteFilter,
+            "removing the last favorite leaves focus on a valid key");
+    click(SongBrowser::Clear);
+    require(b.folder.empty() && !b.favoritesOnly && b.query.empty() && b.count()==4,"clear all library filters");
+}
+
 static void scrollLibrary(const Chart& chart)
 {
     Game game(chart);
@@ -2431,6 +2478,7 @@ int main()
         centerTests(chart,hz);
     }
     hoverRadar(chart);
+    libraryCollections(chart);
     scrollLibrary(chart);
     japaneseTitles(chart);
     libraryTests(chart);

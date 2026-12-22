@@ -9,6 +9,7 @@ These credits cover the standalone Quest app and its source archive. The APK con
 - LineGraph derives from [masaka's KSH parser](https://github.com/kshootmania/legacy-cpp-ksh-parser/tree/e57032f4ace94e25de3b622976a807b5065192df). MIT, KSH.txt.
 - Shared Timer and Transform include code by Jan de Graaf, ISC, jlib.txt. UTF8.cpp includes code by SegFault aka ErV, UTF8.txt.
 - JSON for Modern C++ 3.6.1 by Niels Lohmann, MIT, JSON.txt. Includes work copyright (c) 2009 Florian Loitsch and copyright (c) 2008-2009 Bjoern Hoehrmann <bjoern@hoehrmann.de> under the MIT license.
+- Japanese search uses a [word list](Quest/build-readings.py) derived from [UniDic 2.1.2](https://clrd.ninjal.ac.jp/unidic/back_number.html), copyright 2011–2013 The UniDic Consortium. [BSD license](Quest/licenses/UniDic.txt).
 - [Chakra Petch Medium](https://github.com/google/fonts/tree/main/ofl/chakrapetch), copyright 2018 The Chakra Petch Project Authors. SIL Open Font License 1.1, ChakraPetch-OFL.txt.
 - [Russo One](https://github.com/google/fonts/tree/main/ofl/russoone), copyright 2011–2012 Jovanny Lemonad. Reserved Font Name "Russo". SIL Open Font License 1.1, RussoOne-OFL.txt.
 - [Noto Sans CJK JP Regular](bin/fonts/NotoSansCJKjp-Regular.otf), version 2.001, © 2014–2019 Adobe (http://www.adobe.com/). SIL Open Font License 1.1, NotoSansCJKjp-OFL.txt.

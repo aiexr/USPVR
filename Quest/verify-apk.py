@@ -8,6 +8,7 @@ import zipfile
 
 quest = Path(__file__).resolve().parent
 expected = {
+    'assets/readings.tsv': quest / 'readings.tsv.gz',
     'assets/Elise.ksh': quest / 'Elise.ksh',
     'assets/Elise.pcm': quest / 'Elise.pcm',
     'assets/licenses/LICENSE.md': quest.parent / 'LICENSE.md',
@@ -17,7 +18,7 @@ for song in ('Switchyard', 'Undertow'):
     for ext in ('pcm', 'ksh'):
         expected[f'assets/{song}.{ext}'] = quest / f'{song}.{ext}'
 for name in ('Apache-2.0.txt', 'ChakraPetch-OFL.txt', 'RussoOne-OFL.txt', 'NotoSansCJKjp-OFL.txt',
-             'JSON.txt', 'JsonCpp.txt', 'WashingVR.txt', 'KSH.txt', 'UTF8.txt',
+             'JSON.txt', 'JsonCpp.txt', 'WashingVR.txt', 'KSH.txt', 'UTF8.txt', 'UniDic.txt',
              'android-jni-wrappers.txt', 'jlib.txt', 'jnipp.txt', 'native_app_glue.txt',
              'NOTICE.gz', 'NOTICE.toolchain.gz'):
     expected['assets/licenses/' + name.removesuffix('.gz')] = quest / 'licenses' / name

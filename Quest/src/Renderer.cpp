@@ -308,19 +308,19 @@ void Renderer::init(XrInstance instance, XrSystemId system, AAssetManager* asset
                 float falloff = max(0.0, 1.0 - dot(p,p));
                 a *= falloff * falloff * falloff;
             } else if (material == 1u || material == 4u) { // Alloy and enamel
-                float band = abs(fract(stage.x*0.42 - stage.y*0.22 - shimmer) - 0.5);
-                float shine = 1.0 - smoothstep(0.0, 0.078, band);
-                float bevel = smoothstep(0.88, 0.98, abs(p.y));
-                float reflection = smoothstep(0.0, 0.04, p.y + 0.10*p.x);
+                // The same overhead strips as the cabinet. Keep text and icons matte.
+                float top = smoothstep(.81,1.,p.y);
+                float bottom = smoothstep(.70,1.,-p.y);
+                float light = stripLight(normalize(eye-world).xy-.06*p,.26);
                 if (material == 1u) {
-                    vec2 cell = stage * 52.0;
-                    cell.x += mod(floor(cell.y), 2.0)*0.5;
-                    float mesh = smoothstep(0.14, 0.36, length(fract(cell)-0.5));
-                    rgb *= (0.57 + 0.43*mesh + 0.4*reflection);
-                    rgb += vec3(0.86,0.94,1.0)*(0.032*shine + 0.024*reflection + 0.16*bevel);
+                    highp vec2 grainUV = stage*vec2(29.,340.);
+                    float fade = 1.-smoothstep(.5,1.5,length(fwidth(grainUV)));
+                    float brush = (noise2d(grainUV)-.5)*fade;
+                    rgb *= .96+.10*p.y+.19*brush;
+                    rgb += vec3(.65,.84,1.)*(.024*light+.035*top);
                 } else {
-                    rgb *= 0.56 + 0.30*reflection + 0.12*p.y*p.y;
-                    rgb += vec3(0.75,0.86,1.0)*(0.12*reflection + 0.3*shine + 0.38*bevel);
+                    rgb *= .97+.046*p.y-.13*bottom;
+                    rgb += vec3(.78,.91,1.)*(.035*light+.084*top);
                 }
             } else {
                 if (atlas.x >= 0.0) a *= texture(glyphs,atlas).r;

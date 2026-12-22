@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <iterator>
+#include <map>
 #include <sstream>
 #include <utility>
 
@@ -13,11 +14,32 @@ static std::string upper(std::string text)
     return text;
 }
 
+void SongBrowser::Pack::add(const SongInfo& song)
+{
+    ++charts;
+    if (titles.size()<3 && std::find(titles.begin(),titles.end(),song.title)==titles.end())
+        titles.push_back(song.title);
+}
+
 void SongBrowser::open(std::vector<SongInfo> songs)
 {
-    typing=false;
+    typing=choosingFolder=false;
     library = std::move(songs);
     sortLibrary();
+    folders.clear();
+    folders.emplace_back();
+    std::map<std::string,Pack> packs;
+    for (const auto& song:library)
+    {
+        folders.front().add(song);
+        packs[song.folder].add(song);
+    }
+    if (!packs.count(folder)) folder.clear();
+    for (auto& [name,pack]:packs)
+    {
+        pack.name=name;
+        folders.push_back(std::move(pack));
+    }
     refresh();
 }
 
@@ -62,12 +84,14 @@ void SongBrowser::refresh()
         for (std::string word; words>>word;) terms.push_back(upper(word));
         for (const auto& song : library)
         {
+            if (favoritesOnly && !song.favorite) continue;
+            if (!folder.empty() && song.folder!=folder) continue;
             if ((status==1 && song.plays) || (status==2 && !song.plays) || (status==3 && !song.clears) ||
                 (status==4 && (!song.plays || song.clears))) continue;
             if (level && (song.level <= (level-1)*5 || (level<4 && song.level>level*5))) continue;
             if (!terms.empty())
             {
-                const auto text = upper(song.title+" "+song.artist+" "+song.difficulty);
+                const auto text = upper(song.title+" "+song.artist+" "+song.difficulty+" "+song.aliases);
                 if (!std::all_of(terms.begin(),terms.end(),[&](const auto& term){return text.find(term)!=std::string::npos;})) continue;
             }
             matches.push_back(song);
@@ -75,6 +99,51 @@ void SongBrowser::refresh()
     }
     top=std::min(index,std::max(0,int(matches.size())-Rows));
     layout();
+}
+
+void SongBrowser::showFolders()
+{
+    savedIndex=index;
+    savedTop=top;
+    choosingFolder=true;
+    index=0;
+    while (index<count()-1 && folders[index].name!=folder) ++index;
+    top=std::max(0,index-Rows+1);
+    layout();
+}
+
+void SongBrowser::closeFolders(bool apply)
+{
+    choosingFolder=false;
+    if (apply && folder!=folders[index].name)
+    {
+        folder=folders[index].name;
+        refresh();
+        return;
+    }
+    index=savedIndex;
+    top=savedTop;
+    layout();
+}
+
+int SongBrowser::starIndex(int key) const
+{
+    if (typing || choosingFolder || key<FirstStar || key>=FirstStar+Rows) return -1;
+    return top+key-FirstStar;
+}
+
+void SongBrowser::setFavorite(const std::string& id,bool value)
+{
+    for (auto& song:library) if (song.favoriteKey()==id) song.favorite=value;
+    if (!favoritesOnly)
+    {
+        for (auto& song:matches) if (song.favoriteKey()==id) song.favorite=value;
+        return;
+    }
+    const int oldIndex=index,oldTop=top;
+    refresh();
+    index=std::min(oldIndex,std::max(0,count()-1));
+    top=std::min(oldTop,std::max(0,count()-Rows));
 }
 
 void SongBrowser::keyboard(bool visible)
@@ -92,20 +161,21 @@ int SongBrowser::resultIndex(int key) const
 
 int SongBrowser::resultKey() const
 {
-    if (matches.empty()) return Clear;
+    if (!count()) return Clear;
     return typing || index==top ? Result : FirstKey+index-top-1;
 }
 
 int SongBrowser::move(int key,int dx,int dy)
 {
-    if (!typing && dy && resultIndex(key)>=0)
+    const bool star=starIndex(key)>=0;
+    if (!typing && dy && (star || resultIndex(key)>=0))
     {
         const int target=index-dy;
-        if (target>=0 && target<int(matches.size()))
+        if (target>=0 && target<count())
         {
             index=target;
             top=std::clamp(top,index-Rows+1,index);
-            return resultKey();
+            return star ? FirstStar+index-top : resultKey();
         }
     }
     return neighbor(key,dx,dy);
@@ -126,11 +196,18 @@ void SongBrowser::layout()
         keys[Next]={">",-.329f,-.568f,.179f,.118f};
         for (int i=0;i<Rows;++i)
         {
-            Key row{"",.367f,.259f-i*.202f,1.056f,.176f};
+            const bool full=choosingFolder;
+            Key row{"",full ? .367f : .276f,.259f-i*.202f,full ? 1.056f : .874f,.176f};
             if (!i) keys[Result]=row;
             else keys.push_back(row);
         }
-        keys.push_back({"Search",0,.595f,1.18f,.112f});
+        if (!choosingFolder)
+        {
+            keys.push_back({"Search",.012f,.595f,.40f,.112f});
+            keys.push_back({folder.empty() ? "Folders" : folder,-.407f,.595f,.386f,.112f});
+            keys.push_back({"Favorites",.418f,.595f,.36f,.112f});
+            for (int i=0;i<Rows;++i) keys.push_back({"",.816f,.259f-i*.202f,.157f,.176f});
+        }
         return;
     }
     keys[Back].label="Done";
@@ -149,8 +226,11 @@ void SongBrowser::layout()
 
 bool SongBrowser::enabled(int key) const
 {
-    if (key==Previous || key==Next) return matches.size()>1;
-    if (const int row=resultIndex(key);row>=0) return row<int(matches.size());
+    if (key<0 || key>=int(keys.size())) return false;
+    if (choosingFolder && key>=Clear && key<=Direction) return false;
+    if (const int row=starIndex(key);row>=0) return row<count();
+    if (key==Previous || key==Next) return count()>1;
+    if (const int row=resultIndex(key);row>=0) return row<count();
     return true;
 }
 
@@ -159,14 +239,19 @@ void SongBrowser::press(int key)
     if (!enabled(key)) return;
     if (key==Previous || key==Next)
     {
-        const int count=int(matches.size());
-        index=(index+count+(key==Next ? 1 : -1))%count;
+        index=(index+count()+(key==Next ? 1 : -1))%count();
         top=std::clamp(top,index-Rows+1,index);
+        return;
+    }
+    if (!typing && key==FavoriteFilter)
+    {
+        favoritesOnly=!favoritesOnly;
+        refresh();
         return;
     }
     switch (key)
     {
-    case Clear: query.clear(); level=status=0; break;
+    case Clear: query.clear(); folder.clear(); favoritesOnly=false; level=status=0; break;
     case Status: status=(status+1)%std::size(statuses); break;
     case Level: level=(level+1)%std::size(levels); break;
     case Sort: sort=(sort+1)%std::size(sorts); break;

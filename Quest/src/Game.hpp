@@ -11,6 +11,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 
 #include <string>
 #include <vector>
@@ -327,6 +328,7 @@ public:
     void songError(const std::string& description);
     enum ChartRow { PlayRow, FirstLaser, BackRow = FirstLaser+ModeCount, PracticeRow, ScoresRow, SearchRow };
     SongBrowser browser;
+    std::set<std::string> favorites;
     const SkillRadar* hoveredRadar() const;
     std::string pendingRadar() const;
     void cacheRadar(const std::string& id, std::optional<SkillRadar> radar);

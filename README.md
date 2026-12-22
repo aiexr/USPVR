@@ -33,7 +33,9 @@ For individual songs, **Get Songs → Import files** accepts a ZIP or a `.ksh` a
 | Face button | X · FX-L | A · FX-R |
 | Motion | VOL-L | VOL-R |
 
-In **Play**, point at a chart or scroll with either thumbstick to see its [skill radar](docs/controls.md#song-select) and your best score. Press **A** to open the chart or **B** to go back. [Search, filters and sorting](docs/controls.md#song-search) are above the list.
+In **Play**, scroll with either thumbstick or point at a chart to see your best score and its [skill radar](docs/controls.md#song-select). Press **A** to select or **B** to go back.
+
+Open **Folders** to browse a pack. Star a song to save all its difficulties under **Favorites**. [Search](docs/controls.md#song-search) also accepts romaji. Try `yozora` for `夜空` in your library.
 
 **Dial** is the default. Roll your wrists to turn the knobs. Press **X** on the chart screen to cycle through [laser controls](docs/controls.md#laser-controls).
 

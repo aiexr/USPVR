@@ -6,7 +6,7 @@ namespace vr
 {
 namespace
 {
-constexpr unsigned dark = 0x101315, blue = 0x55efff, rose = 0xff568d, white = 0xf1ffff, warm = 0xffde88;
+constexpr unsigned dark=0x101315, blue=palette::cyan, rose=palette::pink, white=palette::ice, warm=0xffde88;
 constexpr unsigned shell=0xe2dfd2, steel=0x8e9ba1, graphite=0x242b30, gasket=0x090d11;
 }
 

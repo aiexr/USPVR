@@ -120,19 +120,21 @@ public final class SongActivity extends NativeActivity {
         }
     }
     private void scan(boolean useCache) throws Exception {
-        File cache=new File(getCacheDir(),"song-index-v1");
+        File cache=new File(getCacheDir(),"song-index-v2");
         SongFiles.Index index=useCache ? new SongFiles.Index(cache) : new SongFiles.Index();
         Map<String,SongFiles.Entry> found=new LinkedHashMap<>();
         File usb=getExternalFilesDir("songs");
         int skipped=index.scan(new File(getFilesDir(),"songs"),found);
         if (usb!=null) skipped+=index.scan(usb,found);
-        SongFiles.Index.save(cache,found.values());
+        Romaji romaji=new Romaji(()->getAssets().open("readings.tsv"));
         JSONArray items=new JSONArray();
         for (SongFiles.Entry song:found.values()) {
             items.put(new JSONObject().put("id",song.id).put("title",SongFiles.displayTitle(song.title,song.id))
                 .put("artist",SongFiles.shortText(song.artist)).put("difficulty",SongFiles.shortText(song.difficulty))
+                .put("aliases",song.aliases(romaji)).put("folder",song.folder).put("favoriteId",song.favoriteId())
                 .put("level",song.level).put("bpm",song.bpm));
         }
+        SongFiles.Index.save(cache,found.values());
         local.clear();
         local.putAll(found);
         reply(new JSONObject().put("local",items).put("skipped",skipped));

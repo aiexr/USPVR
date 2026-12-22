@@ -93,6 +93,7 @@ void Game::saveSettings(std::ostream& out) const
     auto saved=settings;
     if (chart.id!=bundledChartId) saved.best=bundledBest;
     saved.save(out);
+    for (const auto& id:favorites) out << "favorite " << id << '\n';
     for (const auto& [id,speed] : mapSpeeds) out << id << ' ' << speed << '\n';
 }
 
@@ -104,12 +105,19 @@ void Game::loadSettings(std::istream& in)
     std::istringstream defaults(line);
     settings.load(defaults);
     mapSpeeds.clear();
+    favorites.clear();
     while (std::getline(in,line))
     {
         std::istringstream row(line);
         std::string id;
         int speed;
-        if (row >> id >> speed && speed >= 50 && speed <= 250) mapSpeeds[id] = speed;
+        if (!(row >> id)) continue;
+        if (id=="favorite")
+        {
+            if (row >> id) favorites.insert(id);
+            continue;
+        }
+        if (row >> speed && speed >= 50 && speed <= 250) mapSpeeds[id] = speed;
     }
 }
 
@@ -227,6 +235,8 @@ void Game::chooseChart(Chart next)
         history[chart.id]=std::move(scores);
         releaseSession();
         chart=std::move(next);
+        for (const auto& entry:installed)
+            if (entry.id==chart.id) { chart.song.favoriteId=entry.favoriteId; break; }
         cacheRadar(chart.id,chart.radar);
         scores=std::move(history[chart.id]);
         topPlay=clears=practiceStart=0;
@@ -245,7 +255,7 @@ void Game::chooseChart(Chart next)
 
 const SkillRadar* Game::hoveredRadar() const
 {
-    if (page!=Page::Browser || browser.typing || browser.matches.empty()) return nullptr;
+    if (page!=Page::Browser || browser.choosingFolder || browser.typing || browser.matches.empty()) return nullptr;
     const auto& id=browser.matches[browser.index].id;
     if (id==chart.id) return &chart.radar;
     if (id==bundled.id) return &bundled.radar;
@@ -255,7 +265,7 @@ const SkillRadar* Game::hoveredRadar() const
 
 std::string Game::pendingRadar() const
 {
-    if (waiting || page!=Page::Browser || browser.typing || browser.matches.empty()) return {};
+    if (waiting || page!=Page::Browser || browser.choosingFolder || browser.typing || browser.matches.empty()) return {};
     const auto& id=browser.matches[browser.index].id;
     return id==chart.id || id==bundled.id || radars.count(id) ? std::string{} : id;
 }
@@ -276,9 +286,17 @@ void Game::openKeyboard()
 
 void Game::closeBrowser()
 {
-    if (!browser.typing) { show(libraryReturn); return; }
-    browser.keyboard(false);
-    selected=browser.resultKey();
+    if (browser.choosingFolder)
+    {
+        browser.closeFolders(false);
+        selected=SongBrowser::Folder;
+    }
+    else if (browser.typing)
+    {
+        browser.keyboard(false);
+        selected=browser.resultKey();
+    }
+    else { show(libraryReturn); return; }
     cue=MenuCue::Back;
     armed=false;
     resetStick();
@@ -305,6 +323,7 @@ void Game::openLibrary()
     songs.push_back(bundled.song);
     for (auto& song:songs)
     {
+        song.favorite=favorites.count(song.favoriteKey())!=0;
         if (song.id==chart.id)
         {
             song.best=settings.best;
@@ -735,7 +754,11 @@ Game::Stick Game::stickStep()
 
 void Game::selectRow(int row)
 {
-    if (page==Page::Browser && browser.resultIndex(row)>=0) browser.index=browser.resultIndex(row);
+    if (page==Page::Browser)
+    {
+        if (browser.resultIndex(row)>=0) browser.index=browser.resultIndex(row);
+        if (browser.starIndex(row)>=0) browser.index=browser.starIndex(row);
+    }
     if (selected == row) return;
     selected = row;
     cue = MenuCue::Move;
@@ -1073,6 +1096,27 @@ void Game::activate(bool pointer)
         break;
     case Page::Browser:
         if (selected==SongBrowser::Back) closeBrowser();
+        else if (!browser.typing && selected==SongBrowser::Folder)
+        {
+            browser.showFolders();
+            selected=browser.resultKey();
+            cue=MenuCue::Select;
+        }
+        else if (browser.choosingFolder && browser.resultIndex(selected)>=0)
+        {
+            browser.closeFolders(true);
+            selected=browser.resultKey();
+            cue=MenuCue::Select;
+        }
+        else if (const int row=browser.starIndex(selected); row>=0)
+        {
+            const auto id=browser.matches[row].favoriteKey();
+            if (!favorites.erase(id)) favorites.insert(id);
+            browser.setFavorite(id,favorites.count(id)!=0);
+            selected=browser.matches.empty() ? SongBrowser::FavoriteFilter : SongBrowser::FirstStar+browser.index-browser.top;
+            cue=MenuCue::Change;
+            activationFeedback=1;
+        }
         else if (!browser.typing && selected==SongBrowser::Search) openKeyboard();
         else if (browser.resultIndex(selected)>=0)
         {

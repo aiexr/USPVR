@@ -226,6 +226,9 @@ class App
                 song.bpm=item.value("bpm",0);
                 song.levels=item.value("levels",std::string{});
                 song.difficulty=item.value("difficulty",std::string{});
+                song.folder=item.value("folder",std::string("Imports"));
+                song.aliases=item.value("aliases",std::string{});
+                song.favoriteId=item.value("favoriteId",std::string{});
                 result.songs.push_back(std::move(song));
             }
         }
@@ -406,6 +409,7 @@ class App
         if (lastFrame && time > lastFrame) next.frameSeconds = float(time - lastFrame) * 1.e-9f;
         lastFrame = time;
         auto page = game.page;
+        const auto favoriteCount = game.favorites.size();
         const auto mode = game.settings.mode;
         const bool arcade = game.settings.arcade;
         const auto run = game.runId;
@@ -431,7 +435,7 @@ class App
             if (game.pulse[h] > 0 && next.tracked[h]) controls.vibrate(session,h,game.pulse[h]);
         if (page == game.page)
         {
-            if (mode != game.settings.mode || arcade != game.settings.arcade) save();
+            if (mode != game.settings.mode || arcade != game.settings.arcade || favoriteCount != game.favorites.size()) save();
             return;
         }
         if (game.page == Page::Playing)

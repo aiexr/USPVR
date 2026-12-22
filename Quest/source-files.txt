@@ -41,6 +41,7 @@ Quest/CMakeLists.txt
 Quest/Elise.ksh
 Quest/Elise.pcm
 Quest/FontAtlas.java
+Quest/Romaji.java
 Quest/SongActivity.java
 Quest/SongFiles.java
 Quest/Switchyard.ksh
@@ -48,6 +49,7 @@ Quest/Switchyard.pcm
 Quest/Undertow.ksh
 Quest/Undertow.pcm
 Quest/build-apk.sh
+Quest/build-readings.py
 Quest/compose.py
 Quest/fonts/ChakraPetch-Medium.ttf
 Quest/fonts/RussoOne-Regular.ttf
@@ -61,12 +63,14 @@ Quest/licenses/NOTICE.toolchain.gz
 Quest/licenses/NotoSansCJKjp-OFL.txt
 Quest/licenses/RussoOne-OFL.txt
 Quest/licenses/UTF8.txt
+Quest/licenses/UniDic.txt
 Quest/licenses/WashingVR.txt
 Quest/licenses/android-jni-wrappers.txt
 Quest/licenses/jlib.txt
 Quest/licenses/jnipp.txt
 Quest/licenses/native_app_glue.txt
 Quest/package-source.py
+Quest/readings.tsv.gz
 Quest/res/drawable/launcher.xml
 Quest/res/values/strings.xml
 Quest/source-files.txt
@@ -146,5 +150,11 @@ THIRD_PARTY_NOTICES.md
 docs/controls.md
 bin/fonts/NotoSansCJKjp-Regular.otf
 docs/images/launcher.svg
+docs/images/practice.png
+docs/images/ready.png
+docs/images/results.png
+docs/images/scores.png
+docs/images/search.png
+docs/images/songs.png
 docs/vr-port.md
 third_party/nlohmann_json/json.hpp

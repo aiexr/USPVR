@@ -6,6 +6,12 @@
 
 namespace vr
 {
+namespace palette
+{
+constexpr unsigned ice=0xeefdff, cyan=0x54ebff, pink=0xff659d, gold=0xffbc58;
+constexpr unsigned ink=0x10191e, muted=0xbfcace, panel=0x25333a, activeFace=0x10424c;
+}
+
 // Matches the single-pass materials in Renderer.cpp.
 enum class Finish : uint32_t { Flat, Alloy, Halo, Foil, Enamel, Sky, Deck, Moon, Hull, Blackout, MenuDepth, Spectrum,
                                Chip, FxChip, Hold, Beam, Speaker, DialSide, DialCap, Casing, LightGuide, KeyLens,
@@ -72,6 +78,8 @@ private:
     void trackFace(const TrackLayout& layout, float x, float width, float from, float to, unsigned color, Finish finish);
     void strikeFrame(const TrackLayout& layout, float unit);
     void highway(const Game& game);
+    void housing(float x, float y, float width, float height, float radius);
+    void star(float x,float y,float radius,unsigned color,bool filled);
     void rounded(float x, float y, float width, float height, float radius, unsigned color);
     void plate(float x, float y, float w, float h, float cut, unsigned color);
     void bezel(float x, float y, float w, float h, float cut, unsigned fill, unsigned trim);
