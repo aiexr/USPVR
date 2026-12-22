@@ -10,7 +10,7 @@ In the headset's app library, open **Unknown Sources** and select **USP VR**. Ha
 | Move through choices | Flick the left stick up or down for one row, or hold to scroll |
 | Select the highlighted choice | Press A |
 | Go back | Press B |
-| Pause during a song | Press B |
+| Pause or resume a song | Press Menu on the left controller |
 
 Reverse the stick to change direction immediately. Let it return to center after opening a menu. Going back highlights the item you came from.
 
@@ -30,13 +30,15 @@ BT, FX, holds, lasers, offsets, tempo changes and measure signatures are support
 
 ## Song search
 
-Choose **Play** from Home or select the magnifying glass beside a chart title. Point and pull the right trigger to type, or move between keys with the stick and press **A**. The keyboard searches title and artist as you type. Use **#+=** for symbols.
+Choose **Play** and scroll with either thumbstick. Press **A** to open the highlighted chart. **B** returns to the list with that chart selected.
+
+Select **Search** above the list or the magnifying glass beside a chart title to open the keyboard. Point and pull the right trigger to type, or move between keys with the stick and press **A**. The keyboard searches title and artist as you type. Use **#+=** for symbols.
 
 - **All songs** cycles through unplayed, played, cleared and played without a clear.
 - **All levels** cycles through level ranges.
 - **Sort** cycles through title, artist, level, BPM, best score and play count. Select **Ascending** to reverse the order.
 
-Use the arrows to browse matches and select a result to open the chart. **Clear** resets the query and both filters. **B** goes back.
+Choose **Done** or press **B** to hide the keyboard and browse matches. **Clear** resets the query and both filters.
 
 <img src="images/search.png" width="680" alt="Searching by title with the in-game keyboard">
 
@@ -44,13 +46,13 @@ Use the arrows to browse matches and select a result to open the chart. **Clear*
 
 Choose **Tutorial** to play a 50-second chart. Follow the captions above the track for BT, FX, chords and holds. The game then switches through Wrist, Dial, Arc, Point and Knob. Each change gives you two seconds to rest your hands before the next pair of lasers.
 
-Press **B** to pause, restart or return home. The tutorial leaves your laser mode and local scores alone.
+Press **Menu** on the left controller to pause, restart or return home. The tutorial leaves your laser mode and local scores alone.
 
 ## Display and track tilt
 
-Check **Arcade** below the main menu logo for the cabinet, or uncheck it for **Immersive**. Aim and pull the right trigger, or flick the left stick left and press **A**. Flick right to return to **Play**.
+**Arcade** is on by default. Uncheck it below the main menu logo for **Immersive**. Aim and pull the right trigger, or flick the left stick left and press **A**. Flick right to return to **Play**.
 
-**Settings → Display → View** controls the same setting. Move the left stick sideways on **Track tilt** to adjust the slope from −8° to +8° in 2° steps. The strike line stays in place. Your display settings persist between sessions.
+**Settings → Display → View** controls the same setting. Move the left stick sideways on **Track tilt** to adjust the slope from −8° to +8° in 2° steps. The strike line stays in place. **Chain height** moves the chain counter up or down in five steps in either view. Your display settings persist between sessions.
 
 In Arcade, adjust **Screen** from 68 to 100 cm with the left stick or the − and + controls. The monitor starts 76 cm from your initial eye position. The control deck stays put as you move the monitor.
 
@@ -84,9 +86,9 @@ Results compare the run with your previous best. The first run starts from zero.
 
 ## Practice
 
-1. Choose **Play → Practice**. Hold the right trigger and drag across the timeline to hear the part you want. The bars show BT and FX starts per beat. You can also move the left stick sideways to step by one second.
+1. Open a chart and choose **Practice**. Hold the right trigger and drag across the timeline to hear the part you want. The bars show BT and FX starts per beat. You can also move the left stick sideways to step by one second.
 2. Select **Playback speed** and use **−** or **+** to change the rate in 5% steps from 50% to 150%. Pitch changes with speed. With the stick, press **A** to advance to the next control.
-3. Choose **Start practice**. Four clicks lead into the selected position. **B → Restart** repeats from there. **B → Practice** lets you change the position or speed.
+3. Choose **Start practice**. Four clicks lead into the selected position. **Menu → Restart** repeats from there. **Menu → Practice** lets you change the position or speed.
 
 The timeline starts at the first beat after the count-in. Practice runs leave your score history and personal best untouched.
 
@@ -94,7 +96,7 @@ The timeline starts at the first beat after the count-in. Practice runs leave yo
 
 ## Note speed
 
-During play, press **Menu** on the left Touch controller or choose **Note speed** while paused. The song stops while the preview scrolls. Move the left stick sideways or select the arrows to adjust scroll speed from 50% to 250% in 10% steps. The music and judgment windows stay fixed.
+During play, press **Menu** on the left Touch controller and choose **Note speed**. The song stops while the preview scrolls. Move the left stick sideways or select the arrows to adjust scroll speed from 50% to 250% in 10% steps. The music and judgment windows stay fixed.
 
 - **Set for this chart** saves an override for this chart.
 - **Set for all charts** changes the default and clears all chart overrides.
@@ -134,12 +136,12 @@ Results count taps under **CHIP**, hold ticks under **LONG** and laser ticks und
 On the chart screen, scroll through **Lasers** with either stick and press **A** to select a style. Flick the left stick left from the list to return to **Play**. In **Settings**, move the stick sideways on the laser row or press **A** to cycle. Both screens share the same setting.
 
 - **Wrist** uses the angle of each wrist to set the laser position. Roll back to neutral to return to the center.
-- **Dial** uses the direction and amount of each wrist roll with USC's knob assist. You can keep rolling past the preview edge.
-- **Arc** uses controller positions. Start with your hands apart in front of you. Follow each raised ribbon sideways and upward with the matching hand. Notes and ribbons at the same chart time share the same depth. Match position and height at the strike line. On fast turns, swipe in the direction of the ribbon for extra reach.
+- **Dial** (default) reads how far and in which direction you roll each wrist. The white dot can turn all the way around.
+- **Arc** tracks your hands. In Arcade, slide each hand left and right. In Immersive, follow the height of each ribbon as well. On fast turns, swipe in the direction of the ribbon for extra reach.
 - **Point** uses both controllers as pointers. Aim left at cyan and right at pink where each ribbon meets the white line. No button is needed for tracing. Keep the triggers and grips free for notes.
 - **Knob** turns each laser like a tabletop knob. Keep your hands in place and twist around a vertical axis. Looking down, turn clockwise to move right or counterclockwise to move left.
 
-Select **Settings → Laser assist** and move the left stick sideways to adjust it in 10% steps. The default is 50%. Higher settings make it easier to catch and hold a laser. At 0% in Arc and Point, the marker follows your hand or aim without snapping.
+Select **Settings → Laser assist** and move the left stick sideways to adjust it in 10% steps. The default is 100%. Higher settings make it easier to catch and hold a laser. At 0% in Arc and Point, the marker follows your hand or aim without snapping.
 
 In Arc and Point, a nearby ribbon glows. With assist on, your marker snaps onto it with a short pulse. A **diamond** beside the ribbon means you're holding it. Follow the arrow as it changes direction. The diamond disappears as soon as you release, even if the ribbon is still close enough to glow.
 
@@ -149,7 +151,7 @@ To change where you aim, choose **Settings**, select the **Point** tile, then fl
 
 Open **Settings → Menu comfort** to preview the menus from your seated or standing position. Select **Distance** (145–195 cm) or **Scale** (90–110%), then flick the left stick sideways or point at **−** or **+** and pull the right trigger. **Save** keeps the preview. **Cancel** or **B** restores the previous view. **Reset preview** returns to 165 cm and 100% until you save or cancel. These controls do not move the note highway.
 
-Rest both hands comfortably and **click either thumbstick** or press **Y** once. Both controllers pulse and **Hands centered** appears briefly with a cyan and pink bar. This works on the song screen, during play and while paused. The song and score carry on without restarting.
+Dial and Knob read relative turns and need no centering. For Wrist, Arc or Point, rest both hands comfortably and **click either thumbstick** or press **Y** once. Both controllers pulse and **Hands centered** appears briefly with a cyan and pink bar. This works on the song screen, during play and while paused. The song and score carry on without restarting.
 
 Arc aligns both hands to the same strike line. Point keeps your aim and selected laser height. Centering does not move the menus or change your laser mode. Start preserves a center you set in the preview.
 

@@ -28,6 +28,13 @@ public:
     std::string query;
     std::vector<SongInfo> matches;
     int index = 0;
+    bool typing = false;
+    static constexpr int Rows=5, Search=FirstKey+Rows-1;
+    int top=0;
+    void keyboard(bool visible);
+    int resultIndex(int key) const;
+    int resultKey() const;
+    int move(int key,int dx,int dy);
     void open(std::vector<SongInfo> songs);
     void press(int key);
     bool enabled(int key) const;
@@ -38,5 +45,6 @@ private:
     int status = 0, level = 0, sort = 0;
     bool descending = false, symbols = false;
     void refresh();
+    void layout();
 };
 }

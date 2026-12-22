@@ -92,7 +92,7 @@ struct Controls
             posture[h] = bind(h,"pose","grip/pose",XR_ACTION_TYPE_POSE_INPUT);
         }
         center = bind(0,"center","y/click",XR_ACTION_TYPE_BOOLEAN_INPUT);
-        menu = bind(0,"note_speed","menu/click",XR_ACTION_TYPE_BOOLEAN_INPUT);
+        menu = bind(0,"pause","menu/click",XR_ACTION_TYPE_BOOLEAN_INPUT);
         back = bind(1,"back","b/click",XR_ACTION_TYPE_BOOLEAN_INPUT);
         horizontal = bind(0,"adjust","thumbstick/x",XR_ACTION_TYPE_FLOAT_INPUT);
         rightStick = bind(1,"scroll","thumbstick/y",XR_ACTION_TYPE_FLOAT_INPUT);
@@ -140,7 +140,7 @@ struct Controls
             return state.isActive && state.currentState;
         };
         Input input;
-        input.back = button(back);
+        input.back = game.page!=Page::Playing && button(back);
         input.menu = button(menu);
         if (button(click[0])) input.center |= Input::LeftStick;
         if (button(click[1])) input.center |= Input::RightStick;
@@ -308,7 +308,7 @@ class App
             if (event.type != XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED) continue;
             state = reinterpret_cast<XrEventDataSessionStateChanged*>(&event)->state;
             LOG("OpenXR state %d",state);
-            if (state != XR_SESSION_STATE_FOCUSED) pause();
+            if (state != XR_SESSION_STATE_FOCUSED) { pause(); audio.close(); }
             if (state == XR_SESSION_STATE_READY)
             {
                 XrSessionBeginInfo begin{XR_TYPE_SESSION_BEGIN_INFO};
@@ -338,7 +338,7 @@ class App
         const bool dragging = game.scrubbing;
         const int seek = game.practiceStart, rate = game.practiceRate;
         const bool playing = game.usesAudio() || page == Page::Practice;
-        const auto seconds = playing ? audio.seconds() : std::optional<float>{0.f};
+        const auto seconds = !audio.ensureOutput() ? std::nullopt : playing ? audio.seconds() : std::optional<float>{0.f};
         if (seconds) game.update(next,*seconds);
         else game.suspend();
         updateSongs();
@@ -439,7 +439,7 @@ public:
         game.loadSettings(stored);
         std::ifstream scores(config+".scores");
         game.loadScores(scores);
-        LOG("Audio ready, %zu notes, %zu laser segments",game.chart.notes.size(),game.chart.sweeps.size());
+        LOG("Chart ready, %zu notes, %zu laser segments",game.chart.notes.size(),game.chart.sweeps.size());
     }
 
     void run(android_app* app)

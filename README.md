@@ -2,7 +2,7 @@
 
 USP VR started as a fork of [Unnamed SDVX Clone (USC)](https://github.com/Drewol/unnamed-sdvx-clone) by Guus Waals, Emil Draws and [the USC contributors](https://github.com/Drewol/unnamed-sdvx-clone/graphs/contributors).
 
-USP VR is an open-source rhythm game for standalone Meta Quest, inspired by K-Shoot MANIA. In **Immersive**, the lanes run up to your hands. In **Arcade**, you play on a portrait monitor with a six-button deck and two knobs. Check **Arcade** below the main menu logo to switch to the cabinet.
+USP VR is an open-source rhythm game for standalone Meta Quest, inspired by K-Shoot MANIA. You start at an arcade cabinet with a portrait screen, six buttons and two knobs. Uncheck **Arcade** under the logo to bring the lanes right up to your hands in **Immersive**.
 
 <img src="docs/images/arcade.png" width="49%" alt="Arcade view with Elise running on the cabinet monitor"> <img src="docs/images/arc.png" width="49%" alt="Immersive view with both Arc lasers active">
 
@@ -31,11 +31,13 @@ Open **Get Songs → Import files** and select a song ZIP, or select a `.ksh` an
 | Face button | X · FX-L | A · FX-R |
 | Motion | VOL-L | VOL-R |
 
-Select **Play** to [search, filter or sort](docs/controls.md#song-search). Choose a chart to see its radar and your local best. Use either stick to move through the options, **A** to select, **X** to cycle laser modes and **B** to go back or pause. Click either stick to recenter.
+Choose **Play** and scroll with either thumbstick. Press **A** to open a chart or **B** to go back. [Search, filters and sorting](docs/controls.md#song-search) are above the list.
+
+**Dial** is the default. Roll your wrists to turn the knobs. Press **X** on the chart screen to cycle through [laser controls](docs/controls.md#laser-controls).
 
 **Practice** lets you scrub through the song by ear and play from there at 50–150% speed. Pitch follows tempo. Practice runs stay out of local scores.
 
-To change **note speed** during play, press **Menu** on the left controller. Watch the chart preview, adjust with the left stick, then choose **Set for this chart** or **Set for all charts**. This only changes how fast notes scroll.
+Press **Menu** on the left controller to pause. Choose **Note speed** to preview the scroll speed and save it for this chart or all charts.
 
 **Tutorial** walks you through all five laser modes. **Settings → Laser assist** adjusts how strongly your markers snap to the ribbons.
 

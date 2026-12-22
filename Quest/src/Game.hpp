@@ -24,7 +24,7 @@ constexpr int CountInBeats = 4;
 constexpr float CountInDuration = CountInBeats * Beat;
 constexpr float PanelZ = -1.65f;
 constexpr float MonitorStrike = -0.357f, MonitorScale = 0.476f;
-constexpr float StrikeY = -0.34f, StrikeZ = -1.33f, LaneRadius = 0.34f;
+constexpr float StrikeY = -0.34f, StrikeZ = -0.93f, LaneRadius = 0.34f;
 
 struct Rotation
 {
@@ -155,14 +155,15 @@ constexpr float reach = 0.155f;
 inline float heightAt(float x) { return 0.12f*x*x; }
 struct Settings
 {
-    int range = 30, deadZone = 2, offsetMs = 0, speed = 100, assist = 50;
-    Mode mode = Mode::Wrist;
+    int range = 30, deadZone = 2, offsetMs = 0, speed = 100, assist = 100;
+    Mode mode = Mode::Dial;
     MenuLayout menu;
     const char* modeName() const { return ModeNames[int(mode)]; }
     const char* modeTip() const;
     bool relativeLasers() const { return mode == Mode::Dial || mode == Mode::Knob; }
     int best = 0, tilt = 0;
-    bool arcade = false;
+    bool arcade = true;
+    int chainHeight = 0;
     static constexpr int MinScreenCm = 68, MaxScreenCm = 100;
     int screenCm = 76;
     int analogSensitivity = 100; // Hundredths of a normalized turn multiplier.
@@ -264,6 +265,7 @@ public:
     // Gameplay lanes exclude presses carried over from menu actions.
     std::array<bool, 6> buttons{};
     std::array<float, 2> dial{};
+    float dialAngle(int h) const { return dial[h]*(trackingSettings().relativeLasers() ? 3.14159265f : 2.2f); }
     float time = 0;
     bool tutorial = false;
     bool practice = false;
@@ -357,10 +359,13 @@ private:
     std::map<std::string,int> mapSpeeds;
     std::map<std::string,std::vector<LocalScore>> history;
     int bundledBest = 0;
-    Page libraryReturn=Page::Ready;
+    Page libraryReturn=Page::Home;
     Chart bundled;
     void request(const std::string& op,const std::string& arg={});
+    void songSelect();
     void openLibrary();
+    void openKeyboard();
+    void closeBrowser();
     Page speedReturn = Page::Playing;
     bool useButtons = false, useLasers = false, binding = false;
     Gamepad previousPad;

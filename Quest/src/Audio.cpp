@@ -2,13 +2,46 @@
 #include "Game.hpp"
 #include <algorithm>
 #include <ctime>
+#include <android/log.h>
 #include <thread>
 #include <stdexcept>
 
 namespace vr
 {
-Audio::Audio(std::vector<float> track) : music(std::move(track)) { open(); }
-Audio::~Audio() { if (stream) AAudioStream_close(stream); }
+Audio::Audio(std::vector<float> track) : music(std::move(track)) {}
+Audio::~Audio() { close(); }
+
+void Audio::close()
+{
+    if (stream) AAudioStream_close(stream);
+    stream=nullptr;
+}
+
+// A route can disappear while the player is still in the menu. Check it
+// on every focused XR frame, including before the very first hover sound.
+bool Audio::ensureOutput()
+{
+    if (stream)
+    {
+        const unsigned bits=audible.load();
+        if (bits!=logged)
+        {
+            __android_log_print(ANDROID_LOG_INFO,"USP-VR","Output device %d, menu samples %d, music samples %d",
+                                AAudioStream_getDeviceId(stream),int(bits&1),int((bits>>1)&1));
+            logged=bits;
+        }
+        const auto state=AAudioStream_getState(stream);
+        if (!disconnected && (state==AAUDIO_STREAM_STATE_STARTED || state==AAUDIO_STREAM_STATE_STARTING)) return true;
+        __android_log_print(ANDROID_LOG_INFO,"USP-VR","Reopening audio output, state %d",int(state));
+        close();
+    }
+    const bool measuring=transport.load().source==Transport::Metronome;
+    if (measuring) pause();
+    disconnected=false;
+    audible=logged=0;
+    open();
+    return !measuring;
+}
 
 void Audio::open()
 {
@@ -19,7 +52,12 @@ void Audio::open()
     AAudioStreamBuilder_setFormat(builder, AAUDIO_FORMAT_PCM_FLOAT);
     AAudioStreamBuilder_setPerformanceMode(builder, AAUDIO_PERFORMANCE_MODE_LOW_LATENCY);
     AAudioStreamBuilder_setUsage(builder, AAUDIO_USAGE_GAME);
+    AAudioStreamBuilder_setContentType(builder, AAUDIO_CONTENT_TYPE_MUSIC);
     AAudioStreamBuilder_setDataCallback(builder, fill, this);
+    // Reopen on the XR thread. Closing inside the error callback can deadlock.
+    AAudioStreamBuilder_setErrorCallback(builder, [](AAudioStream*,void* context,aaudio_result_t) {
+        static_cast<Audio*>(context)->disconnected=true;
+    },this);
     auto result = AAudioStreamBuilder_openStream(builder, &stream);
     AAudioStreamBuilder_delete(builder);
     if (result != AAUDIO_OK) throw std::runtime_error(AAudio_convertResultToText(result));
@@ -50,6 +88,12 @@ aaudio_data_callback_result_t Audio::fill(AAudioStream*, void* context, void* da
         }
         audio.transport.compare_exchange_strong(before,next);
     }
+    // Publish the first non-silent buffer of each kind. No logging or
+    // allocation on the real-time thread.
+    const unsigned kind=next.source==Transport::Silent ? 1u : 2u;
+    if (!(audio.audible.load()&kind))
+        for (int i=0;i<frames*2;++i)
+            if (std::abs(out[i])>0.005f) { audio.audible.fetch_or(kind); break; }
     audio.reading=false;
     return AAUDIO_CALLBACK_RESULT_CONTINUE;
 }
@@ -93,16 +137,6 @@ void Audio::pause()
 
 std::optional<float> Audio::seconds()
 {
-    if (AAudioStream_getState(stream) == AAUDIO_STREAM_STATE_DISCONNECTED)
-    {
-        // A new output route invalidates the latency samples from this run.
-        const bool measuring = transport.load().source == Transport::Metronome;
-        if (measuring) pause();
-        AAudioStream_close(stream);
-        stream = nullptr;
-        open();
-        if (measuring) return std::nullopt;
-    }
     int64_t frame, nanos;
     int64_t queued = AAudioStream_getBufferSizeInFrames(stream);
     if (AAudioStream_getTimestamp(stream, CLOCK_MONOTONIC, &frame, &nanos) == AAUDIO_OK)

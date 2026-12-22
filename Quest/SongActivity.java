@@ -18,6 +18,41 @@ import org.json.*;
 // indexing and audio decoding all run off the XR and audio threads.
 public final class SongActivity extends NativeActivity {
     private static final int PICK=41;
+    private AudioFocusRequest focus;
+    private boolean hasFocus;
+
+    private void requestGameAudio() {
+        AudioManager manager=getSystemService(AudioManager.class);
+        if (focus==null) {
+            focus=new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                .setAudioAttributes(new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_GAME)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+                .setOnAudioFocusChangeListener(change -> {
+                    hasFocus=change==AudioManager.AUDIOFOCUS_GAIN;
+                    android.util.Log.i("USP-VR","Audio focus change "+change);
+                }).build();
+        }
+        if (!hasFocus) {
+            hasFocus=manager.requestAudioFocus(focus)==AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+            android.util.Log.i("USP-VR","Game audio focus granted "+hasFocus);
+        }
+    }
+    @Override protected void onResume() {
+        super.onResume();
+        setVolumeControlStream(AudioManager.STREAM_MUSIC);
+        requestGameAudio();
+    }
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (focused) requestGameAudio();
+    }
+    @Override protected void onPause() {
+        if (focus!=null) getSystemService(AudioManager.class).abandonAudioFocusRequest(focus);
+        hasFocus=false;
+        super.onPause();
+    }
+
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private final Map<String,SongFiles.Entry> local=new LinkedHashMap<>();
     private volatile byte[] response;

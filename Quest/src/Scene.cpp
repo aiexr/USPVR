@@ -643,8 +643,49 @@ void Scene::browserMenu(const Game& game)
 {
     const auto& browser=game.browser;
     rounded(0,0,1.90f,1.414f,0.052f,0x10191e);
-    rounded(0,.594f,1.194f,.116f,.018f,0x060c0f);
     const auto& query=browser.query;
+    if (!browser.typing)
+    {
+        const bool available=!browser.matches.empty();
+        if (available)
+        {
+            const auto& song=browser.matches[browser.index];
+            cover(-.551f,.062f,.55f,song);
+            menuText(-.55f,-.278f,.060f,song.title,ice,.655f);
+            {
+                menuText(-.55f,-.394f,.031f,"BEST",cyan,.13f);
+                menuText(-.55f,-.461f,.051f,song.plays || song.best ? points8(song.best) : "-",ice,.58f);
+            }
+            menuText(-.555f,-.566f,.034f,std::to_string(browser.index+1)+" / "+std::to_string(browser.matches.size()),ice,.245f);
+        }
+        else menuText(.37f,-.08f,.048f,game.waiting ? "" : "No matching songs",muted,.96f);
+        for (int i=0;i<int(browser.keys.size());++i)
+        {
+            if (!browser.enabled(i)) continue;
+            const auto& k=browser.keys[i];
+            const bool focus=game.selected==i;
+            const auto fg=focus ? ink : ice;
+            int row=browser.resultIndex(i);
+            if (row<0)
+            {
+                keycap(k.x,k.y,k.width,k.height,.021f,focus ? menuHighlight(game) : panel,focus);
+                const auto label=i==SongBrowser::Search && !query.empty() ? "Search   "+query : k.label;
+                menuText(k.x,k.y,.041f,label,fg,k.width-.042f);
+                continue;
+            }
+            const auto& song=browser.matches[row];
+            const bool active=browser.index==row;
+            keycap(k.x,k.y,k.width,k.height,.015f,focus ? menuHighlight(game) : active ? 0x12535a : 0x203138,focus);
+            cover(-.067f,k.y,.147f,song);
+            menuText(.04f,k.y+.035f,.052f,song.title,fg,.57f,0);
+            menuText(.04f,k.y-.038f,.033f,song.artist,focus ? ink : muted,.56f,0);
+            menuText(.855f,k.y+.031f,.038f,"Lv "+std::to_string(song.level),fg,.222f,1);
+            menuText(.855f,k.y-.039f,.030f,std::to_string(song.bpm)+" BPM",focus ? ink : cyan,.22f,1);
+        }
+        if (!game.songStatus.empty()) menuText(0,-.672f,.032f,game.songStatus,gold,1.55f);
+        return;
+    }
+    rounded(0,.594f,1.194f,.116f,.018f,0x060c0f);
     const auto visible = query.size()>26 ? "..."+query.substr(query.size()-23) : query;
     menuText(-.558f,.594f,.042f,query.empty() ? "Search title or artist" : visible+(std::fmod(game.menuTime,1.f)<.6f ? " |" : ""),
              query.empty() ? muted : ice,1.11f,0);
@@ -1071,12 +1112,12 @@ void Scene::menu(const Game& game)
         else if (!game.ready())
         {
             menuText(0,0.412f,0.036f,"Tracking lost. Bring both controllers into view.",gold);
-            menuText(0,-0.36f,0.033f,"Resume and centering need both controllers",ice);
+            menuText(0,-0.36f,0.033f,"Resume needs both controllers",ice);
         }
         else if (game.centerFeedback > 0) centerNotice(game,-0.39f);
         else
         {
-            const char* tip = "Click either stick or press Y to center";
+            const char* tip = game.trackingSettings().relativeLasers() ? "" : "Click either stick or press Y to center";
             if (game.waitingForRelease())
             {
                 if (game.input.back) tip = "Release B, then press B to resume";
@@ -1212,14 +1253,14 @@ void Scene::pointer(const Input& input)
 
 TrackLayout::TrackLayout(const Game& game) : ahead(game.ahead()), y(game.trackingSettings().strikeY())
 {
-    if (game.trackingSettings().mode == Mode::Arc)
+    if (game.trackingSettings().mode == Mode::Arc && !game.settings.arcade)
     {
         // A single strike line for both hands, stationary between recenters.
         const auto& c = game.centers;
         z = std::clamp((c[0].z+c[1].z)*0.5f - 0.06f,-0.80f,-0.55f);
         y = std::clamp((c[0].y+c[1].y)*0.5f + 0.06f,0.54f*z,-0.15f);
     }
-    const float angle = game.settings.tilt*0.017453293f;
+    const float angle = (game.settings.tilt+(game.settings.arcade ? 0.f : 8.f))*0.017453293f;
     const float rise = 0.47675f-y, run = 3.673f+z;
     dy = rise*std::cos(angle)+run*std::sin(angle);
     dz = rise*std::sin(angle)-run*std::cos(angle);
@@ -1286,7 +1327,13 @@ void Scene::tutorialCaption(const Game& game)
     const auto& controls = game.trackingSettings();
     const bool laser = game.time >= 18 && game.time < 48;
     const char* line = "Complete. Returning to the menu.";
-    if (laser) line = moves[int(controls.mode)][game.time >= 21.7f+6*int(controls.mode)];
+    if (laser)
+    {
+        const bool right = game.time >= 21.7f+6*int(controls.mode);
+        line = moves[int(controls.mode)][right];
+        if (controls.arcade && controls.mode==Mode::Arc)
+            line = right ? "Slide your right hand right, then back." : "Slide your left hand left, then back.";
+    }
     else for (const auto& cue : intro) if (game.time < cue.until) { line = cue.line; break; }
     plate(0,0.487f,1.41f,0.214f,0.034f,ink);
     menuText(0,0.536f,0.044f,laser ? controls.modeName() : "Tutorial",gold);
@@ -1357,7 +1404,7 @@ void Scene::chain(const Game& game, const TrackLayout& layout)
 {
     // Anchor feedback to the deck in both eyes and let approaching notes occlude it.
     const auto& score = game.score;
-    const auto at = layout.deck(0,game.ahead()*0.30f);
+    const auto at = layout.deck(0,game.ahead()*(0.30f+.10f*game.settings.chainHeight));
     const float scale = at.z/PanelZ;
     const float age = game.time-score.lastTime;
     const float pulse = std::clamp(1-age/0.13f,0.f,1.f);
@@ -1513,7 +1560,7 @@ void Scene::highway(const Game& game)
     const float start=std::clamp(game.time,earliest,std::max(earliest,game.activeChart().duration-16*beat));
     const float loop=std::min(8*beat,game.activeChart().duration-start);
     const float now = preview && loop>0 ? start+std::fmod(game.menuTime-game.pageEntered,loop) : game.time;
-    const bool arc = game.trackingSettings().mode == Mode::Arc;
+    const bool arc = !game.settings.arcade && game.trackingSettings().mode == Mode::Arc;
     const TrackLayout layout(game);
     auto track = [&](float x, float dt) { return layout.deck(x,dt); };
     auto strip = [&](float x, float x2, float width, float t, float end, unsigned color) {
@@ -1567,14 +1614,37 @@ void Scene::highway(const Game& game)
             if (note.end > note.start)
             {
                 const float end = std::min(ahead,note.end-now);
-                strip(x,x,width*0.72f,t,end,hit.held && !t ? gold : fx ? 0xad642b : 0x618ac4);
-                if (hit.held && !t) strip(x,x,width*0.25f,t,end,ice);
+                const bool held=hit.held && !t;
+                const unsigned rail=held ? ice : fx ? 0xffcd63 : 0x96e3ff;
+                strip(x,x,width*.83f,t,end,held ? gold : fx ? 0xbb5812 : 0x326db3);
+                strip(x,x,width*.53f,t,end,held ? 0xffec92 : fx ? 0xf59022 : 0x5c9cea);
+                for (float side:{-1.f,1.f})
+                {
+                    const float edge=x+side*width*.38f;
+                    strip(edge,edge,.008f,t,end,rail);
+                }
+                strip(x,x,.012f,t,end,rail);
             }
             // Accent the first playable beat behind the normal note face.
             if (counting && note.start == CountInDuration)
                 strip(x,x,width+0.018f,t,t+0.070f*unit,cyan);
-            strip(x,x,width,t,t+0.052f*unit,fx ? 0x914710 : 0x718eb2);
-            strip(x,x,width,t,t+0.036f*unit,fx ? gold : ice);
+            // A bright leading edge fixes the judgment time. Sloped shoulders
+            // and a darker rear face keep adjacent chips separated at speed.
+            const float length=.065f*unit;
+            const unsigned rim=fx ? 0xff8a15 : 0x709ec8;
+            const unsigned face=fx ? 0xffb323 : 0xe3f1ff;
+            strip(x,x,width+.008f,t,t+length*1.10f,0x0a1522);
+            strip(x,x,width,t,t+length,rim);
+            strip(x,x,width-.012f,t+.09f*length,t+.77f*length,face);
+            strip(x,x,width-.015f,t+.14f*length,t+.36f*length,fx ? 0xffdc62 : 0xb4dcff);
+            strip(x,x,width-.009f,t,t+.16f*length,ice);
+            strip(x,x,width-.022f,t+.67f*length,t+.82f*length,fx ? 0xffefac : ice);
+            for (float side:{-1.f,1.f})
+            {
+                float edge=x+side*width*.5f;
+                quad(track(edge,t),track(edge-side*.016f,t+.22f*length),
+                     track(edge-side*.016f,t+.75f*length),track(edge,t+length),fx ? 0xffdb78 : ice);
+            }
         }
     }
     if (preview) return;
@@ -1605,13 +1675,15 @@ void Scene::highway(const Game& game)
         }
     }
     if (!game.settings.arcade) judgments(game,track(0,0),1);
-    if (!arc && game.trackingSettings().mode != Mode::Point)
+    if (game.trackingSettings().mode != Mode::Arc && game.trackingSettings().mode != Mode::Point)
         for (int h = 0; h < 2; ++h)
         {
-            float x = LaneRadius*game.lasers[h];
-            float depth = h ? -0.068f : -0.035f;
-            strip(x,x,0.074f,depth*unit,(depth+0.034f)*unit,handColor[h]);
-            strip(x,x,0.014f,depth*unit,(depth+0.034f)*unit,ice);
+            // Stagger the two pointers below the line so crossings stay legible.
+            const float x = LaneRadius*game.lasers[h];
+            const float tip = (h ? -.040f : -.021f)*unit;
+            const float base = tip-.017f*unit;
+            quad(track(x-.041f,base),track(x+.041f,base),track(x+.008f,tip),track(x-.008f,tip),handColor[h]);
+            strip(x,x,.009f,base,tip,ice);
         }
 }
 
@@ -1648,7 +1720,7 @@ void Scene::captureMark(Point target, float width, const Sweep& sweep, bool righ
 void Scene::trails(const Game& game, const TrackLayout& layout, float now)
 {
     const bool preview = game.page == Page::Speed;
-    const bool arc = !preview && game.trackingSettings().mode == Mode::Arc;
+    const bool arc = !preview && !game.settings.arcade && game.trackingSettings().mode == Mode::Arc;
     const float width = arc ? 0.027f : 0.047f;
     const Sweep* captured[2]{};
     Point targets[2];
@@ -1708,11 +1780,7 @@ void Scene::trails(const Game& game, const TrackLayout& layout, float now)
         }
         if (!preview && begin == 0)
         {
-            if (!game.onPath[h])
-            {
-                ring(far,width,0.004f,handColor[h],205);
-                continue;
-            }
+            if (!game.onPath[h]) continue;
             captured[h] = &sweep;
             targets[h] = far;
         }
@@ -1753,6 +1821,7 @@ void Scene::hands(const Game& game, Point head, Rotation facing)
                 ring(target,radius,0.008f,color,255);
                 ring(target,radius-0.009f,0.003f,ice,220);
             }
+            continue;
         }
         const bool arc = game.trackingSettings().mode == Mode::Arc && game.ready();
         if (arc && !preview)
@@ -1765,9 +1834,9 @@ void Scene::hands(const Game& game, Point head, Rotation facing)
             hand = layout.deck(hand.x,0);
             hand.y += game.input.hands[h].y-center.y;
         }
-        else if (!preview) hand.y += 0.06f;
-        // Keep the indicators distinct even with both hands against the headset.
-        Point p = rotate(inverse(facing),{hand.x-head.x,hand.y-head.y,hand.z-head.z});
+        else if (!preview) hand=TrackLayout(game).deck(h ? .528f : -.528f,0);
+        // Only menu previews face the viewer. In play each indicator belongs to the track.
+        Point p = preview ? rotate(inverse(facing),{hand.x-head.x,hand.y-head.y,hand.z-head.z}) : hand;
         const size_t first = vertices.size();
         // Face the viewer, then transform both eyes' shared geometry back to
         // stage coordinates. A head tilt must not turn a dial edge-on.
@@ -1784,23 +1853,18 @@ void Scene::hands(const Game& game, Point head, Rotation facing)
         {
             if (p.z > -0.10f) continue;
             const float radius = std::min(0.021f,-p.z*0.043f);
-            const float angle = game.dial[h]*2.2f;
+            const float angle = game.dialAngle(h);
             ring(p,radius,radius*0.19f,color,186);
             ring({p.x+radius*std::sin(angle),p.y+radius*std::cos(angle),p.z},radius*0.23f,radius*0.23f,ice,240);
             faceViewer();
             continue;
         }
-        float close = game.input.positioned[h] ? std::clamp((p.z+0.38f)/0.14f,0.f,1.f) : 1.f;
-        close = close*close*(3-2*close);
-        p.x += ((h ? 0.235f : -0.235f)-p.x)*close;
-        p.y += (-0.113f-p.y)*close;
-        p.z += (-0.53f-p.z)*close;
         const float hitGlow = std::max(0.f,1-(game.time-game.hitTime[h])/0.23f);
         ring(p,arc ? 0.019f : 0.026f+0.013f*(active ? 1.f : hitGlow),arc ? 0.0035f : 0.006f,color,190);
         if (!arc)
         {
-            ring(p,0.019f,0.002f,ice,200);
-            float angle = game.dial[h]*2.2f;
+            halo(p,.038f,.038f,color,active ? 186 : 74);
+            float angle = game.dialAngle(h);
             ring({p.x+0.026f*std::sin(angle),p.y+0.026f*std::cos(angle),p.z},
                  0.005f,0.005f,ice,240);
         }
@@ -1818,7 +1882,6 @@ void Scene::hands(const Game& game, Point head, Rotation facing)
                      uint8_t(255*(1-phase)));
             }
         }
-        faceViewer();
     }
 }
 

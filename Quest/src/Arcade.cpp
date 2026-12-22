@@ -234,7 +234,7 @@ void Scene::cabinet(const Game& game)
             if (!cap) quad(v(j,0),v(j+1,0),v(j+1,0.057f),v(j,0.057f),j%2 ? c : 0x476292);
             else quad(v(j,0.057f),v(j+1,0.057f),{x,y+0.057f,depth},{x,y+0.057f,depth},c);
         }
-        const float angle=game.dial[s>0]*2.55f;
+        const float angle=game.dialAngle(s>0);
         auto tick = [&](float d,float w) -> Point {
             return {x+d*std::sin(angle)+w*std::cos(angle), y+0.058f,
                     depth-d*std::cos(angle)+w*std::sin(angle)};
@@ -288,13 +288,11 @@ void Scene::monitor(const Game& game)
         Point cursor = mode==Mode::Arc ? game.input.hands[h] : game.input.aim[h];
         if (mode==Mode::Arc)
         {
-            cursor.y += near.y-game.centers[h].y;
-            cursor.z = near.z;
+            cursor=layout.deck(LaneRadius*game.dial[h],0);
         }
         if(cursor.z==0) continue;
         if(game.onPath[h] && game.settings.assist)
-            cursor = mode==Mode::Arc ? layout.arc(game.centers[h],game.lasers[h],0)
-                                     : layout.deck(LaneRadius*game.lasers[h],0);
+            cursor=layout.deck(LaneRadius*game.lasers[h],0);
         ring(project(cursor),0.016f,0.005f,h ? rose : blue,255);
     }
 
@@ -348,8 +346,9 @@ void Scene::monitor(const Game& game)
     if(game.time>=game.countInStart()+CountInDuration || game.score.last!=Rating::None)
     {
         const auto& score = game.score;
-        text(0,0.022f,0.016f,"CHAIN",white,z);
-        text(0,-0.009f,0.032f,std::to_string(score.combo),white,z);
+        const float y=game.settings.chainHeight*.074f;
+        text(0,y+0.022f,0.016f,"CHAIN",white,z);
+        text(0,y-0.009f,0.032f,std::to_string(score.combo),white,z);
         judgments(game,{0,strike,z},MonitorScale);
     }
     else if (!game.activeChart().notes.empty())

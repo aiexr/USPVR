@@ -15,6 +15,7 @@ static std::string upper(std::string text)
 
 void SongBrowser::open(std::vector<SongInfo> songs)
 {
+    typing=false;
     library = std::move(songs);
     refresh();
 }
@@ -54,11 +55,67 @@ void SongBrowser::refresh()
             }
         });
     }
+    top=std::min(index,std::max(0,int(matches.size())-Rows));
+    layout();
+}
+
+void SongBrowser::keyboard(bool visible)
+{
+    typing=visible;
+    layout();
+}
+
+int SongBrowser::resultIndex(int key) const
+{
+    if (key==Result) return typing ? index : top;
+    if (!typing && key>=FirstKey && key<Search) return top+1+key-FirstKey;
+    return -1;
+}
+
+int SongBrowser::resultKey() const
+{
+    if (matches.empty()) return Clear;
+    return typing || index==top ? Result : FirstKey+index-top-1;
+}
+
+int SongBrowser::move(int key,int dx,int dy)
+{
+    if (!typing && dy && resultIndex(key)>=0)
+    {
+        const int target=index-dy;
+        if (target>=0 && target<int(matches.size()))
+        {
+            index=target;
+            top=std::clamp(top,index-Rows+1,index);
+            return resultKey();
+        }
+    }
+    return neighbor(key,dx,dy);
+}
+
+void SongBrowser::layout()
+{
     keys = {{"Back",-.76f,.594f,.268f,.112f},{"Clear",.759f,.594f,.27f,.112f},
             {statuses[status],-.69f,.443f,.41f,.113f},{levels[level],-.264f,.443f,.391f,.113f},
             {std::string("Sort   ")+sorts[sort],.228f,.443f,.54f,.113f},
             {descending ? "Descending" : "Ascending",.711f,.443f,.37f,.113f},
             {"<",-.825f,.247f,.14f,.17f},{"",0,.247f,1.46f,.17f},{">",.825f,.247f,.14f,.17f}};
+    if (!typing)
+    {
+        keys[Back]={"Back",-.761f,.595f,.268f,.112f};
+        keys[Clear]={"Clear",.76f,.595f,.27f,.112f};
+        keys[Previous]={"<",-.781f,-.568f,.179f,.118f};
+        keys[Next]={">",-.329f,-.568f,.179f,.118f};
+        for (int i=0;i<Rows;++i)
+        {
+            Key row{"",.367f,.259f-i*.202f,1.056f,.176f};
+            if (!i) keys[Result]=row;
+            else keys.push_back(row);
+        }
+        keys.push_back({"Search",0,.595f,1.18f,.112f});
+        return;
+    }
+    keys[Back].label="Done";
     const char* letters[]={"1234567890","QWERTYUIOP","ASDFGHJKL","ZXCVBNM"};
     const char* marks[]={"!@#$%^&*()","-_=+[]{}|~",":;\"'?,./\\","<>\x60!@#&"};
     for (int row=0;row<4;++row)
@@ -75,7 +132,7 @@ void SongBrowser::refresh()
 bool SongBrowser::enabled(int key) const
 {
     if (key==Previous || key==Next) return matches.size()>1;
-    if (key==Result) return !matches.empty();
+    if (const int row=resultIndex(key);row>=0) return row<int(matches.size());
     return true;
 }
 
@@ -86,6 +143,7 @@ void SongBrowser::press(int key)
     {
         const int count=int(matches.size());
         index=(index+count+(key==Next ? 1 : -1))%count;
+        top=std::clamp(top,index-Rows+1,index);
         return;
     }
     switch (key)

@@ -56,7 +56,7 @@ void Settings::save(std::ostream& out) const
         << best << ' ' << speed << ' ' << int(mode) << ' '
         << menu.distanceCm << ' ' << menu.scalePercent << ' ' << assist << ' ' << bundledChartId
         << ' ' << tilt << ' ' << arcade << ' ' << screenCm
-        << ' ' << analogSensitivity << ' ' << analogDeadZone << '\n';
+        << ' ' << analogSensitivity << ' ' << analogDeadZone << ' ' << chainHeight << '\n';
 }
 
 void Settings::load(std::istream& in)
@@ -83,6 +83,7 @@ void Settings::load(std::istream& in)
         if (in >> value && value >= MinScreenCm && value <= MaxScreenCm) s.screenCm = value;
         if (in >> value && value >= 5 && value <= 2000) s.analogSensitivity = value;
         if (in >> value && value >= 0 && value <= 100) s.analogDeadZone = value;
+        if (in >> value && value>=-2 && value<=2) s.chainHeight=value;
         *this = s;
     }
 }
@@ -233,6 +234,38 @@ void Game::chooseChart(Chart next)
     show(Page::Ready);
 }
 
+void Game::openKeyboard()
+{
+    browser.keyboard(true);
+    selected=SongBrowser::FirstKey;
+    cue=MenuCue::Select;
+    ray=false;
+    lastStickCursor=input.cursor;
+}
+
+void Game::closeBrowser()
+{
+    if (!browser.typing) { show(libraryReturn); return; }
+    browser.keyboard(false);
+    selected=browser.resultKey();
+    cue=MenuCue::Back;
+    armed=false;
+    resetStick();
+    ray=false;
+    lastStickCursor=input.cursor;
+}
+
+void Game::songSelect()
+{
+    if (installed.empty() && included.empty())
+    {
+        show(page==Page::Ready ? Page::Home : Page::Ready);
+        return;
+    }
+    show(Page::Browser);
+    cue=MenuCue::Back;
+}
+
 void Game::openLibrary()
 {
     if (!waiting) songStatus.clear();
@@ -261,7 +294,15 @@ void Game::openLibrary()
         }
     }
     browser.open(std::move(songs));
-    selected=browser.matches.empty() ? SongBrowser::Clear : SongBrowser::Result;
+    // Keep the current chart in view when returning from setup or a run.
+    for (int i=0;i<int(browser.matches.size());++i)
+        if (browser.matches[i].id==chart.id)
+        {
+            browser.index=i;
+            browser.top=std::clamp(i-SongBrowser::Rows/2,0,std::max(0,int(browser.matches.size())-SongBrowser::Rows));
+            break;
+        }
+    selected=browser.resultKey();
 }
 
 void TimingExercise::tap()
@@ -301,7 +342,7 @@ const char* Settings::modeTip() const
     {
     case Mode::Wrist: return "Roll to position. Return to neutral to center.";
     case Mode::Dial: return "Roll each wrist in the laser's direction.";
-    case Mode::Arc: return "Trace up and sideways. Swipe fast turns.";
+    case Mode::Arc: return arcade ? "Move each hand sideways to trace the laser." : "Trace up and sideways. Swipe fast turns.";
     case Mode::Point: return "Aim at each ribbon on the white line.";
     case Mode::Knob: return "Twist like tabletop knobs. Clockwise moves right.";
     }
@@ -395,7 +436,7 @@ void Game::track()
         {
             movement[h] = std::abs(turns[h]) >= controls.analogDeadZone*0.001f ?
                           turns[h]*controls.analogSensitivity*0.01f : 0.f;
-            dial[h] = std::clamp(old+2*movement[h],-1.f,1.f);
+            dial[h] = std::remainder(old+2*movement[h],2.f);
         }
         else if (controls.relativeLasers())
         {
@@ -407,7 +448,8 @@ void Game::track()
             float held = std::clamp(residual[h],-band,band);
             movement[h] = (residual[h] - held) / (2*controls.range);
             residual[h] = held;
-            dial[h] = std::clamp(old+2*movement[h],-1.f,1.f);
+            // Only the visual indicator wraps. USC consumes the full delta.
+            dial[h] = std::remainder(old+2*movement[h],2.f);
         }
         else
         {
@@ -516,6 +558,7 @@ std::vector<std::string> Game::choices() const
     case Page::Cabinet: return {std::string("View    ")+(settings.arcade ? "Arcade" : "Immersive"),
                                 "Track tilt    "+std::string(settings.tilt>0 ? "+" : "")+std::to_string(settings.tilt)+" deg",
                                 "Screen    "+std::to_string(settings.screenCm)+" cm",
+                                "Chain height    "+std::to_string(settings.chainHeight),
                                 "Back"};
     case Page::Controller: return {std::string("Buttons    ")+(padButtons() ? "Gamepad" : "Touch"),
                                    std::string("Lasers    ")+(padLasers() ? "Gamepad" : "Touch"),
@@ -572,6 +615,7 @@ float Game::rowY(int index) const
     if (page == Page::Settings) return 0.300f - index*0.102f;
     if (page == Page::Controller) return 0.335f - index*0.145f;
     if (page == Page::Speed) return index == 0 ? 0.233f : 0.211f-index*0.194f;
+    if (page == Page::Cabinet) return .32f-index*.188f;
     if (page == Page::Paused && index == 3) return -0.508f;
     if (page == Page::Scores) return -0.525f;
     if (page == Page::Cabinet) return 0.29f - index*0.17f;
@@ -660,6 +704,7 @@ Game::Stick Game::stickStep()
 
 void Game::selectRow(int row)
 {
+    if (page==Page::Browser && browser.resultIndex(row)>=0) browser.index=browser.resultIndex(row);
     if (selected == row) return;
     selected = row;
     cue = MenuCue::Move;
@@ -705,7 +750,7 @@ void Game::show(Page next)
     else if (next == Page::Settings && page == Page::Cabinet) selected = 7;
     else if (next == Page::Browser)
     {
-        libraryReturn=page;
+        libraryReturn=page==Page::GetSongs ? page : Page::Home;
         openLibrary();
     }
     else if (next == Page::Scores)
@@ -841,6 +886,7 @@ void Game::adjust(int setting, int direction)
         else if (setting == 1) settings.tilt = std::clamp(settings.tilt+direction*2,-8,8);
         else if (setting == 2) settings.screenCm = std::clamp(settings.screenCm+direction*4,
                                                             Settings::MinScreenCm,Settings::MaxScreenCm);
+        else if (setting == 3) settings.chainHeight=std::clamp(settings.chainHeight+direction,-2,2);
         else return;
         cue = MenuCue::Change;
         return;
@@ -913,7 +959,7 @@ void Game::activate(bool pointer)
         else show(selected == 2 ? Page::Settings : Page::Quit);
         break;
     case Page::Cabinet:
-        if (selected == 3) show(Page::Settings);
+        if (selected == 4) show(Page::Settings);
         else adjust(selected,pointer && input.cursor.x < rowX() ? -1 : 1);
         break;
     case Page::Controller:
@@ -995,8 +1041,9 @@ void Game::activate(bool pointer)
         else show(Page::Home);
         break;
     case Page::Browser:
-        if (selected==SongBrowser::Back) show(libraryReturn);
-        else if (selected==SongBrowser::Result)
+        if (selected==SongBrowser::Back) closeBrowser();
+        else if (!browser.typing && selected==SongBrowser::Search) openKeyboard();
+        else if (browser.resultIndex(selected)>=0)
         {
             const auto& song=browser.matches[browser.index];
             if (song.id==chart.id) show(Page::Ready);
@@ -1012,9 +1059,13 @@ void Game::activate(bool pointer)
         }
         break;
     case Page::Ready:
-        if (selected == SearchRow) show(Page::Browser);
+        if (selected == SearchRow)
+        {
+            show(Page::Browser);
+            openKeyboard();
+        }
         else if (selected == PracticeRow) show(Page::Practice);
-        else if (selected == BackRow) show(Page::Home);
+        else if (selected == BackRow) songSelect();
         else if (selected == ScoresRow) show(Page::Scores);
         else if (selected >= FirstLaser && selected < BackRow) chooseMode(Mode(selected-FirstLaser));
         else start();
@@ -1025,10 +1076,12 @@ void Game::activate(bool pointer)
         else if (tutorial && selected == 2) show(Page::Home);
         else if (practice && selected == 2) show(Page::Practice);
         else if (selected == 1 && ready()) start();
+        else if (selected == 2) songSelect();
         else show(selected == 0 ? Page::Playing : Page::Ready);
         break;
     case Page::Results:
         if (selected == 0 && ready()) start();
+        else if (selected == 1) songSelect();
         else show(selected == 2 ? Page::Home : Page::Ready);
         break;
     default: show(Page::Home);
@@ -1190,7 +1243,7 @@ void Game::update(const Input& next, float audioSeconds)
     }
     // Freeze before tracking can invalidate calibration or USC can judge this frame.
     if ((page == Page::Playing || page == Page::Speed) && !tracked) { suspend(); return; }
-    if (page == Page::Playing && menu && !back) { show(Page::Speed); return; }
+    if (page == Page::Playing && menu) { suspend(); return; }
     // Inactive actions can read as released, then reappear held on recovery.
     if ((page == Page::Paused || page == Page::Ready) &&
         (left != hadLeft || right != hadRight))
@@ -1198,7 +1251,7 @@ void Game::update(const Input& next, float audioSeconds)
         resetStick();
         armed = false;
     }
-    centered = (input.center & ~previous.center) && tracked &&
+    centered = !trackingSettings().relativeLasers() && (input.center & ~previous.center) && tracked &&
                (page == Page::Playing || page == Page::Ready ||
                 (page == Page::Paused && armed));
     if (centered)
@@ -1311,7 +1364,7 @@ void Game::update(const Input& next, float audioSeconds)
         lastStickCursor = input.cursor;
         return;
     }
-    if (buttonsReady && menu && page == Page::Paused && tracked) { show(Page::Speed); return; }
+    if (buttonsReady && menu && page == Page::Paused && tracked) { show(Page::Playing); return; }
     if (buttonsReady && page == Page::Speed && (menu || back)) { show(speedReturn); return; }
     if (buttonsReady && useRight && back)
     {
@@ -1320,8 +1373,9 @@ void Game::update(const Input& next, float audioSeconds)
             if (tracked) show(Page::Playing);
         }
         else if (page == Page::Timing || page == Page::Comfort || page == Page::Cabinet || page == Page::Controller) show(Page::Settings);
-        else if (page==Page::Browser) show(libraryReturn);
-        else if (page == Page::Practice || page == Page::Results || page == Page::Scores) show(Page::Ready);
+        else if (page==Page::Browser) closeBrowser();
+        else if (page == Page::Ready || page == Page::Results) songSelect();
+        else if (page == Page::Practice || page == Page::Scores) show(Page::Ready);
         else if (page != Page::Home) show(Page::Home);
         return;
     }
@@ -1374,7 +1428,9 @@ void Game::update(const Input& next, float audioSeconds)
         {
             const int dx = int(step==Stick::Right)-int(step==Stick::Left);
             const int dy = int(step==Stick::Up)-int(step==Stick::Down);
-            selectRow(browser.neighbor(selected,dx,dy));
+            const auto old=browser.index;
+            selectRow(browser.move(selected,dx,dy));
+            if (old!=browser.index) { cue=MenuCue::Move; focusFeedback=1; }
         }
         else if (page == Page::Scores && (step == Stick::Up || step == Stick::Down))
             browseScore(step == Stick::Down ? 1 : -1);

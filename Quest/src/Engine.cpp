@@ -346,7 +346,9 @@ void Game::trace(int h, float& knob)
     const bool arc = controls.mode == Mode::Arc;
     const auto aim = input.aim[h];
     const float x = arc ? (input.hands[h].x-centers[h].x)/reach : aim.x/LaneRadius;
+    const bool horizontal=arc && settings.arcade;
     const float y = arc ? input.hands[h].y-centers[h].y : aim.y-controls.strikeY();
+    const float boost=std::max(0,settings.assist-50)/50.f;
     const bool valid = arc ? std::abs(x) <= 1.f+0.04f/reach : aim.z == StrikeZ && std::abs(x) <= 1.25f;
     usc.laserInReach[h] = false;
     proximity[h] = 0;
@@ -354,7 +356,7 @@ void Game::trace(int h, float& knob)
     // USC judges slams in its own early/late window, including before the
     // segment begins. Only send gestures near the play surface.
     if (arc) knob = swipes[h].direction;
-    if (!valid || std::abs(y-(arc ? heightAt(dial[h]) : 0)) > (arc ? 0.08f : 0.15f)) knob = 0;
+    if (!valid || (!horizontal && std::abs(y-(arc ? heightAt(dial[h]) : 0)) > (arc ? 0.08f : 0.15f)*(1+boost))) knob = 0;
     if (!valid) return;
 
     const Sweep* previous = nullptr;
@@ -405,12 +407,12 @@ void Game::trace(int h, float& knob)
         }
         // At zero the player must physically intersect the ribbon. Keep
         // the original radius, turn and swipe allowance at the midpoint.
-        const float strength = settings.assist/50.f;
+        const float strength = settings.assist/50.f + boost*(arc ? .65f : 1.05f);
         const float contact = arc ? 0.027f/reach : 0.047f/LaneRadius;
-        const float radius = contact + strength*((onPath[h] ? 0.38f : 0.30f) + bonus-contact);
+        const float radius = std::min(.90f,contact + strength*((onPath[h] ? 0.38f : 0.30f) + bonus-contact));
         height = 0.035f + strength*(height-0.035f);
         float distance = std::max(std::abs(x-target)/radius,
-                                  std::abs(y-(arc ? heightAt(target) : 0))/height);
+                                  horizontal ? 0.f : std::abs(y-(arc ? heightAt(target) : 0))/height);
         proximity[h] = std::clamp(1.8f-distance,0.f,1.f);
         if (distance <= 1)
         {

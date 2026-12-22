@@ -21,12 +21,13 @@ MenuSounds::MenuSounds()
                               (std::sin(phase)+0.18f*std::sin(phase*2));
         }
     };
-    note(MenuCue::Move,0,0.044f,880,0.052f);
-    note(MenuCue::Change,0,0.075f,1175,0.06f);
-    note(MenuCue::Select,0,0.10f,587,0.09f);
-    note(MenuCue::Select,0.042f,0.14f,880,0.08f);
+    note(MenuCue::Move,0,0.069f,1046.5f,0.14f);
+    note(MenuCue::Move,0.012f,0.051f,1568.f,0.056f);
+    note(MenuCue::Change,0,0.075f,1175,0.14f);
+    note(MenuCue::Select,0,0.10f,587,0.16f);
+    note(MenuCue::Select,0.042f,0.14f,880,0.15f);
     note(MenuCue::Back,0,0.08f,587,0.075f);
-    note(MenuCue::Back,0.045f,0.13f,392,0.075f);
+    note(MenuCue::Back,0.045f,0.13f,660,0.14f);
     note(MenuCue::Complete,0,0.25f,440,0.08f);
     note(MenuCue::Complete,0.075f,0.25f,659,0.08f);
     note(MenuCue::Complete,0.15f,0.36f,880,0.08f);

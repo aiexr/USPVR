@@ -262,6 +262,7 @@ static std::string drawText(Scene& scene, const Game& game)
 static void menuComfortTests(const Chart& chart)
 {
     Game game(chart);
+    game.settings.arcade = false;
     game.settings.best = 456;
     game.settings.assist = 80;
     game.settings.offsetMs = -40;
@@ -414,6 +415,7 @@ static void menuSounds(const Chart& chart)
 static void searchAndFeedback(const Chart& chart)
 {
     Game game(chart);
+    game.settings.mode=Mode::Wrist;
     step(game);
     step(game,1);
     require(game.selected==Game::SearchRow,"up from Play focuses search");
@@ -534,7 +536,9 @@ static void speedMenu(const Chart& chart)
     press.menu = true;
     game.update(rest(),1.75f);
     game.update(press,1.76f);
-    require(game.page == Page::Speed && !game.usesAudio(),"left Menu pauses for speed preview");
+    require(game.page == Page::Paused && !game.usesAudio(),"left Menu opens pause");
+    aim(game,3);
+    require(game.page == Page::Speed,"note speed opens from pause");
     game.update(press,30.f);
     Scene scene;
     scene.advance.fill(36);
@@ -543,6 +547,8 @@ static void speedMenu(const Chart& chart)
     require(game.previewSpeed==110 && game.noteSpeed()==100 && game.ahead()<1.65f &&
             game.time==1.75f && game.score.miss==0,"speed preview leaves gameplay frozen");
     aim(game,1);
+    require(game.page==Page::Paused,"save returns to pause");
+    step(game);
     require(game.page==Page::Playing && game.customSpeed() && game.noteSpeed()==110 &&
             game.settings.speed==100,"save only this chart");
     std::stringstream prefs;
@@ -553,13 +559,17 @@ static void speedMenu(const Chart& chart)
     loaded.chart.id = "another";
     require(!loaded.customSpeed() && loaded.noteSpeed()==100,"different chart inherits default");
     game.update(press,1.77f);
+    aim(game,3);
     aim(game,0,0.72f);
     step(game,0,true);
-    require(game.page==Page::Playing && game.noteSpeed()==110,"cancel discards preview");
+    require(game.page==Page::Paused && game.noteSpeed()==110,"cancel discards preview");
+    step(game);
     game.update(rest(),1.8f);
     game.update(press,1.81f);
+    aim(game,3);
     aim(game,0,0.72f);
     aim(game,2);
+    step(game);
     require(!game.customSpeed() && game.noteSpeed()==120 && game.settings.speed==120,"set for all charts");
     auto hit = rest();
     hit.down[0] = true;
@@ -655,8 +665,10 @@ static void localScores(const Chart& chart)
     auto menu = rest();
     menu.menu = true;
     game.update(menu,0.1f);
+    aim(game,3);
     aim(game,0,0.72f);
     aim(game,1);
+    step(game);
     auto in = rest();
     in.down[0] = true;
     game.update(in,1.f);
@@ -757,15 +769,16 @@ static void modeSelectionTests(const Chart& chart)
     in.center = true;
     in.grips = {yaw(179),yaw(-179)};
     game.update(in,0);
-    require(game.centered && !game.dial[0] && !game.dial[1],"thumbstick centers both preview knobs");
+    require(!game.centered && game.dial[0]>.35f && game.dial[1]<-.35f,"relative knobs ignore center");
+    const auto beforeSeam=game.dial;
     in.center = false;
     in.grips = {yaw(-179),yaw(179)};
     game.update(in,0);
-    require(game.dial[0] > 0.05f && game.dial[0] < 0.07f && game.dial[1] < -0.05f && game.dial[1] > -0.07f,
+    require(std::abs(game.dial[0]-beforeSeam[0]-.0667f)<.01f && std::abs(game.dial[1]-beforeSeam[1]+.0667f)<.01f,
             "both Ready turns cross the seam by two degrees");
     in.grips = {yaw(176),yaw(-176)};
     game.update(in,0);
-    require(game.dial[0] < 0 && game.dial[1] > 0,"turns reverse independently without delay");
+    require(game.movement[0] < 0 && game.movement[1] > 0,"turns reverse independently without delay");
     in.tracked[0] = false;
     game.update(in,0);
     in = rest();
@@ -1024,6 +1037,7 @@ static void hudTests(const Chart& chart)
                 "SUPER splits USC perfects at both edges of the chip window");
     }
     Game game(chart);
+    game.settings.arcade = false;
     step(game);
     step(game);
     Scene scene;
@@ -1081,6 +1095,7 @@ static void hudTests(const Chart& chart)
 static void countInTests(const Chart& chart, int hz)
 {
     Game game(chart);
+    game.settings.arcade = false;
     game.settings.speed = hz == 72 ? 50 : hz == 90 ? 100 : 250;
     step(game);
     step(game);
@@ -1278,8 +1293,8 @@ static void knobRecovery(const Chart& chart)
             "simultaneous knob turns do not interfere with button judgments");
     in.center = true;
     game.update(in,2.02f);
-    require(game.centered && !game.dial[0] && !game.dial[1] && game.score.combo == 1,
-            "in-song thumbstick recenter does not inject motion or reset combo");
+    require(!game.centered && game.dial[0]>0 && game.dial[1]<0 && game.score.combo == 1,
+            "encoder turns persist through thumbstick clicks");
     game.update({},3.f);
     in = rest();
     in.grips = {yaw(34),yaw(-36)};
@@ -1539,6 +1554,8 @@ static void pointHeightTests(const Chart& chart)
     for (int cm = -15; cm <= 15; cm += 5)
     {
         Game point(chart);
+        point.settings.arcade = false;
+        point.settings.assist = 50;
         point.settings.mode = Mode::Point;
         for (int i = 0; i < std::abs(cm)/5; ++i)
             point.settings.adjustLaserHeight(cm < 0 ? -1 : 1);
@@ -1596,6 +1613,8 @@ static void traceTests(const Chart& chart)
 {
     pointHeightTests(chart);
     Game game(chart);
+    game.settings.arcade=false;
+    game.settings.assist=50;
     startFull(game,Mode::Arc);
     game.centers[1].z -= 0.18f;
     for (int speed : {50,100,250})
@@ -1626,6 +1645,7 @@ static void traceTests(const Chart& chart)
     for (int strength : {0,50,100})
     {
         Game test(chart);
+        test.settings.arcade = false;
         test.settings.assist = strength;
         startFull(test,Mode::Arc);
         for (int i=0; i<18*72; ++i) test.update(rest(),i/72.f);
@@ -1653,6 +1673,8 @@ static void traceTests(const Chart& chart)
     rays.setAim(1,{0.15f,StrikeY,-0.4f},game.menuLayout());
     require(rays.pointing && rays.cursor.z == PanelZ && rays.aim[1].z == StrikeZ,"right ray hits both planes");
     Game point(chart);
+    point.settings.arcade = false;
+    point.settings.assist = 50;
     startFull(point,Mode::Point);
     require(TrackLayout(point).deck(0,0).z == StrikeZ,"Point uses the far line");
     for (int i=0; i<=18*72; ++i) point.update(rest(),i/72.f);
@@ -1669,6 +1691,8 @@ static void swipeTest(const Chart& chart,int hz,int h,float time,float direction
                       float gap = 0.44f)
 {
     Game game(chart);
+    game.settings.arcade = false;
+    game.settings.assist = 50;
     startFull(game,Mode::Arc);
     const auto sweep = std::find_if(chart.sweeps.begin(),chart.sweeps.end(),[&](Sweep s) {
         return h == s.hand && time >= s.start && time < s.end;
@@ -1760,6 +1784,8 @@ static std::array<int,2> captureDirections(const Game& game)
 static int assistRun(const Chart& chart, Mode mode, int cm)
 {
     Game game(chart);
+    game.settings.arcade = false;
+    game.settings.assist = 50;
     for (int i = 0; i < std::abs(cm)/5; ++i)
         game.settings.adjustLaserHeight(cm < 0 ? -1 : 1);
     startFull(game,mode);
@@ -1837,6 +1863,8 @@ static int assistRun(const Chart& chart, Mode mode, int cm)
 static void extendedArcVisibility(const Chart& chart)
 {
     Game game(chart);
+    game.settings.arcade = false;
+    game.settings.assist = 50;
     startFull(game,Mode::Arc);
     auto in = rest();
     in.frameSeconds = 1.f/90;
@@ -1864,6 +1892,8 @@ static void extendedArcVisibility(const Chart& chart)
 static void pairedCaptureTests(const Chart& chart, Mode mode)
 {
     Game game(chart);
+    game.settings.arcade = false;
+    game.settings.assist = 50;
     startFull(game,mode);
     auto in = rest();
     for (int i = 0; i < 42*72; ++i) game.update(in,i/72.f);
@@ -1909,6 +1939,8 @@ static void turnAssistTests(const Chart& chart)
     for (int i = 0; i < 23; ++i) source += "0000|00|--\n--\n";
     const auto turns = parseChart(source,"turns");
     Game game(turns);
+    game.settings.arcade = false;
+    game.settings.assist = 50;
     startFull(game,Mode::Point);
     Input in = rest();
     in.frameSeconds = 0.005f;
@@ -1951,6 +1983,9 @@ static void arcadeToggle(int hz)
     Game game(Chart{});
     Scene scene;
     scene.advance.fill(36);
+    require(game.settings.arcade && game.settings.mode==Mode::Dial && game.settings.assist==100,
+            "new profiles start in Arcade with Dial and full assistance");
+    game.settings.arcade=false;
     const int row=Game::ArcadeRow;
     require(game.rowX(row)==Game::HomeLogoX && game.rowY(row)<-0.30f,"checkbox below the logo");
     for (bool target : {true,false})
@@ -1994,11 +2029,12 @@ static void cabinetTests(const Chart& chart)
 {
     Game game(chart);
     aim(game,2);
+    game.settings.arcade=false;
     aim(game,7);
     require(game.page == Page::Cabinet,"display settings reachable");
-    const auto before = TrackLayout(game);
     aim(game,0);
     for (int i=0;i<45;++i) game.update(rest(),0);
+    const auto before = TrackLayout(game);
     aim(game,1);
     require(game.settings.arcade && game.settings.tilt == 2,"display controls");
     const auto after = TrackLayout(game);
@@ -2006,11 +2042,12 @@ static void cabinetTests(const Chart& chart)
             after.deck(0,game.ahead()).y > before.deck(0,game.ahead()).y,"tilt pivots at strike");
     aim(game,2,-0.35f);
     require(game.settings.screenCm==72,"select a closer cabinet screen");
+    aim(game,3);
     std::stringstream stored;
     game.settings.save(stored);
     Settings loaded;
     loaded.load(stored);
-    require(loaded.arcade && loaded.tilt == 2 && loaded.screenCm==72,"display settings persist");
+    require(loaded.arcade && loaded.tilt == 2 && loaded.screenCm==72 && loaded.chainHeight==1,"display settings persist");
     Input ray;
     ray.grips[0]=yaw(15);
     const float originX=MonitorScale*LaneRadius+loaded.monitorZ()*std::tan(15.f*3.14159265f/180.f);
@@ -2020,7 +2057,7 @@ static void cabinetTests(const Chart& chart)
     for (float v : chart.radar) require(v>=0 && v<=1,"six normalized radar axes");
     require(chart.radar[2]>0 && chart.radar[3]>0 && chart.radar[4]==0,"opposite-side BTs require no hand trip");
 
-    aim(game,3);
+    aim(game,4);
     aim(game,8);
     require(game.page == Page::Controller,"input settings reachable");
     aim(game,2);
@@ -2172,6 +2209,36 @@ static void practiceTests(const Chart& chart,const std::vector<float>& pcm)
             "normal run restores song time and rate");
 }
 
+static void scrollLibrary(const Chart& chart)
+{
+    Game game(chart);
+    for (int i=0;i<8;++i)
+        game.included.push_back({"Track "+std::to_string(i),"Test",4,120,0,0,0,std::to_string(i),{}});
+    step(game);
+    auto& list=game.browser;
+    require(game.page==Page::Browser && !list.typing && list.index==0,"Play starts on the current chart");
+    for (int i=1;i<=7;++i)
+    {
+        game.update(rest(),0);
+        auto in=rest();
+        in.rightScroll=-1;
+        game.update(in,0);
+        require(list.index==i && list.resultIndex(game.selected)==i && game.cue==MenuCue::Move,
+                "right stick scrolls beyond the visible rows with one sound per change");
+    }
+    aim(game,SongBrowser::Search);
+    require(list.typing,"Search opens the keyboard");
+    aim(game,SongBrowser::Back,game.rowX(SongBrowser::Back));
+    require(!list.typing && list.index==7 && list.resultIndex(game.selected)==7,"Done preserves selection");
+    for (int i=0;i<7;++i) step(game,1);
+    step(game);
+    require(game.page==Page::Ready,"selected song opens setup");
+    step(game,0,true);
+    require(game.page==Page::Browser && !list.typing,"Back returns to song list");
+    step(game,0,true);
+    require(game.page==Page::Home,"Back from song list returns home");
+}
+
 static void libraryTests(const Chart& elise)
 {
     const std::string id(64,'a');
@@ -2197,8 +2264,10 @@ static void libraryTests(const Chart& elise)
     require(game.page==Page::GetSongs && !game.waiting,"installed songs available immediately");
     aim(game,2);
     require(game.browser.matches.size()==2,"installed chart and default song");
-    aim(game,SongBrowser::Next,game.rowX(SongBrowser::Next));
-    aim(game,SongBrowser::Result,0);
+    require(!game.browser.typing && game.browser.keys[SongBrowser::Search].label=="Search","list opens before keyboard");
+    step(game,-1);
+    require(game.browser.index==1,"thumbstick scrolls the song list");
+    step(game);
     require(game.songRequest=="load" && game.songArgument==id,"selected local chart requests audio");
     game.chooseChart(shortSong);
     for (std::string name:{"Short","Switchyard","Undertow"})
@@ -2256,6 +2325,7 @@ int main()
         menuFeedback(hz);
         centerTests(chart,hz);
     }
+    scrollLibrary(chart);
     libraryTests(chart);
     menuComfortTests(chart);
     menuSounds(chart);
@@ -2374,6 +2444,7 @@ int main()
     game.update(in,2.84f);
     require(game.score.miss == 1 && game.score.combo == 0,"miss breaks combo");
     Game reset(chart);
+    reset.settings.mode=Mode::Wrist;
     step(reset);
     Input click = rest();
     click.center = true;
@@ -2405,6 +2476,7 @@ int main()
     // The stage stays fixed while the player leans forward and looks down.
     // Both dial rings must remain visible without moving the physical input.
     Game close(chart);
+    close.settings.arcade=false;
     step(close);
     step(close);
     auto near = rest();
@@ -2421,14 +2493,15 @@ int main()
         {
             if (v.a != 190 || v.r != (h ? 255 : 84)) continue;
             auto p = v.position;
-            auto local = rotate(inverse(view),{p.x-head.x,p.y-head.y,p.z-head.z});
-            require(local.z < -0.4f && std::abs(local.x) < 0.30f && std::abs(local.y) < 0.18f,
-                    "dial stays in view");
+            require(std::abs(p.z-StrikeZ)<.001f && std::abs(p.x-(h ? .528f : -.528f))<.05f &&
+                    std::abs(p.y-StrikeY)<.05f,"dial remains fixed beside the track");
             visible = true;
         }
         require(visible && close.input.hands[h].z == head.z,"near dial visible without changing input");
     }
     Game preview(chart);
+    preview.settings.mode=Mode::Wrist;
+    preview.settings.arcade = false;
     step(preview);
     preview.update(rest(),0);
     Input turn = rest();
@@ -2448,7 +2521,7 @@ int main()
         turn.grips[0] = roll(20+i);
         preview.update(turn,0);
     }
-    require(preview.movement[0] > 0,"dial continues beyond calibrated range");
+    require(preview.movement[0] > 0 && std::abs(preview.dial[0])<1.f,"dial wraps beyond calibrated range");
     turn.down[Input::X] = true;
     preview.update(turn,0);
     require(preview.settings.mode == Mode::Arc,"X cycles to arc");
@@ -2457,6 +2530,16 @@ int main()
     offPath.hands[0].y -= 0.16f;
     for (int i = 0; i <= 19*72; ++i) preview.update(offPath,i/72.f);
     require(!preview.onPath[0] && preview.effects.laser == 0,"missed arc does not activate filter");
+    Game cabinet(chart);
+    startFull(cabinet,Mode::Arc);
+    for (int i=0;i<=18*72;++i) cabinet.update(offPath,i/72.f);
+    require(cabinet.onPath[0],"cabinet Arc ignores vertical hand displacement");
+    Game assisted(chart);
+    startFull(assisted,Mode::Point);
+    auto offset=rest();
+    offset.aim[0]={0.175f,StrikeY+.16f,StrikeZ};
+    for (int i=0;i<=18*72;++i) assisted.update(offset,i/72.f);
+    require(assisted.onPath[0],"default Point assist captures an imprecise aim");
     traceTests(chart);
     for (int hz : {72,90,120})
     {
