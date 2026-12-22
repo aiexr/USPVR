@@ -2,6 +2,7 @@
 #include "Game.hpp"
 #include <algorithm>
 #include <ctime>
+#include <thread>
 #include <stdexcept>
 
 namespace vr
@@ -30,6 +31,7 @@ aaudio_data_callback_result_t Audio::fill(AAudioStream*, void* context, void* da
 {
     auto& audio = *static_cast<Audio*>(context);
     auto out = static_cast<float*>(data);
+    audio.reading=true;
     auto before = audio.transport.load();
     auto next = before;
     if (next.source == Transport::Silent)
@@ -43,17 +45,19 @@ aaudio_data_callback_result_t Audio::fill(AAudioStream*, void* context, void* da
         }
         else
         {
-            const int count = next.render(out,frames,audio.music);
+            const int count = next.render(out,frames,audio.useSelected ? audio.selected : audio.music);
             if (next.source == Transport::Song && count) audio.effects.process(out,count,next.rate);
         }
         audio.transport.compare_exchange_strong(before,next);
     }
+    audio.reading=false;
     return AAUDIO_CALLBACK_RESULT_CONTINUE;
 }
 
 void Audio::play(const Game& game, bool restart)
 {
     auto next = transport.load();
+    useSelected = !game.tutorial && game.chart.id!=bundledChartId;
     const bool preview = game.page == Page::Practice;
     next.source = preview ? Transport::Preview : game.page == Page::Metronome ? Transport::Metronome : Transport::Song;
     if (restart)
@@ -65,6 +69,15 @@ void Audio::play(const Game& game, bool restart)
     }
     pending = MenuCue::None;
     transport.store(next);
+}
+
+void Audio::replaceTrack(std::vector<float> track)
+{
+    // Only called in song select. Drain the previous callback before swapping
+    // buffers. New callbacks see Silent and never touch the selected track.
+    pause();
+    while (reading.load()) std::this_thread::yield();
+    selected=std::move(track);
 }
 
 void Audio::pause()

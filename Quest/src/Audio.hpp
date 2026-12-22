@@ -14,6 +14,7 @@ public:
     ~Audio();
     void play(const Game& game, bool restart);
     void pause();
+    void replaceTrack(std::vector<float> track);
     void cue(MenuCue sound) { pending = sound; }
     std::optional<float> seconds();
     EffectRack effects;
@@ -21,7 +22,8 @@ public:
 private:
     MenuSounds sounds;
     std::atomic<MenuCue> pending{MenuCue::None};
-    std::vector<float> music;
+    std::vector<float> music, selected;
+    std::atomic<bool> useSelected{false}, reading{false};
     AAudioStream* stream = nullptr;
     // Publish seek, rate and source together. An old callback cannot overwrite a seek.
     static_assert(std::atomic<Transport>::is_always_lock_free);

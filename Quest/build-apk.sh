@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# NativeActivity has no Java or Dex payload. Package just the arm64 libraries and chart.
+# Native OpenXR game with a small Android service for song files and decoding.
 set -euo pipefail
 cd "$(dirname "$0")"
 sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}}
@@ -38,7 +38,12 @@ lib="$stage/lib/arm64-v8a"
 cp "$stage/xr/jni/arm64-v8a/libopenxr_loader.so" "$lib/"
 "$ndk"/toolchains/llvm/prebuilt/*/bin/llvm-strip --strip-unneeded \
     -o "$lib/libuscvr.so" build/android/libuscvr.so
-cp Elise.ksh Elise.pcm "$stage/assets/"
+cp {Elise,Switchyard,Undertow}.{ksh,pcm} "$stage/assets/"
+mkdir -p "$stage"/{classes,dex}
+platform="$sdk/platforms/android-36/android.jar"
+javac --release 11 -cp "$platform" -d "$stage/classes" SongFiles.java SongActivity.java
+"$tools/d8" --min-api 32 --lib "$platform" --output "$stage/dex" "$stage"/classes/dev/uscvr/rhythm/*.class
+cp "$stage/dex/classes.dex" "$stage/"
 java -Djava.awt.headless=true FontAtlas.java fonts/ChakraPetch-Medium.ttf fonts/RussoOne-Regular.ttf "$stage/assets/type.bin"
 notices="$stage/assets/licenses"
 cmp "$stage/xr/META-INF/LICENSE" licenses/Apache-2.0.txt
@@ -48,7 +53,7 @@ cp "$ndk"/{NOTICE,NOTICE.toolchain} "$notices/"
 "$tools/aapt2" compile --dir res -o "$stage/resources.zip"
 "$tools/aapt2" link -I "$sdk/platforms/android-36/android.jar" --manifest AndroidManifest.xml \
     -A "$stage/assets" -o "$stage/base.apk" "$stage/resources.zip"
-(cd "$stage" && zip -q base.apk lib/arm64-v8a/{libopenxr_loader,libuscvr}.so)
+(cd "$stage" && zip -q base.apk classes.dex lib/arm64-v8a/{libopenxr_loader,libuscvr}.so)
 "$tools/zipalign" -P 16 4 "$stage/base.apk" "$stage/aligned.apk"
 python3 verify-apk.py "$stage/aligned.apk"
 if [[ "${1:-}" == --release ]]; then

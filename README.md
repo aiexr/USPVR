@@ -6,7 +6,7 @@ USP VR is an open-source rhythm game for standalone Meta Quest, inspired by K-Sh
 
 <img src="docs/images/arcade.png" width="49%" alt="Arcade view with Elise running on the cabinet monitor"> <img src="docs/images/arc.png" width="49%" alt="Immersive view with both Arc lasers active">
 
-The demo has one 50-second KSH chart, *Elise* (120 BPM), and a playable tutorial. USC handles playback, judgments, gauge and effects. Custom song imports aren’t available yet.
+Play your own KSH charts or try the three included tracks. *Elise* starts at 120 BPM, *Undertow* shifts between 96 and 144, and *Switchyard* runs at 174. USC handles chart playback, judgments, the gauge and effects.
 
 ## Install on Quest
 
@@ -14,7 +14,13 @@ The demo has one 50-second KSH chart, *Elise* (120 BPM), and a playable tutorial
 2. Connect your Quest 2, Pro, 3 or 3S over USB. Allow USB debugging and install **USP-VR.apk** with [SideQuest Desktop](https://sidequestvr.com/setup-howto).
 3. Launch **USP VR** from **Unknown Sources** in your headset library.
 
-Test builds expire after 14 days and may use different signing keys. Uninstalling the app erases your scores. [Building and signing updates](docs/vr-port.md#standalone-quest-build)
+Test builds expire after 14 days and may use different signing keys. Uninstalling erases scores and imported songs. [Building and signing updates](docs/vr-port.md#standalone-quest-build)
+
+## Add songs
+
+Open **Get Songs → Import files** and select a song ZIP, or select a `.ksh` and its audio together. The audio filename must match the chart’s `m=` entry. If your headset has no file picker, [copy the folder over USB](docs/controls.md#add-songs) and select **Scan folder**.
+
+
 
 ## Controls
 
@@ -25,7 +31,7 @@ Test builds expire after 14 days and may use different signing keys. Uninstallin
 | Face button | X · FX-L | A · FX-R |
 | Motion | VOL-L | VOL-R |
 
-Select **Play** to see the chart radar and your local best. Select the song title to [search, filter or sort](docs/controls.md#song-search). Use either stick to move through the options, **A** to select, **X** to cycle laser modes and **B** to go back or pause. Click either stick to recenter.
+Select **Play** to [search, filter or sort](docs/controls.md#song-search). Choose a chart to see its radar and your local best. Use either stick to move through the options, **A** to select, **X** to cycle laser modes and **B** to go back or pause. Click either stick to recenter.
 
 **Practice** lets you scrub through the song by ear and play from there at 50–150% speed. Pitch follows tempo. Practice runs stay out of local scores.
 

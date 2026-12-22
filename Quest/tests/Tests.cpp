@@ -59,12 +59,12 @@ static void stickNavigation(int hz)
     move(-0.64f);
     require(game.selected == 0,"subthreshold stick cannot move focus");
     for (float y : {-0.7f,-0.62f,-0.72f,-0.46f,-0.9f}) move(y);
-    require(game.selected == 1,"threshold noise counts as one flick");
+    require(game.selected == Game::GetSongsRow,"threshold noise counts as one flick");
     move(1);
     require(game.selected == 0,"vertical reversal is immediate without a neutral frame");
     move(1);
     move(-1);
-    require(game.selected == 1,"rapid reversal resets the repeat delay");
+    require(game.selected == Game::GetSongsRow,"rapid reversal resets the repeat delay");
     in.pointing = true;
     in.cursor = {game.rowX(),game.rowY(0),PanelZ};
     int steps = 0;
@@ -73,12 +73,17 @@ static void stickNavigation(int hz)
         const int before = game.selected;
         move(-1);
         if (before == game.selected) continue;
-        require(game.selected == (before+1)%int(game.choices().size()),"each repeat wraps by one despite pointer motion");
+        constexpr int next[]={5,2,3,4,0,1};
+        require(game.selected == next[before],"each repeat wraps by one despite pointer motion");
         const float elapsed = frame/float(hz);
         require(std::abs(elapsed-(0.38f+steps*0.13f)) <= 1.01f/hz,"time-based hold delay and cadence");
         ++steps;
     }
-    require(steps == 5 && game.selected == 1,"one second hold is refresh-rate independent");
+    require(steps == 5 && game.selected == 0,"one second hold is refresh-rate independent");
+    move(0);
+    move(-1);
+    move(0);
+    move(-1);
     move(0);
     move(-1);
     in.down[Input::A] = true;
@@ -187,8 +192,8 @@ static void menuFeedback(int hz)
     const auto settled = draw(0);
     in.scroll = -1;
     advance(1);
-    const auto focused = draw(1);
-    require(focused != settled && draw(1) == focused,"immediate focus is stable across repeated draws");
+    const auto focused = draw(Game::GetSongsRow);
+    require(focused != settled && draw(Game::GetSongsRow) == focused,"immediate focus is stable across repeated draws");
     in.scroll = 1;
     advance(1);
     draw(0);
@@ -2167,6 +2172,79 @@ static void practiceTests(const Chart& chart,const std::vector<float>& pcm)
             "normal run restores song time and rate");
 }
 
+static void libraryTests(const Chart& elise)
+{
+    const std::string id(64,'a');
+    const auto shortSong=parseChart("title=Short\nt=180.5\no=125\n--\n1000|00|--\n0100|00|--\n--\n",id,5.5f);
+    require(shortSong.notes.size()==2 && std::abs(shortSong.notes[0].start-2.125f)<.001f &&
+            std::abs(shortSong.notes[1].start-2.79f)<.002f,"fractional BPM and audio offset");
+    const auto meter=parseChart("t=90-180\n--\nbeat=3/4\n1000|00|--\n--\nt=180\n0010|00|--\n--\n",id,6);
+    require(meter.notes.size()==2 && meter.notes[1].start==4 && meter.bpmAt(4)==180,
+            "meter and BPM range headers preserve the second downbeat");
+    for (const auto& invalid:{"t=0","t=nan","t=inf","t=2e5","t=123\no=5000"})
+    {
+        bool rejected=false;
+        try { parseChart(std::string(invalid)+"\n--\n1000|00|--\n--\n",id,4); }
+        catch (const std::exception&) { rejected=true; }
+        require(rejected,"invalid timing or note after recording");
+    }
+    Game game(elise);
+    aim(game,Game::GetSongsRow,game.rowX(Game::GetSongsRow));
+    require(game.page==Page::GetSongs,"Get Songs on Home");
+    aim(game,0);
+    require(game.waiting && game.songRequest=="pick","open the document picker");
+    game.scanComplete({shortSong.song},0);
+    require(game.page==Page::GetSongs && !game.waiting,"installed songs available immediately");
+    aim(game,2);
+    require(game.browser.matches.size()==2,"installed chart and default song");
+    aim(game,SongBrowser::Next,game.rowX(SongBrowser::Next));
+    aim(game,SongBrowser::Result,0);
+    require(game.songRequest=="load" && game.songArgument==id,"selected local chart requests audio");
+    game.chooseChart(shortSong);
+    for (std::string name:{"Short","Switchyard","Undertow"})
+    {
+        if (name!="Short")
+        {
+            std::ifstream file(name+".ksh");
+            std::ifstream audio(name+".pcm",std::ios::binary);
+            std::string pcm(std::istreambuf_iterator<char>(audio),{});
+            float duration=CountInDuration+pcm.size()/(2.f*SampleRate);
+            auto chart=parseChart(std::string(std::istreambuf_iterator<char>(file),{}),name,duration);
+            require(chart.notes.back().start>60 && chart.sweeps.size()>20 && chart.notes.size()>100,
+                    "both full-length songs retain notes and lasers past the old boundary");
+            auto samples=prepareTrack(pcm,duration);
+            require(samples.size()==pcm.size()/2+3*SampleRate,"recording keeps its fractional final second");
+            if (name=="Undertow")
+                require(chart.bpmAt(41.99f)==96 && chart.bpmAt(42.01f)==144 && chart.bpmAt(69)==96,
+                        "tempo switches after 16 and 32 measures");
+            else require(chart.bpmAt(2)==174,"fast chart tempo");
+            game.chooseChart(std::move(chart));
+        }
+        require(game.scores.empty() && game.settings.best==0,"fresh local scores per song");
+        step(game);
+        require(game.page==Page::Playing,"selected chart starts");
+        for (int frame=0;frame<90*(game.chart.duration+1) && game.page==Page::Playing;++frame)
+        {
+            float t=frame/90.f;
+            Input input=rest();
+            for (const auto& n:game.chart.notes)
+                if (n.start<=t && t<std::max(n.end,n.start+.03f)) input.down[n.lane]=true;
+            game.update(input,t);
+        }
+        require(game.page==Page::Results && game.scores.size()==1 && game.scores.back().chartId==game.chart.id &&
+                game.score.perfect>0 && game.time>=game.chart.duration,"play through last sample and save score");
+    }
+    game.chooseChart(shortSong);
+    require(game.scores.size()==1 && game.scores.front().chartId==id && game.settings.best>0,
+            "returning to a chart restores its best");
+    std::stringstream scores;
+    game.scores.front().write(scores);
+    Game restored(elise);
+    restored.loadScores(scores);
+    restored.chooseChart(shortSong);
+    require(restored.scores.size()==1 && restored.settings.best==game.settings.best,"saved chart score survives restart");
+}
+
 int main()
 {
     std::ifstream song("Elise.ksh");
@@ -2178,6 +2256,7 @@ int main()
         menuFeedback(hz);
         centerTests(chart,hz);
     }
+    libraryTests(chart);
     menuComfortTests(chart);
     menuSounds(chart);
     cabinetTests(chart);
@@ -2209,9 +2288,9 @@ int main()
             return s.hand == h && s.to != s.from;
         }),"both lasers move");
     bool rejected = false;
-    try { parseChart("t=120\n--\n0000|20|--\nt=180\n--\n","invalid"); }
+    try { parseChart("t=120\n--\n0000|00|--\n--\n","invalid",6); }
     catch (const std::runtime_error&) { rejected = true; }
-    require(rejected,"truncated song");
+    require(rejected,"song with no playable notes");
     Rotation neutral{0.6f,0,0,0.8f};
     require(std::abs(twist(neutral,neutral*roll(2),40,3)) < 0.001f,"dead zone");
     require(std::abs(twist(neutral,neutral*roll(-21.5f),40,3)+0.5f) < 0.001f,"local twist");

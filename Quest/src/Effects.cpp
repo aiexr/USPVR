@@ -15,7 +15,7 @@ struct EffectRack::Processors
     LimiterDSP limiter{SampleRate};
     const AudioEffect& filter = AudioEffect::GetDefault(EffectType::PeakingFilter);
     int division = 0, rate = 100;
-    float last = 0;
+    float last = 0, beat = Beat;
 
     Processors()
     {
@@ -30,6 +30,7 @@ EffectRack::~EffectRack() = default;
 
 void EffectRack::set(Effects settings)
 {
+    beat.store(settings.beat);
     gate.store(settings.gate);
     crush.store(settings.crush);
     laser.store(settings.laser);
@@ -39,8 +40,10 @@ void EffectRack::process(float* stereo, int frames, int rate)
 {
     auto& p = *dsp;
     int division = gate.load();
-    if (division && (p.division != division || p.rate != rate))
-        p.gate.SetLength(4000.0 * Beat / division * 100 / rate);
+    const float seconds=beat.load();
+    if (division && (p.division != division || p.rate != rate || p.beat != seconds))
+        p.gate.SetLength(4000.0 * seconds / division * 100 / rate);
+    p.beat=seconds;
     p.rate = rate;
     p.division = division;
     if (division) p.gate.Process(stereo, frames);

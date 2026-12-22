@@ -3,7 +3,7 @@
 #include <Scoring.hpp>
 #include <Gauge.hpp>
 #include <stdexcept>
-#include <cstdlib>
+#include <cctype>
 
 namespace vr
 {
@@ -20,7 +20,7 @@ static std::shared_ptr<Beatmap> readMap(const std::string& source, int bars)
         bytes.insert(bytes.end(),row.begin(),row.end());
         bytes.push_back('\r');
         bytes.push_back('\n');
-        if (row == "--" && ++separators == bars+1) break;
+        if (row == "--") ++separators;
     }
     auto map = std::make_shared<Beatmap>();
     MemoryReader reader(bytes);
@@ -29,13 +29,149 @@ static std::shared_ptr<Beatmap> readMap(const std::string& source, int bars)
     return map;
 }
 
-Chart parseChart(const std::string& source, const std::string& id)
+// Imported audio starts after our four clicks. Offset the chart once, before
+// USC builds timing points, so playback, practice, lasers and scoring agree.
+static std::string importKsh(const std::string& source,int& bars)
+{
+    if (source.size()>3*1024*1024 || source.find('\0')!=std::string::npos)
+        throw std::runtime_error("Invalid KSH size");
+    std::istringstream in(source);
+    std::string header,body,line;
+    int offset=0, rows=0, count=0;
+    // USC advances by an integer number of ticks per KSH row. Reject a
+    // subdivision it cannot represent instead of silently drifting off beat.
+    int ticks=960;
+    double bpm=0, measureMs=0, elapsedMs=0;
+    auto finishMeasure=[&] {
+        if (!rows || ticks%rows) throw std::runtime_error("Unsupported KSH subdivision");
+        elapsedMs+=measureMs/rows;
+        if (elapsedMs>3600000) throw std::runtime_error("KSH timing exceeds range");
+        rows=0;
+        measureMs=0;
+    };
+    bars=-1;
+    bool tempo=false;
+    auto number=[](const std::string& value, double low, double high) {
+        size_t used=0;
+        const double n=std::stod(value,&used);
+        if (used!=value.size() || value.find_first_not_of("0123456789.-")!=std::string::npos || !std::isfinite(n) || n<low || n>high)
+            throw std::runtime_error("Invalid timing value");
+        return n;
+    };
+    while (std::getline(in,line))
+    {
+        if (line.size()>4096) throw std::runtime_error("KSH line too long");
+        line.erase(line.find_last_not_of(" \r\t")+1);
+        line.erase(0,line.find_first_not_of(" \t"));
+        if (line.empty() || line.compare(0,2,"//")==0 || line[0]==';' || line[0]=='#') continue;
+        if (line=="--")
+        {
+            if (bars>=0) finishMeasure();
+            if (++bars>4096) throw std::runtime_error("Invalid KSH measure");
+            body+="--\n";
+            continue;
+        }
+        const auto split=line.find('=');
+        if (split==std::string::npos)
+        {
+            if (bars<0 || line.size()<10 || line[4]!='|' || line[7]!='|' ||
+                line.find_first_not_of("012")<4 || ++rows>1920 || ++count>60000)
+                throw std::runtime_error("Invalid KSH notes");
+            if (!tempo || !std::isalnum(static_cast<unsigned char>(line[5])) ||
+                !std::isalnum(static_cast<unsigned char>(line[6]))) throw std::runtime_error("Invalid FX or tempo");
+            measureMs+=ticks*250.0/bpm;
+            for (int i : {8,9})
+                if (std::string_view("-:0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmno").find(line[i])==std::string_view::npos)
+                    throw std::runtime_error("Invalid laser");
+            body+=line.substr(0,10)+"\n";
+            continue;
+        }
+        const auto key=line.substr(0,split), value=line.substr(split+1);
+        if (key=="t")
+        {
+            const auto first=value.substr(0,bars<0 ? value.find('-') : std::string::npos);
+            bpm=number(first,1,10000);
+            line="t="+first;
+            if (bars<0) tempo=true;
+        }
+        else if (bars<0)
+        {
+            if (key=="o") { offset=int(number(value,-20000,60000)); continue; }
+            if (key=="level") number(value,0,99);
+            else if (key=="title" || key=="artist") line=line.substr(0,128);
+            else if (key!="title" && key!="artist" && key!="difficulty") continue;
+        }
+        else if (key=="beat")
+        {
+            auto slash=value.find('/');
+            if (slash==std::string::npos || value.find_first_not_of("0123456789/")!=std::string::npos) throw std::runtime_error("Invalid meter");
+            const int numerator=int(number(value.substr(0,slash),1,64));
+            const int denominator=int(number(value.substr(slash+1),1,64));
+            if (rows || 960*numerator%denominator) throw std::runtime_error("Unsupported meter");
+            ticks=960*numerator/denominator;
+        }
+        else if (key=="laserrange_l" || key=="laserrange_r") { if (value!="2x") continue; }
+        else if (key=="fx-l" || key=="fx-r")
+        {
+            if (value!="Gate" && value!="BitCrusher") continue;
+        }
+        else continue; // No custom effect definitions, file references or camera scripts.
+        (bars<0 ? header : body)+=line+"\n";
+    }
+    if (rows) { finishMeasure(); ++bars; body+="--\n"; }
+    if (!tempo || bars<1 || count<1) throw std::runtime_error("Empty chart");
+    return header+"o="+std::to_string(offset+int(CountInDuration*1000))+"\n"+body;
+}
+
+float Chart::beatAt(float time) const
+{
+    if (tempos.empty()) return Beat;
+    auto it=std::upper_bound(tempos.begin(),tempos.end(),time,[](float t,const Tempo& p){return t<p.start;});
+    return (it==tempos.begin() ? tempos.front() : *std::prev(it)).beat;
+}
+
+Chart parseChart(const std::string& source, const std::string& id, float importedDuration)
 {
     Chart chart;
     chart.id = id;
-    chart.full = readMap(source,Chart::FullBars);
+    if (importedDuration)
+    {
+        if (!(importedDuration>=3 && importedDuration<=602)) throw std::runtime_error("Invalid song duration");
+        int bars;
+        const auto normalized=importKsh(source,bars);
+        chart.full=readMap(normalized,bars);
+        chart.duration=importedDuration;
+    }
+    else
+    {
+        // The tutorial and Elise include their lead-in as an empty first bar.
+        std::istringstream input(source);
+        int bars=-1;
+        for (std::string line;std::getline(input,line);)
+            if (line=="--" || line=="--\r") ++bars;
+        if (bars<1 || bars>4096) throw std::runtime_error("Invalid measure count");
+        chart.full=readMap(source,bars);
+        chart.duration=bars*float(chart.full->GetTimingPoints().front().GetBarDuration()*.001);
+    }
+    for (const auto& point:chart.full->GetTimingPoints())
+    {
+        const float beat=point.beatDuration*.001;
+        if (!std::isfinite(beat) || beat<=0) throw std::runtime_error("Invalid tempo");
+        chart.tempos.push_back({point.time*.001f,beat});
+    }
+    for (size_t i=0;i<chart.tempos.size();++i)
+    {
+        const auto& tempo=chart.tempos[i];
+        const float until=i+1<chart.tempos.size() ? std::min(chart.duration,chart.tempos[i+1].start) : chart.duration;
+        for (double t=tempo.start;t<until-.0005;t+=tempo.beat)
+            if (t>=0) chart.grid.push_back(t);
+    }
     const auto& info = chart.full->GetMapSettings();
-    chart.song = {info.title.c_str(),info.artist.c_str(),info.level,std::atoi(info.bpm.c_str())};
+    chart.song = {info.title.c_str(),info.artist.c_str(),info.level,chart.bpmAt(0),0,0,0,id,{}};
+    // The current glyph atlas contains printable ASCII. Keep charts with
+    // non-Latin titles distinguishable until we have a Unicode atlas.
+    if (chart.song.title.find_first_of("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")==std::string::npos)
+        chart.song.title="Chart "+id.substr(0,8);
     for (const auto& state : chart.full->GetObjectStates())
     {
         const MultiObjectState* obj = *state;
@@ -51,6 +187,17 @@ Chart parseChart(const std::string& source, const std::string& id)
                                     laser.points[0]*2-1,laser.points[1]*2-1});
         }
     }
+    if (importedDuration)
+    {
+        if ((chart.notes.empty() && chart.sweeps.empty()) || chart.notes.size()+chart.sweeps.size()>30000)
+            throw std::runtime_error("Unsupported note count");
+        for (auto& note : chart.notes)
+            if (note.lane<0 || note.lane>5 || note.start<0 || note.end<note.start || note.end>chart.duration+.001f)
+                throw std::runtime_error("Note outside audio");
+        for (auto& laser : chart.sweeps)
+            if (laser.hand<0 || laser.hand>1 || laser.start<0 || laser.end<laser.start || laser.end>chart.duration+.001f)
+                throw std::runtime_error("Laser outside audio");
+    }
     // Compute once, in chart time. Chords count each BT/FX start in the group.
     const float seconds = chart.duration-CountInDuration;
     size_t first = 0, peak = 0, oneHand = 0, handTrip = 0;
@@ -63,7 +210,7 @@ Chart parseChart(const std::string& source, const std::string& id)
         const auto& n = chart.notes[i];
         while (chart.notes[first].start <= n.start-1.f) ++first;
         peak = std::max(peak,i-first+1);
-        if (n.start-last[n.lane] <= Beat/2) ++tricky;
+        if (n.start-last[n.lane] <= chart.beatAt(n.start)*.5f) ++tricky;
         last[n.lane] = n.start;
         // A button on the occupied side requires a reach across the deck.
         unsigned mask = 0;
@@ -161,8 +308,9 @@ public:
     }
 };
 
-Game::Game(Chart song) : chart(std::move(song)) {}
+Game::Game(Chart song) : chart(std::move(song)), bundled(chart) {}
 Game::~Game() = default;
+void Game::releaseSession() { session.reset(); }
 
 void Game::start()
 {
@@ -314,6 +462,7 @@ void Game::tick()
         onPath[h] = held;
     }
     effects = {};
+    effects.beat = activeChart().beatAt(time);
     effects.laser = usc.GetLaserActive() ? usc.GetLaserOutput() : 0;
     if (usc.GetFXActive())
     {

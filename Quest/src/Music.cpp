@@ -94,8 +94,8 @@ int Transport::render(float* stereo, int frames, const std::vector<float>& music
 std::vector<float> prepareTrack(const std::string& pcm, float duration)
 {
     constexpr int beat = SampleRate * Beat, intro = CountInBeats * beat;
-    const int frames = int(duration * SampleRate);
-    if (frames <= intro || pcm.size() != size_t(frames-intro)*2)
+    const int frames = intro + int(pcm.size()/2);
+    if (frames <= intro || pcm.size()%2 || std::abs(duration*SampleRate-frames)>2)
         throw std::runtime_error("Chart and audio lengths differ");
     std::vector<float> samples(frames+SampleRate); // silence for late timing offsets
     for (int b = 0; b < CountInBeats; ++b)

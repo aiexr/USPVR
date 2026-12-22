@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="dev.uscvr.rhythm" android:versionCode="15" android:versionName="0.6.2">
+    package="dev.uscvr.rhythm" android:versionCode="16" android:versionName="0.7.0">
     <uses-sdk android:minSdkVersion="32" android:targetSdkVersion="34" />
     <uses-feature android:name="android.hardware.vr.headtracking" android:version="1" android:required="true" />
     <uses-feature android:glEsVersion="0x00030000" android:required="true" />
@@ -12,10 +12,10 @@
         <intent><action android:name="org.khronos.openxr.OpenXRRuntimeService" /></intent>
         <intent><action android:name="org.khronos.openxr.OpenXRApiLayerService" /></intent>
     </queries>
-    <application android:label="@string/app_name" android:icon="@drawable/launcher" android:hasCode="false" android:allowBackup="false"
+    <application android:label="@string/app_name" android:icon="@drawable/launcher" android:hasCode="true" android:usesCleartextTraffic="false" android:allowBackup="false"
         android:extractNativeLibs="true" android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
         <meta-data android:name="com.oculus.supportedDevices" android:value="quest2|questpro|quest3|quest3s" />
-        <activity android:name="android.app.NativeActivity" android:exported="true"
+        <activity android:name=".SongActivity" android:exported="true"
             android:launchMode="singleTask" android:screenOrientation="landscape"
             android:excludeFromRecents="true" android:resizeableActivity="false"
             android:configChanges="orientation|keyboardHidden|screenSize|screenLayout|uiMode|density">

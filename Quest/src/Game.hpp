@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <cmath>
 #include <iosfwd>
 #include <iterator>
 #include <map>
@@ -54,9 +55,13 @@ struct Chart
 {
     std::string id;
     SongInfo song;
-    static constexpr int FullBars = 25;
+    struct Tempo { float start, beat; };
+    std::vector<Tempo> tempos;
+    std::vector<float> grid;
+    float beatAt(float time) const;
+    int bpmAt(float time) const { return std::lround(60.f/beatAt(time)); }
     std::shared_ptr<Beatmap> full;
-    float duration = FullBars * 4 * Beat;
+    float duration = 0;
     // Notes, peak, tsumami, one-hand, hand-trip and tricky estimates.
     std::array<float,6> radar{};
     std::vector<Note> notes;
@@ -74,7 +79,7 @@ struct Transport
     int render(float* stereo, int frames, const std::vector<float>& music);
 };
 
-Chart parseChart(const std::string& ksh, const std::string& id);
+Chart parseChart(const std::string& ksh, const std::string& id, float importedDuration=0);
 std::vector<float> prepareTrack(const std::string& pcm, float duration);
 
 // Menus are authored in panel-local metres. The gameplay HUD and strike
@@ -140,7 +145,7 @@ private:
     size_t cursor = 0;
 };
 
-enum class Page { Home, Scores, Settings, Ready, Playing, Paused, Results, Quit, Timing, Metronome, Comfort, Cabinet, Controller, Speed, Practice, Browser };
+enum class Page { Home, Scores, Settings, Ready, Playing, Paused, Results, Quit, Timing, Metronome, Comfort, Cabinet, Controller, Speed, Practice, Browser, GetSongs };
 // Existing mode numbers are stored in Quest settings.
 enum class Mode { Wrist, Dial, Arc, Point, Knob };
 constexpr const char* ModeNames[] = {"Wrist", "Dial", "Arc", "Point", "Knob"};
@@ -223,13 +228,14 @@ struct LocalScore
     Mode mode;
     int speed, assist, previousBest;
     int rate = 100;
+    std::string chartId = bundledChartId;
     void write(std::ostream& out) const;
 };
 
 struct Effects
 {
     int gate = 0, crush = 0;
-    float laser = 0;
+    float laser = 0, beat = Beat;
 };
 
 class Session;
@@ -264,7 +270,7 @@ public:
     int practiceStart = 0, practiceRate = 100;
     unsigned runId = 0;
     static constexpr float SeekWidth = 1.44f;
-    int lastStart() const { return int(chart.duration-CountInDuration)-1; }
+    int lastStart() const { return std::max(0,int(std::ceil(chart.duration-CountInDuration))-1); }
     int countInStart() const { return practice ? practiceStart : 0; }
     float firstObjectTime() const { return practice ? practiceStart+CountInDuration : 0.f; }
     int playbackRate() const { return practice ? practiceRate : 100; }
@@ -306,7 +312,13 @@ public:
     bool customSpeed() const { return mapSpeeds.count(activeChart().id); }
     int noteSpeed() const;
     float ahead() const { return 1.65f * 100 / (page == Page::Speed ? previewSpeed : noteSpeed()); }
-    static constexpr int ArcadeRow = 4;
+    static constexpr int ArcadeRow = 4, GetSongsRow = 5;
+    std::vector<SongInfo> installed, included;
+    std::string songRequest, songArgument, songStatus;
+    bool waiting = false;
+    void chooseChart(Chart next);
+    void scanComplete(std::vector<SongInfo> songs,int skipped);
+    void songError(const std::string& description);
     enum ChartRow { PlayRow, FirstLaser, BackRow = FirstLaser+ModeCount, PracticeRow, ScoresRow, SearchRow };
     SongBrowser browser;
     static constexpr float HomeLogoX = -0.42f;
@@ -343,6 +355,12 @@ private:
     void recenter();
     void track();
     std::map<std::string,int> mapSpeeds;
+    std::map<std::string,std::vector<LocalScore>> history;
+    int bundledBest = 0;
+    Page libraryReturn=Page::Ready;
+    Chart bundled;
+    void request(const std::string& op,const std::string& arg={});
+    void openLibrary();
     Page speedReturn = Page::Playing;
     bool useButtons = false, useLasers = false, binding = false;
     Gamepad previousPad;
@@ -373,6 +391,7 @@ private:
     void start();
     void tick();
     void trace(int hand, float& knob);
+    void releaseSession();
     std::unique_ptr<Session> session;
 };
 }

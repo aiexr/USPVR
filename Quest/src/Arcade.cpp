@@ -304,16 +304,16 @@ void Scene::monitor(const Game& game)
     {
         // Song strip, speed and score sit above the vanishing point.
         bezel(0,1.216f,1.475f,0.203f,0.045f,0x2b3033,0x86bbd1);
-        cover(-0.621f,1.217f,0.176f);
-        menuText(-0.484f,1.25f,0.064f,"Elise",white,0.35f,0);
-        menuText(0.65f,1.25f,0.043f,game.practice ? "Practice "+std::to_string(game.practiceRate)+"%" : "Beethoven",0xa9c9df,0.69f,1);
+        cover(-0.621f,1.217f,0.176f,game.activeChart().song);
+        menuText(-0.484f,1.25f,0.064f,game.activeChart().song.title,white,0.35f,0);
+        menuText(0.65f,1.25f,0.043f,game.practice ? "Practice "+std::to_string(game.practiceRate)+"%" : game.activeChart().song.artist,0xa9c9df,0.69f,1);
         const float progress = std::clamp(game.time/game.activeChart().duration,0.f,1.f);
         rect(0.081f,1.164f,1.14f,0.018f,dark);
         if (progress>0) rect(-0.489f+progress*0.57f,1.164f,1.14f*progress,0.018f,blue);
 
         bezel(-0.499f,0.951f,0.471f,0.185f,0.032f,0x2b3033,0x86bbd1);
         menuText(-0.679f,0.989f,0.041f,"BPM",white,0.156f,0);
-        menuText(-0.315f,0.989f,0.046f,std::to_string(120*game.playbackRate()/100),blue,0.17f,1);
+        menuText(-0.315f,0.989f,0.046f,std::to_string(game.activeChart().bpmAt(game.time)*game.playbackRate()/100),blue,0.17f,1);
         menuText(-0.688f,0.913f,0.039f,"SPEED",white,0.169f,0);
         menuText(-0.304f,0.913f,0.043f,std::to_string(game.noteSpeed())+"%",blue,0.174f,1);
         bezel(0.385f,0.935f,0.697f,0.171f,0.042f,0x2b3033,white);

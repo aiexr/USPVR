@@ -17,7 +17,7 @@ if(ANDROID)
         INTERFACE_INCLUDE_DIRECTORIES "${XR_DIR}/prefab/modules/headers/include")
     add_library(uscvr SHARED src/Android.cpp src/Renderer.cpp src/Audio.cpp
         "${glue}/android_native_app_glue.c")
-    target_include_directories(uscvr PRIVATE "${glue}")
+    target_include_directories(uscvr PRIVATE "${glue}" ../third_party/nlohmann_json)
     target_compile_options(uscvr PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
     target_link_libraries(uscvr PRIVATE rhythm openxr_loader android log EGL GLESv3 aaudio)
 else()

@@ -10,6 +10,7 @@ struct SongInfo
     std::string title, artist;
     int level = 0, bpm = 0;
     int plays = 0, clears = 0, best = 0;
+    std::string id, levels;
 };
 
 // The keyboard and pointer use the same key bounds. Rebuild only on input,

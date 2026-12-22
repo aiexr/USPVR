@@ -8,6 +8,8 @@
 #include <cstdio>
 #include <fstream>
 #include <memory>
+#include <future>
+#include <json.hpp>
 #include <stdexcept>
 
 namespace vr
@@ -185,6 +187,98 @@ class App
     Audio audio;
     std::string config;
 
+    JNIEnv* env;
+    ANativeActivity* activity;
+    jmethodID request, poll;
+    using Loaded = std::pair<Chart,std::vector<float>>;
+    std::future<Loaded> loading;
+
+    static Loaded prepareSong(std::string id,std::string ksh,std::string pcm)
+    {
+        float duration=CountInDuration+pcm.size()/(2.f*SampleRate);
+        auto song=parseChart(ksh,id,duration);
+        return {std::move(song),prepareTrack(pcm,duration)};
+    }
+
+    void updateSongs()
+    {
+        if (!game.waiting) return;
+        try
+        {
+            if (loading.valid())
+            {
+                if (loading.wait_for(std::chrono::seconds(0))!=std::future_status::ready) return;
+                auto result=loading.get();
+                audio.replaceTrack(std::move(result.second));
+                game.chooseChart(std::move(result.first));
+                return;
+            }
+            if (!game.songRequest.empty())
+            {
+                auto op=std::exchange(game.songRequest,{});
+                const auto& arg=game.songArgument;
+                if (op=="load" && (arg=="Switchyard" || arg=="Undertow"))
+                {
+                    loading=std::async(std::launch::async,[assets=activity->assetManager,id=arg]{
+                        return prepareSong(id,loadAsset(assets,(id+".ksh").c_str()),loadAsset(assets,(id+".pcm").c_str()));
+                    });
+                    return;
+                }
+                auto command=env->NewStringUTF(op.c_str());
+                auto argument=env->NewStringUTF(arg.c_str());
+                env->CallVoidMethod(activity->clazz,request,command,argument);
+                env->DeleteLocalRef(command);
+                env->DeleteLocalRef(argument);
+                if (env->ExceptionCheck()) throw std::runtime_error("Song request failed");
+                return;
+            }
+            auto data=static_cast<jbyteArray>(env->CallObjectMethod(activity->clazz,poll));
+            if (env->ExceptionCheck()) throw std::runtime_error("Song response failed");
+            if (!data) return;
+            std::string bytes(env->GetArrayLength(data),'\0');
+            env->GetByteArrayRegion(data,0,bytes.size(),reinterpret_cast<jbyte*>(bytes.data()));
+            env->DeleteLocalRef(data);
+            if (env->ExceptionCheck()) throw std::runtime_error("Song data failed");
+            auto reply=nlohmann::json::parse(bytes);
+            if (reply.count("error")) game.songError(reply.at("error").get<std::string>());
+            else if (reply.count("loaded"))
+            {
+                const auto path=reply.at("cache").get<std::string>()+"/selected.";
+                const auto id=reply.at("loaded").get<std::string>();
+                loading=std::async(std::launch::async,[id,path] {
+                    auto read=[](const std::string& file) {
+                        std::ifstream input(file,std::ios::binary);
+                        if (!input) throw std::runtime_error("Audio cache unavailable");
+                        std::remove(file.c_str());
+                        return std::string(std::istreambuf_iterator<char>(input),{});
+                    };
+                    return prepareSong(id,read(path+"ksh"),read(path+"pcm"));
+                });
+            }
+            else
+            {
+                std::vector<SongInfo> songs;
+                for (const auto& item:reply.at("local"))
+                {
+                    SongInfo song;
+                    song.id=item.at("id").get<std::string>();
+                    song.title=item.at("title").get<std::string>();
+                    song.artist=item.at("artist").get<std::string>();
+                    song.level=item.value("level",0);
+                    song.bpm=item.value("bpm",0);
+                    song.levels=item.value("levels",std::string{});
+                    songs.push_back(std::move(song));
+                }
+                game.scanComplete(std::move(songs),reply.value("skipped",0));
+            }
+        }
+        catch (const std::exception&)
+        {
+            if (env->ExceptionCheck()) env->ExceptionClear();
+            game.songError("Could not load song. Check chart and audio.");
+        }
+    }
+
     void pause()
     {
         audio.pause();
@@ -247,6 +341,7 @@ class App
         const auto seconds = playing ? audio.seconds() : std::optional<float>{0.f};
         if (seconds) game.update(next,*seconds);
         else game.suspend();
+        updateSongs();
         if (game.page == Page::Practice)
         {
             if (page != game.page || seek != game.practiceStart || rate != game.practiceRate ||
@@ -324,11 +419,20 @@ class App
     }
 
 public:
-    explicit App(ANativeActivity* activity) :
+    App(ANativeActivity* activity,JNIEnv* env) :
         game(parseChart(loadAsset(activity->assetManager,"Elise.ksh"),bundledChartId)),
         audio(prepareTrack(loadAsset(activity->assetManager,"Elise.pcm"),game.chart.duration)),
-        config(std::string(activity->internalDataPath) + "/settings-elise")
+        config(std::string(activity->internalDataPath) + "/settings-elise"),env(env),activity(activity)
     {
+        auto cls=env->GetObjectClass(activity->clazz);
+        request=env->GetMethodID(cls,"requestSongs","(Ljava/lang/String;Ljava/lang/String;)V");
+        poll=env->GetMethodID(cls,"pollSongs","()[B");
+        env->DeleteLocalRef(cls);
+        if (!request || !poll) throw std::runtime_error("Missing song service");
+        game.included={{"Switchyard","USP VR",10,174,0,0,0,"Switchyard",{}},
+                       {"Undertow","USP VR",7,96,0,0,0,"Undertow",{}}};
+        game.songRequest="scan";
+        game.waiting=true;
         std::ifstream stored(config);
         // Migrate calibration without overwriting the old song's local bests.
         if (!stored) stored.open(std::string(activity->internalDataPath)+"/settings");
@@ -429,7 +533,7 @@ void android_main(android_app* app)
     activity->vm->AttachCurrentThread(&env,nullptr);
     try
     {
-        vr::App game(activity);
+        vr::App game(activity,env);
         game.run(app);
     }
     catch (const std::exception& e)

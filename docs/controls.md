@@ -16,15 +16,27 @@ Reverse the stick to change direction immediately. Let it return to center after
 
 <img src="images/songs.png" width="680" alt="Song select showing the chart radar and local scores">
 
+## Add songs
+
+Open **Get Songs** between **Play** and **Tutorial**. Use music and charts you have permission to play.
+
+- **Import files** opens the system picker if one is installed. Select one ZIP, or select the KSH and its matching audio together. Keep the original folder structure inside a ZIP. Multiple difficulties can share one audio file.
+- **Scan folder** finds unpacked songs under `/sdcard/Android/data/dev.uscvr.rhythm/files/songs/`. Launch the app once first. For example, run `adb push "My Song" /sdcard/Android/data/dev.uscvr.rhythm/files/songs/` on your computer. The app scans this folder on startup too.
+- **My songs** opens the same library as **Play**. Keep a backup outside the app before uninstalling.
+
+Use UTF-8 or Windows-31J KSH and a relative `m=` filename. Only the first audio entry is played. Try Ogg Vorbis or 16-bit WAV. Other audio depends on the headset decoder. Each chart can be up to 2 MiB and its audio up to 96 MiB and ten minutes. ZIPs can expand to 192 MiB. Local scores and speed overrides follow the chart file’s contents, so editing a chart starts a new record.
+
+BT, FX, holds, lasers, offsets, tempo changes and measure signatures are supported. Custom effect definitions, camera commands, stops and jacket files are ignored. The current font shows ASCII. Titles without Latin letters or digits get a short chart ID.
+
 ## Song search
 
-Select the magnifying glass beside the title, or flick up from **Play** and press **A**. Point and pull the right trigger to type, or move between keys with the stick and press **A**. The keyboard searches title and artist as you type. Use **#+=** for symbols.
+Choose **Play** from Home or select the magnifying glass beside a chart title. Point and pull the right trigger to type, or move between keys with the stick and press **A**. The keyboard searches title and artist as you type. Use **#+=** for symbols.
 
 - **All songs** cycles through unplayed, played, cleared and played without a clear.
 - **All levels** cycles through level ranges.
 - **Sort** cycles through title, artist, level, BPM, best score and play count. Select **Ascending** to reverse the order.
 
-Choose the result to return to chart select. **Clear** resets the query and both filters. **B** goes back. This build includes one song, so changing the sort order has no visible effect.
+Use the arrows to browse matches and select a result to open the chart. **Clear** resets the query and both filters. **B** goes back.
 
 <img src="images/search.png" width="680" alt="Searching by title with the in-game keyboard">
 
@@ -94,7 +106,7 @@ To change the default while keeping overrides, use **Settings → Note speed**.
 
 ## Song select
 
-Choose **Play** to open *Elise*. The radar shows local estimates. **Notes** and **Peak** measure average and peak button density. **Tsumami** measures laser time. **One-hand** counts button starts during a single laser, and **Hand-trip** counts those on the laser hand’s side. **Tricky** counts fast repeats and timing changes.
+Choose a chart in **Play**. The radar shows local estimates. **Notes** and **Peak** measure average and peak button density. **Tsumami** measures laser time. **One-hand** counts button starts during a single laser, and **Hand-trip** counts those on the laser hand’s side. **Tricky** counts fast repeats and timing changes.
 
 1. On the song screen, aim at a laser mode and pull the right trigger, or press **X** to cycle through the five modes. The dot marks the active style. The cyan and pink rings follow your controllers.
 2. Try the movements described below. Rest your hands comfortably and select **Play**.

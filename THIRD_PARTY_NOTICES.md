@@ -25,4 +25,7 @@ The source archive includes the unmodified fonts. The APK includes a generated g
 
 The edit in `Quest/Elise.pcm` excerpts and retimes the piano, rearranges phrases and adds percussion, bass, synths and delay. The project supplies its own KSH chart, tutorial, jacket, launcher icon and effects. No external chart packs or desktop skins ship in the Quest build.
 
+*Switchyard* and *Undertow* are original USP VR tracks. [The composition script](Quest/compose.py) synthesizes their audio and writes the KSH charts. They use no external recordings, samples or charts. The APK includes the rendered PCM and KSH files. NumPy is only used to regenerate them during development.
+
+
 Project and product names belong to their respective owners. This is an independent project.

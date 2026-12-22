@@ -62,7 +62,7 @@ private:
     void plate(float x, float y, float w, float h, float cut, unsigned color);
     void bezel(float x, float y, float w, float h, float cut, unsigned fill, unsigned trim);
     void vents(float x, float y, int count, unsigned color);
-    void cover(float cx, float cy, float width);
+    void cover(float cx, float cy, float width, const SongInfo& song);
     void medal(const Score& score, float x, float y, float radius, float age);
     void results(const Game& game);
     void marquee(float x, float y, float width, std::string_view label);

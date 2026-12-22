@@ -89,7 +89,9 @@ void Settings::load(std::istream& in)
 
 void Game::saveSettings(std::ostream& out) const
 {
-    settings.save(out);
+    auto saved=settings;
+    if (chart.id!=bundledChartId) saved.best=bundledBest;
+    saved.save(out);
     for (const auto& [id,speed] : mapSpeeds) out << id << ' ' << speed << '\n';
 }
 
@@ -119,7 +121,7 @@ int Game::noteSpeed() const
 // Append one complete play per line. A bad row must not hide later scores.
 void LocalScore::write(std::ostream& out) const
 {
-    out << bundledChartId << ' ' << 1 << ' ' << result.points << ' ' << result.grade << ' '
+    out << chartId << ' ' << 1 << ' ' << result.points << ' ' << result.grade << ' '
         << result.clear << ' ' << result.gauge << ' ' << result.maxCombo << ' '
         << result.perfect << ' ' << result.good << ' ' << result.miss << ' '
         << int(mode) << ' ' << speed << ' ' << assist << ' ' << previousBest << ' ' << result.super << ' ' << rate;
@@ -141,6 +143,7 @@ void Game::record(const LocalScore& play)
 
 void Game::loadScores(std::istream& in)
 {
+    history.clear();
     scores = {};
     topPlay = clears = 0;
     std::string row;
@@ -154,7 +157,8 @@ void Game::loadScores(std::istream& in)
         bool mix;
         if (!(line >> song >> mix >> r.points >> r.grade >> r.clear >> r.gauge >> r.maxCombo
                    >> r.perfect >> r.good >> r.miss >> mode >> entry.speed >> entry.assist >> entry.previousBest)) continue;
-        if (song != bundledChartId || !mix || entry.previousBest < 0 || entry.previousBest > 10000000 || mode < 0 || mode >= ModeCount ||
+        const bool custom=song.size()==64 && song.find_first_not_of("0123456789abcdef")==std::string::npos;
+        if ((song != bundledChartId && song!="Switchyard" && song!="Undertow" && !custom) || !mix || entry.previousBest < 0 || entry.previousBest > 10000000 || mode < 0 || mode >= ModeCount ||
             r.points < 0 || r.points > 10000000 || r.grade.size() > 5 ||
             !(r.gauge >= 0 && r.gauge <= 1) || r.maxCombo < 0 || r.perfect < 0 ||
             r.good < 0 || r.miss < 0 || entry.speed < 50 || entry.speed > 250 ||
@@ -175,8 +179,89 @@ void Game::loadScores(std::istream& in)
                  s.earlyNear < 0 || s.earlyNear > r.good ||
                  s.earlyError < 0 || s.earlyError > r.chipError()) continue;
         entry.mode = Mode(mode);
-        record(entry);
+        entry.chartId=song;
+        if (song==chart.id) record(entry);
+        else history[song].push_back(entry);
     }
+}
+
+void Game::request(const std::string& op,const std::string& arg)
+{
+    songRequest=op;
+    songArgument=arg;
+    waiting=true;
+    songStatus=op=="load" ? "Loading chart and audio..." : op=="pick" ? "Choose files on Quest" :
+               "Scanning...";
+}
+
+void Game::songError(const std::string& description)
+{
+    waiting=false;
+    songStatus=description;
+}
+
+void Game::scanComplete(std::vector<SongInfo> songs,int skipped)
+{
+    installed=std::move(songs);
+    waiting=false;
+    songStatus=std::to_string(installed.size())+" custom charts";
+    if (skipped) songStatus+="   /   "+std::to_string(skipped)+" skipped";
+    if (page==Page::Home) songStatus.clear();
+    if (page==Page::Browser) openLibrary();
+}
+
+void Game::chooseChart(Chart next)
+{
+    if (next.id!=chart.id)
+    {
+        if (chart.id==bundledChartId) bundledBest=settings.best;
+        history[chart.id]=std::move(scores);
+        releaseSession();
+        chart=std::move(next);
+        scores=std::move(history[chart.id]);
+        topPlay=clears=practiceStart=0;
+        settings.best=chart.id==bundledChartId ? bundledBest : 0;
+        for (int i=0;i<int(scores.size());++i)
+        {
+            if (scores[i].result.points>=scores[topPlay].result.points) topPlay=i;
+            clears+=scores[i].result.clear;
+            settings.best=std::max(settings.best,scores[i].result.points);
+        }
+    }
+    waiting=false;
+    songStatus.clear();
+    show(Page::Ready);
+}
+
+void Game::openLibrary()
+{
+    if (!waiting) songStatus.clear();
+    std::vector<SongInfo> songs=installed;
+    songs.insert(songs.end(),included.begin(),included.end());
+    songs.push_back(bundled.song);
+    for (auto& song:songs)
+    {
+        if (song.id==chart.id)
+        {
+            song.best=settings.best;
+            song.plays=int(scores.size());
+            song.clears=clears;
+        }
+        else
+        {
+            if (song.id==bundledChartId) song.best=bundledBest;
+            auto it=history.find(song.id);
+            if (it==history.end()) continue;
+            for (const auto& play:it->second)
+            {
+                ++song.plays;
+                song.clears+=play.result.clear;
+                song.best=std::max(song.best,play.result.points);
+            }
+        }
+    }
+    browser.open(std::move(songs));
+    selected=browser.matches.empty() ? SongBrowser::Clear : SongBrowser::Result;
 }
 
 void TimingExercise::tap()
@@ -398,7 +483,8 @@ std::vector<std::string> Game::choices() const
         for (const auto& key : browser.keys) labels.push_back(key.label);
         return labels;
     }
-    case Page::Home: return {"Play", "Tutorial", "Settings", "Quit", "Arcade"};
+    case Page::Home: return {"Play", "Tutorial", "Settings", "Quit", "Arcade", "Get Songs"};
+    case Page::GetSongs: return {"Import files", "Scan folder", "My songs", "Back"};
     case Page::Scores: return {"Newer", "Older", "Back"};
     case Page::Settings:
     {
@@ -475,8 +561,12 @@ float Game::rowWidth(int index) const
 float Game::rowY(int index) const
 {
     if (page == Page::Browser) return browser.keys[index].y;
-    if (page == Page::Home && index == ArcadeRow) return -0.319f;
-    if (page == Page::Home) return index==0 ? 0.325f : 0.262f-index*0.193f;
+    if (page == Page::Home)
+    {
+        constexpr float positions[]={0.417f,0.016f,-0.167f,-0.35f,-0.319f,0.199f};
+        return positions[index];
+    }
+    if (page == Page::GetSongs) return .255f-index*.17f;
     float top = 0.15f;
     if (page == Page::Practice) return index == 0 ? 0.172f : index == 1 ? -0.15f : -0.456f;
     if (page == Page::Settings) return 0.300f - index*0.102f;
@@ -609,17 +699,14 @@ void Game::show(Page next)
     {
         if (tutorial) { selected = 1; tutorial = false; }
         if (page == Page::Settings) selected = 2;
+        if (page == Page::GetSongs) selected = GetSongsRow;
     }
     else if (next == Page::Settings && page == Page::Controller) selected = 8;
     else if (next == Page::Settings && page == Page::Cabinet) selected = 7;
     else if (next == Page::Browser)
     {
-        auto song = chart.song;
-        song.best = settings.best;
-        song.plays = int(scores.size());
-        song.clears = clears;
-        browser.open({song});
-        selected = browser.matches.empty() ? SongBrowser::Clear : SongBrowser::Result;
+        libraryReturn=page;
+        openLibrary();
     }
     else if (next == Page::Scores)
     {
@@ -821,7 +908,8 @@ void Game::activate(bool pointer)
     case Page::Home:
         if (selected == ArcadeRow) toggleArcade();
         else if (selected == 1) startTutorial();
-        else if (selected == 0) show(Page::Ready);
+        else if (selected == GetSongsRow) show(Page::GetSongs);
+        else if (selected == 0) show(installed.empty() && included.empty() ? Page::Ready : Page::Browser);
         else show(selected == 2 ? Page::Settings : Page::Quit);
         break;
     case Page::Cabinet:
@@ -900,10 +988,24 @@ void Game::activate(bool pointer)
         else if (selected == 2) { practice = true; start(); }
         else show(Page::Ready);
         break;
+    case Page::GetSongs:
+        if (selected==0) request("pick");
+        else if (selected==1) request("scan");
+        else if (selected==2) { browser={}; show(Page::Browser); }
+        else show(Page::Home);
+        break;
     case Page::Browser:
-        if (selected==SongBrowser::Back || selected==SongBrowser::Result) show(Page::Ready);
+        if (selected==SongBrowser::Back) show(libraryReturn);
+        else if (selected==SongBrowser::Result)
+        {
+            const auto& song=browser.matches[browser.index];
+            if (song.id==chart.id) show(Page::Ready);
+            else if (song.id==bundledChartId) chooseChart(bundled);
+            else request("load",song.id);
+        }
         else
         {
+            songStatus.clear();
             browser.press(selected);
             cue=MenuCue::Change;
             activationFeedback=1;
@@ -1137,7 +1239,7 @@ void Game::update(const Input& next, float audioSeconds)
             if (tutorial) { show(Page::Home); return; }
             if (practice) { show(Page::Practice); return; }
             previousBest = settings.best;
-            record({score,trackingSettings().mode,noteSpeed(),settings.assist,previousBest,playbackRate()});
+            record({score,trackingSettings().mode,noteSpeed(),settings.assist,previousBest,playbackRate(),chart.id});
             show(Page::Results);
         }
         return;
@@ -1157,6 +1259,7 @@ void Game::update(const Input& next, float audioSeconds)
         resetStick();
         return;
     }
+    if (waiting && (page==Page::Browser || page==Page::GetSongs)) { resetStick(); return; }
     if (input.center && tracked)
     {
         // Bringing the hands to rest moves the pointer. Keep the current row
@@ -1217,7 +1320,8 @@ void Game::update(const Input& next, float audioSeconds)
             if (tracked) show(Page::Playing);
         }
         else if (page == Page::Timing || page == Page::Comfort || page == Page::Cabinet || page == Page::Controller) show(Page::Settings);
-        else if (page == Page::Browser || page == Page::Practice || page == Page::Results || page == Page::Scores) show(Page::Ready);
+        else if (page==Page::Browser) show(libraryReturn);
+        else if (page == Page::Practice || page == Page::Results || page == Page::Scores) show(Page::Ready);
         else if (page != Page::Home) show(Page::Home);
         return;
     }
@@ -1280,7 +1384,16 @@ void Game::update(const Input& next, float audioSeconds)
             const int count = static_cast<int>(choices().size());
             const int direction = step == Stick::Up || step == Stick::Left ? -1 : 1;
             int row = selected;
-            do row = (row + count + direction) % count;
+            do
+            {
+                if (page==Page::Home)
+                {
+                    constexpr int order[]={0,GetSongsRow,1,2,3,ArcadeRow};
+                    const int i=int(std::find(std::begin(order),std::end(order),row)-std::begin(order));
+                    row=order[(i+count+direction)%count];
+                }
+                else row=(row+count+direction)%count;
+            }
             while (!enabled(row));
             selectRow(row);
         }

@@ -89,7 +89,7 @@ void Scene::ring(Point p, float radius, float width, unsigned color, uint8_t alp
 void Scene::walls(float seconds)
 {
     constexpr int sections = 8;
-    const float phase = seconds/(2*Beat);
+    const float phase = seconds;
     for (int h = 0; h < 2; ++h)
     {
         const float side = h ? 1.f : -1.f;
@@ -347,9 +347,25 @@ void Scene::vents(float x, float y, int count, unsigned color)
 
 // Elise: a cut-glass rose over a keyboard. The same geometry scales down
 // to the tiny HUD and chart-list jackets without an extra texture.
-void Scene::cover(float x, float y, float width)
+void Scene::cover(float x, float y, float width, const SongInfo& song)
 {
     auto p = [&](float u,float v) -> Point { return {x+u*width,y+v*width,PanelZ}; };
+    if (song.id!=bundledChartId)
+    {
+        unsigned seed=0;
+        for (unsigned char c:song.id) seed=seed*31+c;
+        const unsigned colors[]={0x24d5ba,0xff974b,0xff527f,0xd6f05e,0x4cb9ff};
+        const auto glow=colors[seed%5];
+        rect(x,y,width,width,0x0a171f);
+        halo(p(.13f,.12f),width*.41f,width*.4f,glow,185);
+        for (int i=0;i<14;++i)
+        {
+            float u=i*.065f-.42f, v=.17f+.25f*std::sin(i*.52f+seed%11);
+            quad(p(u,-.4f),p(u+.032f,-.4f),p(u+.032f,v),p(u,v-.03f),i%4 ? glow : ice);
+        }
+        ring(p(.08f,.06f),.285f*width,width*.016f,ice,225);
+        return;
+    }
     rect(x,y,width,width,0x271311);
     fadeQuad(p(-0.5f,0.5f),p(0.5f,0.5f),p(0.5f,-0.5f),p(-0.5f,-0.5f),0x972046,255,0);
     halo(p(-0.05f,0.055f),width*0.45f,width*0.44f,0xff412e,210);
@@ -473,7 +489,7 @@ void Scene::results(const Game& game)
     const int delta = score.points-game.previousBest;
     constexpr unsigned surface = 0x10191e, line = 0x344147;
     rounded(0,0.111f,1.86f,1.117f,0.045f,surface);
-    cover(-0.707f,0.436f,0.328f);
+    cover(-0.707f,0.436f,0.328f,game.chart.song);
     menuText(-0.464f,0.563f,0.043f,score.clear ? "TRACK CLEAR" : "TRACK FAILED",accent,0.72f,0);
     const auto change = delta<0 ? pink : gold;
     menuText(-0.475f,0.432f,0.117f,points8(score.points),ice,0.88f,0);
@@ -633,6 +649,7 @@ void Scene::browserMenu(const Game& game)
     menuText(-.558f,.594f,.042f,query.empty() ? "Search title or artist" : visible+(std::fmod(game.menuTime,1.f)<.6f ? " |" : ""),
              query.empty() ? muted : ice,1.11f,0);
     rect(0,.537f,1.168f,.005f,cyan);
+    if (!game.songStatus.empty()) menuText(0,.129f,.032f,game.songStatus,gold,1.46f);
     for (int i=0;i<int(browser.keys.size());++i)
     {
         const auto& k=browser.keys[i];
@@ -649,7 +666,7 @@ void Scene::browserMenu(const Game& game)
             }
             const auto& song=browser.matches[browser.index];
             keycap(k.x,k.y,k.width,k.height,.02f,focus ? face : 0x123c43,focus);
-            cover(-.633f,k.y,.134f);
+            cover(-.633f,k.y,.134f,song);
             menuText(-.53f,k.y+.036f,.052f,song.title,fg,.76f,0);
             menuText(-.53f,k.y-.038f,.033f,song.artist,focus ? ink : muted,.83f,0);
             menuText(.681f,k.y+.033f,.037f,"Lv "+std::to_string(song.level)+"    "+
@@ -673,7 +690,7 @@ void Scene::readyMenu(const Game& game)
     constexpr float middle = 0.014f;
     rounded(left,0.188f,0.487f,0.923f,0.037f,ink);
     const bool played = !game.scores.empty();
-    cover(left,played ? 0.41f : 0.367f,0.375f+0.045f*open);
+    cover(left,played ? 0.41f : 0.367f,0.375f+0.045f*open,game.chart.song);
     const float recordY = played ? 0.129f : 0.018f;
     menuText(left-0.202f,recordY,0.031f,"BEST",cyan,0.102f,0);
     menuText(left+0.202f,recordY,0.040f,!played && !game.settings.best ? "-" : points8(game.settings.best),ice,0.268f,1);
@@ -696,7 +713,7 @@ void Scene::readyMenu(const Game& game)
     ring({lens,titleY+.009f,PanelZ},.031f,.007f,focus ? ink : cyan,255);
     quad({lens+.014f,titleY-.014f,PanelZ},{lens+.022f,titleY-.006f,PanelZ},
          {lens+.05f,titleY-.034f,PanelZ},{lens+.042f,titleY-.042f,PanelZ},focus ? ink : cyan);
-    menuText(middle,0.427f,0.037f,"Beethoven    120 BPM",ice,0.68f);
+    menuText(middle,0.427f,0.037f,(game.chart.id==bundledChartId ? "Beethoven" : game.chart.song.artist)+"    "+std::to_string(game.chart.song.bpm)+" BPM    Lv "+std::to_string(game.chart.song.level),ice,0.68f);
     radar(game.chart,middle,0.032f,open);
 
     for (int row : {Game::BackRow,Game::PracticeRow,Game::PlayRow})
@@ -803,6 +820,12 @@ void Scene::homeKey(const Game& game, int row, std::string_view label)
             quad(p(-.021f,-.011f),p(.021f,.027f),p(.031f,.018f),p(-.011f,-.022f),ink);
         }
     }
+    else if (row==Game::GetSongsRow)
+    {
+        rect(icon,y+.018f,.014f,.057f,fg);
+        quad(p(-.032f,.01f),p(.032f,.01f),p(0,-.023f),p(0,-.023f),fg);
+        rect(icon,y-.04f,.079f,.01f,fg);
+    }
     else if (row==1)
     {
         for (float u : {-0.024f,0.024f})
@@ -838,18 +861,18 @@ void Scene::practiceMenu(const Game& game)
         return std::to_string(seconds/60)+(seconds%60 < 10 ? ":0" : ":")+std::to_string(seconds%60);
     };
     const float y=game.rowY(0), w=Game::SeekWidth;
-    const float seek=w*(float(game.practiceStart)/game.lastStart()-0.5f);
+    const float seek=w*(float(game.practiceStart)/std::max(1,game.lastStart())-0.5f);
     menuText(-0.74f,0.365f,0.043f,choices[0],ice,0.75f,0);
     menuText(0.74f,0.365f,0.049f,stamp(game.practiceStart)+" / "+stamp(game.lastStart()+1),gold,0.61f,1);
     const bool focus=game.selected==0;
     rect(0,y,1.584f,0.28f,focus ? gold : panel);
     rect(0,y,1.57f,0.265f,ink);
-    // One column per beat, chart time measured from the first musical downbeat.
-    constexpr int beats=Chart::FullBars*4-CountInBeats;
+    // Spread the entire recording across the seek bar, including tempo changes.
+    constexpr int beats=96;
     std::array<int,beats> density{};
     for (const auto& note : game.chart.notes)
     {
-        const int index=int(note.start/Beat)-CountInBeats;
+        const int index=int((note.start-CountInDuration)*beats/(game.chart.duration-CountInDuration));
         if (index>=0 && index<beats) ++density[index];
     }
     for (int i=0;i<beats;++i)
@@ -896,7 +919,7 @@ void Scene::speedMenu(const Game& game)
         const float width = 0.745f-0.535f*t;
         p = {-0.457f+width*p.x,-0.467f+0.867f*t,PanelZ};
     }
-    menuText(-0.457f,0.512f,0.044f,game.tutorial ? "Tutorial" : "Elise",ice);
+    menuText(-0.457f,0.512f,0.044f,game.tutorial ? "Tutorial" : game.chart.song.title,ice,.64f);
     rounded(0.435f,0,0.88f,1.22f,0.04f,ink);
     marquee(0.435f,0.508f,0.82f,"NOTE SPEED");
     const auto labels = game.choices();
@@ -921,6 +944,18 @@ void Scene::menu(const Game& game)
         marquee(0,0.25f,0.94f,"GAMEPAD");
         menuText(0,0,0.073f,game.gamepad.prompt(),ice,1.39f);
         menuText(0,-0.207f,0.042f,"B   Cancel",muted);
+        return;
+    }
+    if (page == Page::GetSongs)
+    {
+        rounded(0,0,1.78f,1.31f,.04f,ink);
+        marquee(0,.53f,.95f,"GET SONGS");
+        const auto items=game.choices();
+        for (int i=0;i<int(items.size());++i) action(game,i,items[i],false,i+1==int(items.size()));
+        const char* hints[]={"Choose a ZIP or a KSH and its audio together",
+                             "Android/data/dev.uscvr.rhythm/files/songs","",""};
+        menuText(0,-.54f,.038f,game.songStatus.empty() ? hints[game.selected] : game.songStatus,cyan,1.58f);
+        pointer(game.input);
         return;
     }
     if (page == Page::Browser || page == Page::Ready || page == Page::Speed || page == Page::Practice)
@@ -956,7 +991,7 @@ void Scene::menu(const Game& game)
         menuText(0,-0.59f,0.035f,"B   Cancel",ice);
         return;
     }
-    const char* headings[] = {"", "LOCAL SCORES", "SETTINGS", "Elise",
+    const char* headings[] = {"", "LOCAL SCORES", "SETTINGS", "",
                               "", "PAUSED", "Results", "", "AUDIO TIMING", "", "MENU COMFORT", "DISPLAY", "CONTROLLER INPUT"};
     if (page != Page::Home && page != Page::Results)
         marquee(0,0.552f,1.02f,headings[int(page)]);
@@ -988,7 +1023,7 @@ void Scene::menu(const Game& game)
             menuText(0,0,0.043f,"No recorded plays yet",muted);
             break;
         }
-        menuText(-0.84f,0.399f,0.052f,"Elise",ice,0.46f,0);
+        menuText(-0.84f,0.399f,0.052f,game.chart.song.title,ice,0.46f,0);
         menuText(0.84f,0.399f,0.04f,"BEST    "+points8(game.settings.best),gold,0.76f,1);
         const int hover = game.ray ? game.hoveredScore() : -1;
         const int index = hover<0 ? game.scoreIndex : hover;
@@ -1269,9 +1304,9 @@ void Scene::hud(const Game& game, bool counting)
     }
     bezel(-0.836f,0.542f,0.758f,0.236f,0.040f,ink,muted);
     vents(-0.685f,0.666f,6,cyan);
-    cover(-1.093f,0.547f,0.182f);
-    menuText(-0.965f,0.592f,0.052f,game.practice ? "Practice "+std::to_string(game.practiceRate)+"%" : "Elise",ice,0.425f,0);
-    menuText(-0.965f,0.507f,0.032f,std::to_string(120*game.playbackRate()/100)+" BPM    /    "+std::to_string(game.noteSpeed())+"%",cyan,0.45f,0);
+    cover(-1.093f,0.547f,0.182f,game.activeChart().song);
+    menuText(-0.965f,0.592f,0.052f,game.practice ? "Practice "+std::to_string(game.practiceRate)+"%" : game.activeChart().song.title,ice,0.425f,0);
+    menuText(-0.965f,0.507f,0.032f,std::to_string(game.activeChart().bpmAt(game.time)*game.playbackRate()/100)+" BPM    /    "+std::to_string(game.noteSpeed())+"%",cyan,0.45f,0);
     const float progress = std::clamp(game.time/game.activeChart().duration,0.f,1.f);
     rect(-0.74f,0.45f,0.45f,0.009f,panel);
     if (progress > 0) rect(-0.965f+progress*0.225f,0.45f,0.45f*progress,0.009f,cyan);
@@ -1473,8 +1508,11 @@ void Scene::highway(const Game& game)
     const float ahead = game.ahead();
     const bool preview = game.page == Page::Speed;
     // Loop eight beats near the pause point without seeking the audio or USC.
-    const float start = std::clamp(game.time,CountInDuration-Beat,game.activeChart().duration-16*Beat);
-    const float now = preview ? start+std::fmod(game.menuTime-game.pageEntered,8*Beat) : game.time;
+    const float beat=game.activeChart().beatAt(game.time);
+    const float earliest=std::max(0.f,CountInDuration-beat);
+    const float start=std::clamp(game.time,earliest,std::max(earliest,game.activeChart().duration-16*beat));
+    const float loop=std::min(8*beat,game.activeChart().duration-start);
+    const float now = preview && loop>0 ? start+std::fmod(game.menuTime-game.pageEntered,loop) : game.time;
     const bool arc = game.trackingSettings().mode == Mode::Arc;
     const TrackLayout layout(game);
     auto track = [&](float x, float dt) { return layout.deck(x,dt); };
@@ -1487,8 +1525,9 @@ void Scene::highway(const Game& game)
     if (!preview && !game.settings.arcade) hud(game,counting);
     strip(0,0,0.96f,0,ahead,ink);
     for (int i = -2; i <= 2; ++i) strip(i*0.17f,i*0.17f,0.006f,0,ahead,panel);
-    for (float t = std::ceil(now/Beat)*Beat-now; t < ahead; t += Beat)
-        strip(0,0,0.68f,t,t+0.012f*unit,0x444c4f);
+    const auto& grid=game.activeChart().grid;
+    for (auto it=std::lower_bound(grid.begin(),grid.end(),now);it!=grid.end() && *it<now+ahead;++it)
+        strip(0,0,0.68f,*it-now,*it-now+0.012f*unit,0x444c4f);
     for (int h = 0; h < 2; ++h)
     {
         float edge = h ? 0.43f : -0.43f;

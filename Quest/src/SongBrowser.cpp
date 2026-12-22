@@ -25,34 +25,35 @@ static constexpr const char* sorts[] = {"Title","Artist","Level","BPM","Best sco
 
 void SongBrowser::refresh()
 {
-    matches.clear();
-    index = 0;
-    std::istringstream words(query);
-    std::vector<std::string> terms;
-    for (std::string word; words>>word;) terms.push_back(upper(word));
-    for (const auto& song : library)
     {
-        if ((status==1 && song.plays) || (status==2 && !song.plays) || (status==3 && !song.clears) ||
-            (status==4 && (!song.plays || song.clears))) continue;
-        if (level && (song.level <= (level-1)*5 || (level<4 && song.level>level*5))) continue;
-        const auto text = upper(song.title+" "+song.artist);
-        if (std::all_of(terms.begin(),terms.end(),[&](const auto& term){return text.find(term)!=std::string::npos;}))
-            matches.push_back(song);
-    }
-    std::stable_sort(matches.begin(),matches.end(),[&](const SongInfo& a,const SongInfo& b){
-        const auto& l=descending ? b : a;
-        const auto& r=descending ? a : b;
-        switch (sort)
+        matches.clear();
+        index = 0;
+        std::istringstream words(query);
+        std::vector<std::string> terms;
+        for (std::string word; words>>word;) terms.push_back(upper(word));
+        for (const auto& song : library)
         {
-        case 1: return upper(l.artist)<upper(r.artist);
-        case 2: return l.level<r.level;
-        case 3: return l.bpm<r.bpm;
-        case 4: return l.best<r.best;
-        case 5: return l.plays<r.plays;
-        default: return upper(l.title)<upper(r.title);
+            if ((status==1 && song.plays) || (status==2 && !song.plays) || (status==3 && !song.clears) ||
+                (status==4 && (!song.plays || song.clears))) continue;
+            if (level && (song.level <= (level-1)*5 || (level<4 && song.level>level*5))) continue;
+            const auto text = upper(song.title+" "+song.artist);
+            if (std::all_of(terms.begin(),terms.end(),[&](const auto& term){return text.find(term)!=std::string::npos;}))
+                matches.push_back(song);
         }
-    });
-
+        std::stable_sort(matches.begin(),matches.end(),[&](const SongInfo& a,const SongInfo& b){
+            const auto& l=descending ? b : a;
+            const auto& r=descending ? a : b;
+            switch (sort)
+            {
+            case 1: return upper(l.artist)<upper(r.artist);
+            case 2: return l.level<r.level;
+            case 3: return l.bpm<r.bpm;
+            case 4: return l.best<r.best;
+            case 5: return l.plays<r.plays;
+            default: return upper(l.title)<upper(r.title);
+            }
+        });
+    }
     keys = {{"Back",-.76f,.594f,.268f,.112f},{"Clear",.759f,.594f,.27f,.112f},
             {statuses[status],-.69f,.443f,.41f,.113f},{levels[level],-.264f,.443f,.391f,.113f},
             {std::string("Sort   ")+sorts[sort],.228f,.443f,.54f,.113f},

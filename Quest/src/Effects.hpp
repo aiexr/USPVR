@@ -16,6 +16,6 @@ private:
     struct Processors;
     std::unique_ptr<Processors> dsp;
     std::atomic<int> gate{0}, crush{0};
-    std::atomic<float> laser{0};
+    std::atomic<float> laser{0}, beat{Beat};
 };
 }
