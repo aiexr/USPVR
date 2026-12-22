@@ -499,6 +499,16 @@ static void searchAndFeedback(const Chart& chart)
     require(list.matches.front().best==9100000,"best score order");
     list.press(SongBrowser::Sort);
     require(list.matches.front().plays==5,"play count order");
+
+    SongBrowser packs;
+    packs.open({{"Track","Artist",15,150,0,0,0,"hard","","extended"},
+                {"track","Artist",4,150,0,0,0,"easy","","light"}});
+    require(packs.matches.front().id=="easy","same title sorts by level");
+    packs.keyboard(true);
+    for (char letter:std::string("EXT"))
+        for (int i=SongBrowser::FirstKey;i<int(packs.keys.size());++i)
+            if (packs.keys[i].label==std::string(1,letter)) { packs.press(i); break; }
+    require(packs.matches.size()==1 && packs.matches[0].id=="hard","search by KSH difficulty");
     list.press(SongBrowser::Status);
     list.press(SongBrowser::Level);
     require(list.matches.empty(),"filters combine");

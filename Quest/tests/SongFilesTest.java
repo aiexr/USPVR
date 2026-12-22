@@ -23,15 +23,71 @@ public final class SongFilesTest {
         }
         return new ByteArrayInputStream(data.toByteArray());
     }
+    static void copiedLibrary(File parent) throws Exception {
+        File root=new File(parent,"songs");
+        File pack=new File(root,"songs/Pack A/Track");
+        File charts=new File(pack,"Charts");
+        File audio=new File(pack,"Audio/音楽.OGG");
+        check(charts.mkdirs() && audio.getParentFile().mkdirs());
+        Files.write(audio.toPath(),new byte[]{1});
+        String source="title=Track\r\nartist=Artist\r\nt=160.5\r\nm=..\\audio\\.\\音楽.ogg;fx.ogg\r\n"+
+                      "level=12\r\ndifficulty=extended\r\n--\r\n1000|00|--\r\n--\r\n";
+        File hard=new File(charts,"exh.KSH");
+        Files.write(hard.toPath(),source.getBytes("windows-31j"));
+        File easy=new File(charts,"nov.ksh");
+        Files.writeString(easy.toPath(),"\ufeff"+source.replace("extended","light").replace("12","4"));
+        Files.writeString(new File(pack,"jacket.png").toPath(),"ignored");
+        Files.writeString(new File(pack,"course.kco").toPath(),"ignored");
+        // Traversal and symlinks must not expose files outside this library.
+        File outside=new File(parent,"private.ogg");
+        Files.write(outside.toPath(),new byte[]{1});
+        Files.createSymbolicLink(new File(root,"link.ogg").toPath(),outside.toPath());
+        Files.createSymbolicLink(new File(root,"loop").toPath(),root.toPath());
+        for (String name:new String[]{"link.ogg","../private.ogg","C:\\audio.ogg","/private.ogg","missing.ogg"})
+            Files.writeString(new File(root,"bad"+name.hashCode()+".ksh").toPath(),"t=90\nm="+name+"\n--\n");
+        Map<String,SongFiles.Entry> songs=new HashMap<>();
+        check(new SongFiles.Index().scan(root,songs)==5 && songs.size()==2);
+        SongFiles.Entry entry=songs.get(SongFiles.digest(Files.readAllBytes(hard.toPath())));
+        check(entry.level==12 && entry.difficulty.equals("extended") && entry.source().equals(source));
+        for (SongFiles.Entry e:songs.values()) check(e.music.equals(audio) && e.bpm==161);
+        File cache=new File(parent,"index");
+        SongFiles.Index.save(cache,songs.values());
+        songs.clear();
+        check(new SongFiles.Index(cache).scan(root,songs)==5 && songs.size()==2);
+        check(easy.delete());
+        Files.writeString(hard.toPath(),source.replace("Track","Changed title"));
+        try { entry.source(); throw new AssertionError("stale chart"); }
+        catch (IOException expected) {}
+        songs.clear();
+        check(new SongFiles.Index(cache).scan(root,songs)==5 && songs.size()==1);
+        check(songs.values().iterator().next().title.equals("Changed title"));
+        SongFiles.Index.save(cache,songs.values());
+        check(audio.delete());
+        songs.clear();
+        check(new SongFiles.Index(cache).scan(root,songs)==6 && songs.isEmpty());
+    }
+    static void largeLibrary(File parent) throws Exception {
+        File root=new File(parent,"large");
+        File deep=new File(root,"a/b/c/d/e/f/g/h/i/j/k/l/m/n");
+        check(deep.mkdirs());
+        Files.write(new File(deep,"music.ogg").toPath(),new byte[]{1});
+        for (int i=0;i<2005;i++)
+            Files.writeString(new File(deep,i+".ksh").toPath(),"title="+i+"\nt=150\nm=music.ogg\n--\n1000|00|--\n--\n");
+        Map<String,SongFiles.Entry> songs=new HashMap<>();
+        check(new SongFiles.Index().scan(root,songs)==0 && songs.size()==2005);
+    }
+
     public static void main(String[] args) throws Exception {
         File root=Files.createTempDirectory("song-test").toFile().getCanonicalFile();
         try {
             SongFiles.extract(root,archive("pack/easy.ksh","pack/extra.KSH","pack/audio.ogg","ignored.exe","broken.ksh"));
             Map<String,SongFiles.Entry> songs=new HashMap<>();
-            check(SongFiles.scan(root,songs,0)==1 && songs.size()==1);
+            check(new SongFiles.Index().scan(root,songs)==1 && songs.size()==1);
             SongFiles.Entry entry=songs.values().iterator().next();
             check(entry.title.equals("Short") && entry.bpm==174 && entry.level==9 && entry.source().startsWith("title="));
             check(!new File(root,"ignored.exe").exists());
+            copiedLibrary(root);
+            largeLibrary(root);
             for (String path:new String[]{"../escape.ksh","/outside.wav","a\\..\\b.ogg","c:/drive.mp3","pack/easy.ksh"}) {
                 try { SongFiles.extract(root,archive(path)); throw new AssertionError(path); }
                 catch (IOException expected) {}

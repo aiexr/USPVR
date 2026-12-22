@@ -17,12 +17,40 @@ void SongBrowser::open(std::vector<SongInfo> songs)
 {
     typing=false;
     library = std::move(songs);
+    sortLibrary();
     refresh();
 }
 
 static constexpr const char* statuses[] = {"All songs","Unplayed","Played","Cleared","Uncleared"};
 static constexpr const char* levels[] = {"All levels","Lv 1-5","Lv 6-10","Lv 11-15","Lv 16+"};
 static constexpr const char* sorts[] = {"Title","Artist","Level","BPM","Best score","Play count"};
+
+// Sort once per library or order change. Filtering then stays linear even
+// when a player has several thousand charts and types on the VR keyboard.
+void SongBrowser::sortLibrary()
+{
+    auto compare=[](const std::string& a,const std::string& b) {
+        auto fold=[](unsigned char c) { return c>='a' && c<='z' ? c-'a'+'A' : int(c); };
+        for (size_t i=0;i<std::min(a.size(),b.size());++i)
+            if (int diff=fold(a[i])-fold(b[i])) return diff;
+        return int(a.size())-int(b.size());
+    };
+    std::stable_sort(library.begin(),library.end(),[&](const SongInfo& a,const SongInfo& b){
+        const auto& l=descending ? b : a;
+        const auto& r=descending ? a : b;
+        switch (sort)
+        {
+        case 1: return compare(l.artist,r.artist)<0;
+        case 2: return l.level<r.level;
+        case 3: return l.bpm<r.bpm;
+        case 4: return l.best<r.best;
+        case 5: return l.plays<r.plays;
+        default:
+            if (int order=compare(l.title,r.title)) return order<0;
+            return l.level<r.level;
+        }
+    });
+}
 
 void SongBrowser::refresh()
 {
@@ -37,23 +65,13 @@ void SongBrowser::refresh()
             if ((status==1 && song.plays) || (status==2 && !song.plays) || (status==3 && !song.clears) ||
                 (status==4 && (!song.plays || song.clears))) continue;
             if (level && (song.level <= (level-1)*5 || (level<4 && song.level>level*5))) continue;
-            const auto text = upper(song.title+" "+song.artist);
-            if (std::all_of(terms.begin(),terms.end(),[&](const auto& term){return text.find(term)!=std::string::npos;}))
-                matches.push_back(song);
-        }
-        std::stable_sort(matches.begin(),matches.end(),[&](const SongInfo& a,const SongInfo& b){
-            const auto& l=descending ? b : a;
-            const auto& r=descending ? a : b;
-            switch (sort)
+            if (!terms.empty())
             {
-            case 1: return upper(l.artist)<upper(r.artist);
-            case 2: return l.level<r.level;
-            case 3: return l.bpm<r.bpm;
-            case 4: return l.best<r.best;
-            case 5: return l.plays<r.plays;
-            default: return upper(l.title)<upper(r.title);
+                const auto text = upper(song.title+" "+song.artist+" "+song.difficulty);
+                if (!std::all_of(terms.begin(),terms.end(),[&](const auto& term){return text.find(term)!=std::string::npos;})) continue;
             }
-        });
+            matches.push_back(song);
+        }
     }
     top=std::min(index,std::max(0,int(matches.size())-Rows));
     layout();
@@ -161,6 +179,7 @@ void SongBrowser::press(int key)
         else if (query.size()<48) query+=label=="Space" ? " " : label;
         break;
     }
+    if (key==Sort || key==Direction) sortLibrary();
     refresh();
 }
 

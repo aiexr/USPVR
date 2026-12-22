@@ -5,6 +5,7 @@ import java.nio.ByteBuffer;
 import java.nio.charset.*;
 import java.nio.file.*;
 import java.security.*;
+import java.text.Normalizer;
 import java.util.*;
 import java.util.zip.*;
 
@@ -86,68 +87,152 @@ final class SongFiles {
         } catch (NoSuchAlgorithmException impossible) { throw new AssertionError(impossible); }
     }
 
-    static final class Entry {
-        final File file,music;
-        final String id,title,artist;
+    // A chart can share audio with a sibling difficulty. Resolve Windows-style
+    // paths relative to the chart, never relative to the process or outside the
+    // library. ZIP extraction still uses the stricter path() rules above.
+    private static File resolveAudio(File root,File chart,String name) throws IOException {
+        name=name.replace('\\','/');
+        if (name.startsWith("/") || name.indexOf(':')>=0 || name.indexOf(0)>=0 || !audio(name))
+            throw new IOException("Invalid audio path");
+        File target=chart.getParentFile();
+        for (String part:name.split("/")) {
+            if (part.isEmpty() || part.equals(".")) continue;
+            if (part.equals("..")) {
+                if (target.equals(root)) throw new IOException("Audio outside library");
+                target=target.getParentFile();
+                continue;
+            }
+            File next=new File(target,part);
+            if (!next.exists()) {
+                // Case and Unicode normalization can change on the way from PC to Quest.
+                String key=Normalizer.normalize(part,Normalizer.Form.NFC);
+                File[] siblings=target.listFiles();
+                File match=null;
+                if (siblings!=null) for (File other:siblings) {
+                    if (!Normalizer.normalize(other.getName(),Normalizer.Form.NFC).equalsIgnoreCase(key)) continue;
+                    if (match!=null) throw new IOException("Ambiguous audio path");
+                    match=other;
+                }
+                if (match==null) throw new IOException("Missing audio");
+                next=match;
+            }
+            if (Files.isSymbolicLink(next.toPath()) || !next.exists()) throw new IOException("Missing audio");
+            target=next;
+        }
+        target=target.getCanonicalFile();
+        if (!target.toPath().startsWith(root.toPath()) || !target.isFile() ||
+            target.length()>MAX_AUDIO || target.length()==0) throw new IOException("Invalid audio");
+        return target;
+    }
+
+    // Cache chart metadata only. Each walk still discovers additions and removals
+    // and resolves the audio again. Loading rechecks the exact chart content.
+    private static final class Header {
+        final String id,title,artist,track,difficulty;
         final int bpm,level;
-        Entry(File file) throws IOException {
-            this.file=file;
+        final long modified,size;
+        Header(File file) throws IOException {
+            modified=file.lastModified();
+            size=file.length();
             byte[] bytes=read(new FileInputStream(file),MAX_CHART);
             id=digest(bytes);
             Map<String,String> header=new HashMap<>();
             try (BufferedReader lines=new BufferedReader(new StringReader(decode(bytes)))) {
                 for (String line; (line=lines.readLine())!=null && !line.trim().equals("--");) {
+                    if (line.length()>4096) throw new IOException("Invalid header");
                     int at=line.indexOf('=');
                     if (at>0) header.put(line.substring(0,at).trim(),line.substring(at+1).trim());
                 }
             }
             title=header.getOrDefault("title",file.getName());
             artist=header.getOrDefault("artist","");
+            difficulty=header.getOrDefault("difficulty","");
             level=Integer.parseInt(header.getOrDefault("level","0"));
             float tempo=Float.parseFloat(header.getOrDefault("t","").split("-",-1)[0]);
             if (!(tempo>=1 && tempo<=10000) || level<0 || level>99) throw new IOException("Invalid chart header");
             bpm=Math.round(tempo);
-            String name=header.getOrDefault("m","").split(";",-1)[0].trim();
-            if (name.startsWith("./")) name=name.substring(2);
-            if (!audio(name)) throw new IOException("Missing audio");
-            File target=new File(file.getParentFile().getCanonicalFile(),path(name));
-            if (!target.exists() && target.getParentFile().equals(file.getParentFile())) {
-                File[] siblings=file.getParentFile().listFiles();
-                if (siblings!=null) for (File other:siblings)
-                    if (other.getName().equalsIgnoreCase(name)) { target=other; break; }
-            }
-            if (!target.getCanonicalFile().equals(target.getAbsoluteFile()) || !target.isFile() ||
-                target.length()>MAX_AUDIO || target.length()==0) throw new IOException("Invalid audio");
-            music=target;
+            track=header.getOrDefault("m","").split(";",-1)[0].trim();
+        }
+        Header(DataInputStream in) throws IOException {
+            modified=in.readLong(); size=in.readLong();
+            id=in.readUTF(); title=in.readUTF(); artist=in.readUTF(); track=in.readUTF(); difficulty=in.readUTF();
+            bpm=in.readInt(); level=in.readInt();
+        }
+        void write(DataOutputStream out) throws IOException {
+            out.writeLong(modified); out.writeLong(size);
+            out.writeUTF(id); out.writeUTF(title); out.writeUTF(artist); out.writeUTF(track); out.writeUTF(difficulty);
+            out.writeInt(bpm); out.writeInt(level);
+        }
+    }
+
+    static final class Entry {
+        final File file,music;
+        final String id,title,artist,difficulty;
+        final int bpm,level;
+        private final Header header;
+        Entry(File root,File file,Header cached) throws IOException {
+            this.file=file;
+            header=cached!=null && cached.modified>0 && cached.modified==file.lastModified() && cached.size==file.length()
+                ? cached : new Header(file);
+            id=header.id; title=header.title; artist=header.artist; difficulty=header.difficulty;
+            bpm=header.bpm; level=header.level;
+            music=resolveAudio(root,file,header.track);
         }
         String source() throws IOException {
             if (!music.getCanonicalFile().equals(music) || !music.isFile() || music.length()>MAX_AUDIO ||
-                Files.isSymbolicLink(file.toPath())) throw new IOException("Song changed");
+                !file.getCanonicalFile().equals(file) || !file.isFile()) throw new IOException("Song changed");
             byte[] data=read(new FileInputStream(file),MAX_CHART);
             if (!id.equals(digest(data))) throw new IOException("Chart changed");
             return decode(data);
         }
     }
-    static int scan(File folder,Map<String,Entry> result,int depth) {
-        if (depth>12 || result.size()>=2000) return 0;
-        File[] files=folder.listFiles();
-        if (files==null) return 0;
-        int skipped=0;
-        for (File f : files) {
-            if (result.size()>=2000) break;
-            if (f.getName().startsWith(".") || Files.isSymbolicLink(f.toPath())) continue;
-            if (f.isDirectory()) skipped+=scan(f,result,depth+1);
-            else if (chart(f.getName()) && f.isFile()) {
-                try {
-                    Entry e=new Entry(f);
-                    result.putIfAbsent(e.id,e);
-                } catch (IOException | IllegalArgumentException bad) { skipped++; }
-            }
+
+    static final class Index {
+        private final Map<String,Header> cached=new HashMap<>();
+        Index() {}
+        Index(File cache) {
+            try (DataInputStream in=new DataInputStream(new BufferedInputStream(new FileInputStream(cache)))) {
+                int count=in.readInt();
+                for (int i=0;i<count;i++) cached.put(in.readUTF(),new Header(in));
+            } catch (IOException missingOrPartial) { cached.clear(); }
         }
-        return skipped;
+        static void save(File cache,Collection<Entry> entries) {
+            try (DataOutputStream out=new DataOutputStream(new BufferedOutputStream(new FileOutputStream(cache)))) {
+                out.writeInt(entries.size());
+                for (Entry e:entries) {
+                    out.writeUTF(e.file.getPath());
+                    e.header.write(out);
+                }
+            } catch (IOException unavailable) { cache.delete(); }
+        }
+        int scan(File folder,Map<String,Entry> result) throws IOException {
+            if (!folder.exists()) return 0;
+            if (Files.isSymbolicLink(folder.toPath())) return 1;
+            File root=folder.getCanonicalFile();
+            Deque<File> pending=new ArrayDeque<>();
+            pending.push(root);
+            int skipped=0;
+            while (!pending.isEmpty()) {
+                if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException();
+                File[] files=pending.pop().listFiles();
+                if (files==null) { skipped++; continue; }
+                for (File f:files) {
+                    String name=f.getName();
+                    if (name.startsWith(".") || name.equals("__MACOSX") || Files.isSymbolicLink(f.toPath())) continue;
+                    if (f.isDirectory()) pending.push(f);
+                    else if (chart(name) && f.isFile()) {
+                        try {
+                            Entry e=new Entry(root,f,cached.remove(f.getPath()));
+                            result.putIfAbsent(e.id,e);
+                        } catch (IOException | IllegalArgumentException bad) { skipped++; }
+                    }
+                }
+            }
+            return skipped;
+        }
     }
     static void discard(File stage) {
-        File[] files=stage.listFiles();
+        File[] files=Files.isSymbolicLink(stage.toPath()) ? null : stage.listFiles();
         if (files!=null) for (File f:files) discard(f);
         stage.delete();
     }

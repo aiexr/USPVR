@@ -18,21 +18,32 @@ Reverse the stick to change direction immediately. Let it return to center after
 
 ## Add songs
 
-Open **Get Songs** between **Play** and **Tutorial**. Use music and charts you have permission to play.
+Launch USP VR once to create its songs folder. In SideQuest’s file manager, copy your USC `songs` folder into `Android/data/dev.uscvr.rhythm/files/` on the headset. If you already opened the headset’s `songs` folder, you can drop your packs or the whole folder there. USP VR searches all subfolders.
+
+With ADB, run this from your USC installation directory.
+
+```sh
+adb push songs /sdcard/Android/data/dev.uscvr.rhythm/files/
+```
+
+Restart USP VR or choose **Get Songs → Scan folder**, then **Play**. Each difficulty appears separately, ordered by level within a title. Identical chart files appear once. If a chart is missing, **Scan folder** rereads all the chart headers and reports how many files it skipped.
+
+Use music and charts you have permission to play.
 
 - **Import files** opens the system picker if one is installed. Select one ZIP, or select the KSH and its matching audio together. Keep the original folder structure inside a ZIP. Multiple difficulties can share one audio file.
-- **Scan folder** finds unpacked songs under `/sdcard/Android/data/dev.uscvr.rhythm/files/songs/`. Launch the app once first. For example, run `adb push "My Song" /sdcard/Android/data/dev.uscvr.rhythm/files/songs/` on your computer. The app scans this folder on startup too.
 - **My songs** opens the same library as **Play**. Keep a backup outside the app before uninstalling.
 
-Use UTF-8 or Windows-31J KSH and a relative `m=` filename. Only the first audio entry is played. Try Ogg Vorbis or 16-bit WAV. Other audio depends on the headset decoder. Each chart can be up to 2 MiB and its audio up to 96 MiB and ten minutes. ZIPs can expand to 192 MiB. Local scores and speed overrides follow the chart file’s contents, so editing a chart starts a new record.
+USP VR reads UTF-8 and Windows-31J `.ksh` files. The first `m=` entry must point to the main audio file relative to the chart. Backslashes and shared audio paths like `..\Audio\song.ogg` work inside the songs folder. Absolute paths, links and paths outside the library are skipped. Unpack ZIPs before copying them over USB. USC’s score database, collections, challenges, jackets and separate FX recordings aren’t imported.
 
-BT, FX, holds, lasers, offsets, tempo changes and measure signatures are supported. Custom effect definitions, camera commands, stops and jacket files are ignored. The current font shows ASCII. Titles without Latin letters or digits get a short chart ID.
+Try Ogg Vorbis or 16-bit WAV. Other audio depends on the headset decoder. Each chart can be up to 2 MiB and its audio up to 96 MiB and ten minutes. ZIPs can expand to 192 MiB. Local scores and speed overrides follow the chart file’s contents, so editing a chart starts a new record.
+
+BT, FX, holds, lasers, offsets, tempo changes and measure signatures are supported. Custom effect definitions, camera commands and stops are ignored. The current font shows ASCII. Titles without Latin letters or digits get a short chart ID.
 
 ## Song search
 
 Choose **Play** and scroll with either thumbstick. Press **A** to open the highlighted chart. **B** returns to the list with that chart selected.
 
-Select **Search** above the list or the magnifying glass beside a chart title to open the keyboard. Point and pull the right trigger to type, or move between keys with the stick and press **A**. The keyboard searches title and artist as you type. Use **#+=** for symbols.
+Select **Search** above the list or the magnifying glass beside a chart title to open the keyboard. Point and pull the right trigger to type, or move between keys with the stick and press **A**. The keyboard searches title, artist and difficulty as you type. Use **#+=** for symbols.
 
 - **All songs** cycles through unplayed, played, cleared and played without a clear.
 - **All levels** cycles through level ranges.

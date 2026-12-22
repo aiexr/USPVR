@@ -192,6 +192,43 @@ class App
     jmethodID request, poll;
     using Loaded = std::pair<Chart,std::vector<float>>;
     std::future<Loaded> loading;
+    struct SongReply {
+        std::string error,loaded,cache;
+        std::vector<SongInfo> songs;
+        int skipped=0;
+    };
+    std::future<SongReply> response;
+
+    static SongReply parseReply(std::string bytes)
+    {
+        const auto json=nlohmann::json::parse(bytes);
+        SongReply result;
+        if (json.count("error")) result.error=json.at("error").get<std::string>();
+        else if (json.count("loaded"))
+        {
+            result.loaded=json.at("loaded").get<std::string>();
+            result.cache=json.at("cache").get<std::string>();
+        }
+        else
+        {
+            result.skipped=json.value("skipped",0);
+            const auto& items=json.at("local");
+            result.songs.reserve(items.size());
+            for (const auto& item:items)
+            {
+                SongInfo song;
+                song.id=item.at("id").get<std::string>();
+                song.title=item.at("title").get<std::string>();
+                song.artist=item.at("artist").get<std::string>();
+                song.level=item.value("level",0);
+                song.bpm=item.value("bpm",0);
+                song.levels=item.value("levels",std::string{});
+                song.difficulty=item.value("difficulty",std::string{});
+                result.songs.push_back(std::move(song));
+            }
+        }
+        return result;
+    }
 
     static Loaded prepareSong(std::string id,std::string ksh,std::string pcm)
     {
@@ -232,19 +269,26 @@ class App
                 if (env->ExceptionCheck()) throw std::runtime_error("Song request failed");
                 return;
             }
-            auto data=static_cast<jbyteArray>(env->CallObjectMethod(activity->clazz,poll));
-            if (env->ExceptionCheck()) throw std::runtime_error("Song response failed");
-            if (!data) return;
-            std::string bytes(env->GetArrayLength(data),'\0');
-            env->GetByteArrayRegion(data,0,bytes.size(),reinterpret_cast<jbyte*>(bytes.data()));
-            env->DeleteLocalRef(data);
-            if (env->ExceptionCheck()) throw std::runtime_error("Song data failed");
-            auto reply=nlohmann::json::parse(bytes);
-            if (reply.count("error")) game.songError(reply.at("error").get<std::string>());
-            else if (reply.count("loaded"))
+            if (!response.valid())
             {
-                const auto path=reply.at("cache").get<std::string>()+"/selected.";
-                const auto id=reply.at("loaded").get<std::string>();
+                auto data=static_cast<jbyteArray>(env->CallObjectMethod(activity->clazz,poll));
+                if (env->ExceptionCheck()) throw std::runtime_error("Song response failed");
+                if (!data) return;
+                std::string bytes(env->GetArrayLength(data),'\0');
+                env->GetByteArrayRegion(data,0,bytes.size(),reinterpret_cast<jbyte*>(bytes.data()));
+                env->DeleteLocalRef(data);
+                if (env->ExceptionCheck()) throw std::runtime_error("Song data failed");
+                // Decoding thousands of chart headers can block several XR frames.
+                response=std::async(std::launch::async,parseReply,std::move(bytes));
+                return;
+            }
+            if (response.wait_for(std::chrono::seconds(0))!=std::future_status::ready) return;
+            auto reply=response.get();
+            if (!reply.error.empty()) game.songError(reply.error);
+            else if (!reply.loaded.empty())
+            {
+                const auto path=reply.cache+"/selected.";
+                const auto& id=reply.loaded;
                 loading=std::async(std::launch::async,[id,path] {
                     auto read=[](const std::string& file) {
                         std::ifstream input(file,std::ios::binary);
@@ -255,22 +299,7 @@ class App
                     return prepareSong(id,read(path+"ksh"),read(path+"pcm"));
                 });
             }
-            else
-            {
-                std::vector<SongInfo> songs;
-                for (const auto& item:reply.at("local"))
-                {
-                    SongInfo song;
-                    song.id=item.at("id").get<std::string>();
-                    song.title=item.at("title").get<std::string>();
-                    song.artist=item.at("artist").get<std::string>();
-                    song.level=item.value("level",0);
-                    song.bpm=item.value("bpm",0);
-                    song.levels=item.value("levels",std::string{});
-                    songs.push_back(std::move(song));
-                }
-                game.scanComplete(std::move(songs),reply.value("skipped",0));
-            }
+            else game.scanComplete(std::move(reply.songs),reply.skipped);
         }
         catch (const std::exception&)
         {
@@ -432,6 +461,8 @@ public:
         game.included={{"Switchyard","USP VR",10,174,0,0,0,"Switchyard",{}},
                        {"Undertow","USP VR",7,96,0,0,0,"Undertow",{}}};
         game.songRequest="scan";
+        game.songArgument="startup";
+        game.songStatus="Scanning songs...";
         game.waiting=true;
         std::ifstream stored(config);
         // Migrate calibration without overwriting the old song's local bests.

@@ -653,6 +653,8 @@ void Scene::browserMenu(const Game& game)
             cover(-.551f,.062f,.55f,song);
             menuText(-.55f,-.278f,.060f,song.title,ice,.655f);
             {
+                if (!song.difficulty.empty())
+                    menuText(-.55f,-.343f,.035f,song.difficulty,muted,.59f);
                 menuText(-.55f,-.394f,.031f,"BEST",cyan,.13f);
                 menuText(-.55f,-.461f,.051f,song.plays || song.best ? points8(song.best) : "-",ice,.58f);
             }

@@ -95,25 +95,32 @@ public final class SongActivity extends NativeActivity {
         try {
             switch (op) {
             case "load": load(local.get(arg)); break;
-            case "scan": scan(); break;
+            case "scan": scan(arg.equals("startup")); break;
             case "pick": install(data); break;
             default: error("Unknown song request");
             }
         } catch (Exception failure) {
             if (op.equals("load")) error("Cannot decode this chart or audio");
+            else if (op.equals("scan")) error("Cannot read songs folder");
             else error("Choose a ZIP or matching KSH and audio files");
         }
     }
-    private void scan() throws Exception {
-        local.clear();
+    private void scan(boolean useCache) throws Exception {
+        File cache=new File(getCacheDir(),"song-index-v1");
+        SongFiles.Index index=useCache ? new SongFiles.Index(cache) : new SongFiles.Index();
+        Map<String,SongFiles.Entry> found=new LinkedHashMap<>();
         File usb=getExternalFilesDir("songs");
-        int skipped=SongFiles.scan(new File(getFilesDir(),"songs"),local,0);
-        if (usb!=null) skipped+=SongFiles.scan(usb,local,0);
+        int skipped=index.scan(new File(getFilesDir(),"songs"),found);
+        if (usb!=null) skipped+=index.scan(usb,found);
+        SongFiles.Index.save(cache,found.values());
         JSONArray items=new JSONArray();
-        for (SongFiles.Entry song:local.values()) {
+        for (SongFiles.Entry song:found.values()) {
             items.put(new JSONObject().put("id",song.id).put("title",displayTitle(song.title,song.id))
-                .put("artist",shortText(song.artist)).put("level",song.level).put("bpm",song.bpm));
+                .put("artist",shortText(song.artist)).put("difficulty",shortText(song.difficulty))
+                .put("level",song.level).put("bpm",song.bpm));
         }
+        local.clear();
+        local.putAll(found);
         reply(new JSONObject().put("local",items).put("skipped",skipped));
     }
     private static String displayTitle(String title,String id) {
@@ -148,13 +155,13 @@ public final class SongActivity extends NativeActivity {
                 }
             }
             Map<String,SongFiles.Entry> found=new TreeMap<>();
-            SongFiles.scan(stage,found,0);
+            new SongFiles.Index().scan(stage,found);
             if (found.isEmpty()) throw new IOException();
             String id=SongFiles.digest(String.join("",found.keySet()).getBytes(StandardCharsets.UTF_8));
             File target=new File(root,id);
             if (!target.exists() && !stage.renameTo(target)) throw new IOException();
         } finally { SongFiles.discard(stage); }
-        scan();
+        scan(true);
     }
 
     private void load(SongFiles.Entry song) throws Exception {

@@ -207,8 +207,12 @@ void Game::scanComplete(std::vector<SongInfo> songs,int skipped)
     waiting=false;
     songStatus=std::to_string(installed.size())+" custom charts";
     if (skipped) songStatus+="   /   "+std::to_string(skipped)+" skipped";
-    if (page==Page::Home) songStatus.clear();
-    if (page==Page::Browser) openLibrary();
+    if (page==Page::Home && !skipped) songStatus.clear();
+    if (page==Page::Browser)
+    {
+        openLibrary();
+        if (skipped) songStatus=std::to_string(skipped)+" skipped. Check chart headers and audio paths.";
+    }
 }
 
 void Game::chooseChart(Chart next)
