@@ -2042,6 +2042,86 @@ static void arcadeToggle(int hz)
     require(game.selected==row,"left selects Arcade");
 }
 
+static void opticalDeckTests(const Chart& chart)
+{
+    Game game(chart);
+    startFull(game,Mode::Dial);
+    Input hands = rest();
+    hands.optical = {true,true};
+    auto at = [](int lane, float height) {
+        const auto key = ArcadeDeck::key(lane);
+        return Point{key.x,ArcadeDeck::Top+height,key.z};
+    };
+    auto& index = hands.fingers[0][1].tip;
+    auto& thumb = hands.fingers[1][0].tip;
+    index = at(0,.035f);
+    game.update(hands,1.98f);
+    index = at(0,-.028f);
+    game.update(hands,2);
+    require(game.buttons[0] && game.score.perfect == 1 && game.keyTravel[0] == 1,
+            "a fast fingertip strike reaches USC and depresses the matching key");
+    index = at(0,.009f);
+    game.update(hands,2.01f);
+    require(game.buttons[0],"small depth jitter keeps a hold");
+    index = at(1,-.004f);
+    game.update(hands,2.02f);
+    require(!game.buttons[0] && !game.buttons[1],"dragging below the deck cannot play the next lane");
+    index = at(1,.025f);
+    thumb = at(5,.025f);
+    game.update(hands,2.03f);
+    index = at(1,0);
+    thumb = at(5,0);
+    game.update(hands,2.04f);
+    require(game.buttons[1] && game.buttons[5],"two hands can chord BT and FX");
+    index.reset();
+    game.update(hands,2.05f);
+    index = at(1,0);
+    game.update(hands,2.06f);
+    require(!game.buttons[1] && game.buttons[5],"reacquiring a finger below a key cannot retrigger it");
+    index = at(1,.04f);
+    game.update(hands,2.061f);
+    index = at(1,0);
+    hands.fingers[0][1].inferred = true;
+    game.update(hands,2.062f);
+    require(!game.buttons[1],"inferred joint positions are display only");
+    hands.fingers[0][1].inferred = false;
+    game.update(hands,2.063f);
+    require(!game.buttons[1],"returning to tracked status requires a new stroke");
+    index = at(ArcadeDeck::Pause,.03f);
+    game.update(hands,2.07f);
+    index = at(ArcadeDeck::Pause,0);
+    game.update(hands,2.08f);
+    require(game.page == Page::Paused,"amber key pauses");
+
+    Input raised = rest(), chord = rest();
+    raised.optical = chord.optical = {true,true};
+    for (int lane=0; lane<6; ++lane)
+    {
+        raised.fingers[lane/3][lane%3].tip = at(lane,.03f);
+        chord.fingers[lane/3][lane%3].tip = at(lane,0);
+    }
+    Scene scene;
+    Game preview(chart);
+    scene.draw(preview);
+    const auto background = scene.vertices.size();
+    preview.input = raised;
+    scene.draw(preview);
+    require(scene.vertices.size()>background && std::all_of(scene.vertices.begin()+background,scene.vertices.end(),
+            [](const auto& v){return std::isfinite(v.position.x+v.position.y+v.position.z);}),
+            "optical gloves render even with missing intermediate joints");
+    raised.pressDeck({});
+    chord.pressDeck(raised);
+    require(std::all_of(chord.down.begin(),chord.down.end(),[](bool down){return down;}),
+            "all six key centres accept independent fingers across the deck");
+    Game immersive(chart);
+    immersive.settings.arcade = false;
+    startFull(immersive,Mode::Dial);
+    immersive.update(raised,0);
+    chord.down = {};
+    immersive.update(chord,.02f);
+    require(immersive.buttons == Input{}.down,"immersive play has no invisible deck");
+}
+
 static void cabinetTests(const Chart& chart)
 {
     Game game(chart);
@@ -2525,6 +2605,7 @@ int main()
     menuComfortTests(chart);
     menuSounds(chart);
     cabinetTests(chart);
+    opticalDeckTests(chart);
     songSelect(chart);
     searchAndFeedback(chart);
     speedMenu(chart);

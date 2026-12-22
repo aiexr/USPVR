@@ -84,6 +84,7 @@ Quest/src/Engine.cpp
 Quest/src/Game.cpp
 Quest/src/Game.hpp
 Quest/src/Gamepad.hpp
+Quest/src/Gloves.cpp
 Quest/src/Music.cpp
 Quest/src/Renderer.cpp
 Quest/src/Renderer.hpp

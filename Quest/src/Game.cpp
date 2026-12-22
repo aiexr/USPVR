@@ -564,6 +564,46 @@ void Input::setAim(int hand, Point origin, const MenuLayout& menu, float aimZ)
     }
 }
 
+void Fingertip::strike(const Fingertip& previous)
+{
+    // A joint is at the centre of the finger pad. Press a few mm into the
+    // stroke, then require a clear lift before another downstroke can count.
+    constexpr float press = ArcadeDeck::Top+.004f, lift = press+.011f;
+    key = -1;
+    armed = !inferred && tip && tip->y >= lift;
+    if (!tip || inferred || armed || previous.inferred || !previous.tip) return;
+    if (previous.key >= 0)
+    {
+        if (ArcadeDeck::key(previous.key).contains(*tip,.011f)) key = previous.key;
+        return;
+    }
+    if (!previous.armed) return;
+    if (tip->y > press) { armed = true; return; }
+
+    // Intersect the stroke segment with the resting key plane. A fast tap
+    // can already be below the deck by the time the next pose arrives.
+    const auto from = *previous.tip;
+    const float t = (from.y-press)/(from.y-tip->y);
+    const Point hit{from.x+t*(tip->x-from.x),press,from.z+t*(tip->z-from.z)};
+    for (int i=0; i<=ArcadeDeck::Pause; ++i)
+        if (ArcadeDeck::key(i).contains(hit,.003f)) { key = i; break; }
+}
+
+void Input::pressDeck(const Input& previous)
+{
+    for (int h=0; h<2; ++h)
+    {
+        if (!optical[h]) continue;
+        for (size_t i=0; i<fingers[h].size(); ++i)
+        {
+            auto& finger = fingers[h][i];
+            finger.strike(previous.fingers[h][i]);
+            if (finger.key == ArcadeDeck::Pause) menu = true;
+            else if (finger.key >= 0) down[finger.key] = true;
+        }
+    }
+}
+
 void Input::setHand(int hand, float trigger, float grip, bool face, const Input& previous)
 {
     const auto inner = hand ? RightTrigger : LeftTrigger;
@@ -1307,6 +1347,8 @@ void Game::update(const Input& next, float audioSeconds)
     const bool hadLeft = handReady(0), hadRight = handReady(1);
     Input previous = input;
     input = next;
+    if (input.optical != previous.optical) calibrated = manualCenter = false;
+    if (page == Page::Playing && settings.arcade && !padButtons()) input.pressDeck(previous);
     if (gamepad.learning())
     {
         if (input.back && !previous.back) { gamepad = previousPad; binding = false; }

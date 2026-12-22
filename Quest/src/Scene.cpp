@@ -2034,7 +2034,7 @@ void Scene::hands(const Game& game, Point head, Rotation facing)
     for (int h = 0; h < 2; ++h)
     {
         const bool preview = game.page == Page::Ready;
-        if (preview && (!game.handReady(h) || !game.input.positioned[h])) continue;
+        if (preview && (game.input.optical[h] || !game.handReady(h) || !game.input.positioned[h])) continue;
         const bool active = !preview && game.onPath[h];
         const unsigned color = handColor[h];
         auto hand = game.input.hands[h];
@@ -2132,6 +2132,7 @@ void Scene::draw(const Game& game, Point head, Rotation facing)
         {
             cabinet(game);
             monitor(game);
+            gloves(game,head);
             return;
         }
     }
@@ -2152,6 +2153,7 @@ void Scene::draw(const Game& game, Point head, Rotation facing)
                 if (p.z == PanelZ || vertices[i].finish == Finish::MenuDepth)
                     p = {p.x*scale,p.y*scale,z+(p.z-PanelZ)*scale};
             }
+        if (game.arcadeVisible()) gloves(game,head);
         if (const auto alpha = game.blackout())
         {
             quad({-1,1,0},{1,1,0},{1,-1,0},{-1,-1,0},0,alpha);

@@ -240,7 +240,7 @@ void Scene::cabinet(const Game& game)
 void Scene::controlDeck(const Game& game,float beat)
 {
     const float z=game.settings.monitorZ();
-    constexpr float front=-.37f, back=-.662f, y=-.70f;
+    constexpr float front=ArcadeDeck::Front, back=ArcadeDeck::Back, y=ArcadeDeck::Height;
     // Keep this inset flush with the slope at every screen distance.
     auto fascia=[&](float x,float t) -> Point {
         return {x,-.514f+(y+.514f)*t,z+.012f+(back-z-.012f)*t};
@@ -302,7 +302,8 @@ void Scene::controlDeck(const Game& game,float beat)
         quad(mark(.014f,-.579f),mark(.145f,-.579f),mark(.144f,-.576f),mark(.014f,-.576f),color,160);
         quad(mark(.145f,-.579f),mark(.168f,-.602f),mark(.168f,-.598f),mark(.144f,-.576f),color,160);
     }
-    auto button=[&](float x,float depth,float w,float d,unsigned tint,float travel) {
+    auto button=[&](ArcadeDeck::Key key,unsigned tint,float travel) {
+        const auto [x,depth,w,d]=key;
         // Shallow pressed-steel bezel around a dark rubber insert.
         const float l=x-w*.5f-.023f, r=x+w*.5f+.023f;
         const float b=depth-d*.5f-.008f, f=depth+d*.5f+.034f;
@@ -316,24 +317,24 @@ void Scene::controlDeck(const Game& game,float beat)
         deckPart(x,depth,.005f,w+.016f,d+.016f,.009f,.002f,graphite);
         deckPart(x,depth,.007f,w+.014f,d+.014f,.008f,.0015f,steel);
         deckPart(x,depth,.0085f,w+.008f,d+.008f,.006f,.0015f,gasket);
-        const float rise=.015f-.010f*travel*travel;
+        const float rise=ArcadeDeck::Top-y-.010f-ArcadeDeck::Stroke*travel*travel;
         cabinetPanel({x,y+.010f,depth},w,d,.006f,rise,tint,Finish::KeyLens,true);
     };
-    button(0,back+.056f,.058f,.035f,0xffb53d,0);
-    auto symbol=[&](float u,float v) -> Point { return {u,y+.0252f,back+.056f+v}; };
+    constexpr auto pause=ArcadeDeck::key(ArcadeDeck::Pause);
+    button(pause,0xffb53d,0);
+    auto symbol=[&](float u,float v) -> Point { return {u,ArcadeDeck::Top+.0002f,pause.z+v}; };
     quad(symbol(-.004f,-.006f),symbol(.006f,0),symbol(-.004f,.006f),symbol(-.004f,.006f),graphite);
     for(int i=0;i<6;++i)
     {
         const bool fx=i>=4;
-        const float x=fx ? (i-4.5f)*.165f : (i-1.5f)*.081f;
+        const auto key=ArcadeDeck::key(i);
         const unsigned idle=fx ? 0xff8526 : 0xd4e4ed;
         const float travel=game.keyTravel[i];
-        const unsigned lit=x<0 ? blue : rose;
+        const unsigned lit=key.x<0 ? blue : rose;
         auto channel=[&](int shift) {
             return unsigned(((idle>>shift)&255)*(1-travel)+((lit>>shift)&255)*travel);
         };
-        button(x,front-(fx ? .073f : .156f),fx ? .115f : .064f,fx ? .04f : .064f,
-               (channel(16)<<16)|(channel(8)<<8)|channel(0),travel);
+        button(key,(channel(16)<<16)|(channel(8)<<8)|channel(0),travel);
     }
     for(int s : {-1,1})
     {

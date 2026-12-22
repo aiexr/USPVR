@@ -2,7 +2,7 @@
 
 ## Launch and navigate
 
-In the headset's app library, open **Unknown Sources** and select **USP VR**. Have both Touch controllers ready.
+In the headset's app library, open **Unknown Sources** and select **USP VR**. Use both Touch controllers or try [hand tracking](#hand-tracking) in Arcade.
 
 | Menu action | Control |
 | --- | --- |
@@ -79,9 +79,19 @@ Press **Menu** on the left controller to pause, restart or return home. The tuto
 
 In Arcade, adjust **Screen** from 68 to 100 cm with the left stick or the − and + controls. The monitor starts 76 cm from your initial eye position. The control deck stays put as you move the monitor.
 
-The score sits at the upper right, with a vertical gauge alongside the lanes. BPM and note speed appear at the upper left. The deck lights respond to your inputs. Use Touch or a bound gamepad to play.
+The score sits at the upper right, with a vertical gauge alongside the lanes. BPM and note speed appear at the upper left. The deck lights respond to your inputs. Use Touch, hand tracking or a bound gamepad to play.
 
 <img src="images/arcade-hud.png" width="680" alt="Arcade view showing the side gauge, score, BPM and speed">
+
+## Hand tracking
+
+Experimental in **Arcade**. Enable hand tracking on your Quest, put both controllers down and bring your hands into view. Point with your right hand and pinch your thumb and index finger to select. Pinch with your left hand to go back.
+
+Your left glove has cyan fingertips and your right glove has pink ones. A gray fingertip means the headset is estimating its position and the finger cannot press a key.
+
+Tap the four white BT keys and the two orange FX keys with your fingertips. Hold your finger down for a long note. Lift it clear of the key to tap again. Press the amber button above the BT row to pause. The deck is virtual, so keep the area in front of you clear.
+
+The selected laser mode still applies. Try **Dial** for wrist rolls or **Arc** for side-to-side movement. The knobs don't need to be grabbed. Tracking loss can interrupt a hold or pause the chart. Pick up your Touch controllers for haptics or for Immersive play.
 
 ## USB gamepad
 

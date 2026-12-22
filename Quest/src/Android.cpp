@@ -39,8 +39,113 @@ static XrPath path(XrInstance instance, const char* name)
     return value;
 }
 
+// Optional optical input, adapted from WashingVR's Quest OpenXR backend.
+struct HandTracking
+{
+    bool enabled = false, aim = false, source = false;
+    XrHandTrackerEXT trackers[2]{};
+    PFN_xrLocateHandJointsEXT locate{};
+    PFN_xrDestroyHandTrackerEXT destroy{};
+
+    void enable(std::vector<const char*>& extensions)
+    {
+        uint32_t count = 0;
+        XR(xrEnumerateInstanceExtensionProperties(nullptr,0,&count,nullptr));
+        std::vector<XrExtensionProperties> available(count,{XR_TYPE_EXTENSION_PROPERTIES});
+        XR(xrEnumerateInstanceExtensionProperties(nullptr,count,&count,available.data()));
+        auto add = [&](const char* name) {
+            for (const auto& item : available)
+                if (std::string(item.extensionName) == name) { extensions.push_back(name); return true; }
+            return false;
+        };
+        enabled = add(XR_EXT_HAND_TRACKING_EXTENSION_NAME);
+        if (!enabled) return;
+        aim = add(XR_FB_HAND_TRACKING_AIM_EXTENSION_NAME);
+        source = add(XR_EXT_HAND_TRACKING_DATA_SOURCE_EXTENSION_NAME);
+    }
+
+    void init(XrInstance instance, XrSystemId system, XrSession session)
+    {
+        if (!enabled) return;
+        XrSystemHandTrackingPropertiesEXT support{XR_TYPE_SYSTEM_HAND_TRACKING_PROPERTIES_EXT};
+        XrSystemProperties props{XR_TYPE_SYSTEM_PROPERTIES,&support};
+        if (XR_FAILED(xrGetSystemProperties(instance,system,&props)) || !support.supportsHandTracking) return;
+        PFN_xrCreateHandTrackerEXT create{};
+        if (XR_FAILED(xrGetInstanceProcAddr(instance,"xrCreateHandTrackerEXT",reinterpret_cast<PFN_xrVoidFunction*>(&create))) ||
+            XR_FAILED(xrGetInstanceProcAddr(instance,"xrLocateHandJointsEXT",reinterpret_cast<PFN_xrVoidFunction*>(&locate))) ||
+            XR_FAILED(xrGetInstanceProcAddr(instance,"xrDestroyHandTrackerEXT",reinterpret_cast<PFN_xrVoidFunction*>(&destroy)))) return;
+        // Never interpret joints synthesized from a controller as key presses.
+        XrHandTrackingDataSourceEXT bare = XR_HAND_TRACKING_DATA_SOURCE_UNOBSTRUCTED_EXT;
+        XrHandTrackingDataSourceInfoEXT filter{XR_TYPE_HAND_TRACKING_DATA_SOURCE_INFO_EXT,nullptr,1,&bare};
+        for (int h=0; h<2; ++h)
+        {
+            XrHandTrackerCreateInfoEXT info{XR_TYPE_HAND_TRACKER_CREATE_INFO_EXT,source ? &filter : nullptr,
+                h ? XR_HAND_RIGHT_EXT : XR_HAND_LEFT_EXT, XR_HAND_JOINT_SET_DEFAULT_EXT};
+            const auto result = create(session,&info,&trackers[h]);
+            if (XR_FAILED(result)) trackers[h] = XR_NULL_HANDLE;
+            LOG("Hand tracker %d result %d, aim %d",h,int(result),aim);
+        }
+    }
+
+    bool sample(int h, XrSpace local, XrTime time, const XrPosef& origin, const Game& game, Input& input)
+    {
+        if (!trackers[h]) return false;
+        XrHandJointsLocateInfoEXT info{XR_TYPE_HAND_JOINTS_LOCATE_INFO_EXT,nullptr,local,time};
+        XrHandJointLocationEXT joints[XR_HAND_JOINT_COUNT_EXT]{};
+        XrHandTrackingAimStateFB ray{XR_TYPE_HAND_TRACKING_AIM_STATE_FB};
+        XrHandJointLocationsEXT pose{XR_TYPE_HAND_JOINT_LOCATIONS_EXT,aim ? &ray : nullptr,
+                                     XR_FALSE,XR_HAND_JOINT_COUNT_EXT,joints};
+        if (XR_FAILED(locate(trackers[h],&info,&pose)) || !pose.isActive) return false;
+        const auto inv = inverse(rotation(origin.orientation));
+        auto stage = [&](XrVector3f p) { return rotate(inv,relative(p,origin.position)); };
+        auto tracked = [&](int joint) { return (joints[joint].locationFlags & XR_SPACE_LOCATION_POSITION_TRACKED_BIT) != 0; };
+        auto position = [&](int joint) -> std::optional<Point> {
+            if (!(joints[joint].locationFlags & XR_SPACE_LOCATION_POSITION_VALID_BIT)) return {};
+            return stage(joints[joint].pose.position);
+        };
+        const auto palm = position(XR_HAND_JOINT_PALM_EXT);
+        const auto& joint = joints[XR_HAND_JOINT_PALM_EXT];
+        if (!palm || !tracked(XR_HAND_JOINT_PALM_EXT) || !(joint.locationFlags & XR_SPACE_LOCATION_ORIENTATION_VALID_BIT)) return false;
+        input.optical[h] = input.positioned[h] = input.tracked[h] = true;
+        input.hands[h] = *palm;
+        input.grips[h] = inv * rotation(joint.pose.orientation);
+        input.wrists[h] = position(XR_HAND_JOINT_WRIST_EXT);
+        constexpr int tips[] = {XR_HAND_JOINT_THUMB_TIP_EXT,XR_HAND_JOINT_INDEX_TIP_EXT,
+            XR_HAND_JOINT_MIDDLE_TIP_EXT,XR_HAND_JOINT_RING_TIP_EXT,XR_HAND_JOINT_LITTLE_TIP_EXT};
+        for (size_t i=0; i<input.fingers[h].size(); ++i)
+        {
+            auto& finger = input.fingers[h][i];
+            finger.tip = position(tips[i]);
+            finger.inferred = !tracked(tips[i]);
+            // OpenXR orders each chain from the wrist towards its tip.
+            finger.distal = position(tips[i]-1);
+            finger.bend = position(tips[i]-2);
+            finger.base = position(tips[i]-3);
+        }
+        // Project the system pointer separately so wrist roll still drives Dial.
+        const bool valid = ray.status & XR_HAND_TRACKING_AIM_VALID_BIT_FB;
+        const auto wrist = input.grips[h];
+        if (valid) input.grips[h] = inv * rotation(ray.aimPose.orientation);
+        input.setAim(h,valid ? stage(ray.aimPose.position) : *palm,game.menuLayout(),
+                     game.page == Page::Playing ? game.settings.monitorZ() : StrikeZ);
+        input.grips[h] = wrist;
+        if (game.page != Page::Playing && !(ray.status & XR_HAND_TRACKING_AIM_SYSTEM_GESTURE_BIT_FB))
+        {
+            const auto& thumb = input.fingers[h][0].tip;
+            const auto& index = input.fingers[h][1].tip;
+            bool pinch = valid && (ray.status & XR_HAND_TRACKING_AIM_INDEX_PINCHING_BIT_FB);
+            if (!aim && thumb && index && tracked(tips[0]) && tracked(tips[1]))
+                pinch = std::hypot(thumb->x-index->x,thumb->y-index->y,thumb->z-index->z) < .025f;
+            if (h) input.down[Input::RightTrigger] = pinch;
+            else input.back |= pinch;
+        }
+        return true;
+    }
+};
+
 struct Controls
 {
+    HandTracking optical;
     XrActionSet set{};
     XrAction trigger[2]{}, grip[2]{}, face[2]{}, posture[2]{}, aim[2]{}, center{}, click[2]{}, stick{}, rightStick{}, horizontal{}, back{}, menu{}, haptic[2]{};
     XrSpace hands[2]{}, pointer[2]{};
@@ -150,16 +255,18 @@ struct Controls
         input.horizontal = analog(horizontal);
         for (int h = 0; h < 2; ++h)
         {
-            input.setHand(h,analog(trigger[h]),analog(grip[h]),button(face[h]),game.input);
             auto inv = inverse(rotation(origin.orientation));
-            XrSpaceLocation grip{XR_TYPE_SPACE_LOCATION}, ray{XR_TYPE_SPACE_LOCATION};
-            XR(xrLocateSpace(hands[h],local,time,&grip));
+            XrSpaceLocation gripPose{XR_TYPE_SPACE_LOCATION}, ray{XR_TYPE_SPACE_LOCATION};
+            XR(xrLocateSpace(hands[h],local,time,&gripPose));
             XR(xrLocateSpace(pointer[h],local,time,&ray));
             // OpenXR can keep reporting valid, inferred poses after tracking stops.
             constexpr auto position = XR_SPACE_LOCATION_POSITION_VALID_BIT | XR_SPACE_LOCATION_POSITION_TRACKED_BIT;
             constexpr auto orientation = XR_SPACE_LOCATION_ORIENTATION_VALID_BIT | XR_SPACE_LOCATION_ORIENTATION_TRACKED_BIT;
-            input.positioned[h] = (grip.locationFlags & position) == position;
-            if (input.positioned[h]) input.hands[h] = rotate(inv,relative(grip.pose.position,origin.position));
+            input.positioned[h] = (gripPose.locationFlags & position) == position;
+            if (!input.positioned[h] && (game.settings.arcade || game.page == Page::Home) &&
+                optical.sample(h,local,time,origin,game,input)) continue;
+            input.setHand(h,analog(trigger[h]),analog(grip[h]),button(face[h]),game.input);
+            if (input.positioned[h]) input.hands[h] = rotate(inv,relative(gripPose.pose.position,origin.position));
             // The aim axis follows the forearm more closely than the grip axis.
             input.tracked[h] = (ray.locationFlags & orientation) == orientation;
             if (!input.tracked[h]) continue;
@@ -432,7 +539,7 @@ class App
         if (game.centered) LOG("Hands centered, mode %s at %.3f",game.settings.modeName(),game.time);
         audio.effects.set(game.effects);
         for (int h=0; h<2; ++h)
-            if (game.pulse[h] > 0 && next.tracked[h]) controls.vibrate(session,h,game.pulse[h]);
+            if (game.pulse[h] > 0 && next.tracked[h] && !next.optical[h]) controls.vibrate(session,h,game.pulse[h]);
         if (page == game.page)
         {
             if (mode != game.settings.mode || arcade != game.settings.arcade || favoriteCount != game.favorites.size()) save();
@@ -535,13 +642,14 @@ public:
         XrLoaderInitInfoAndroidKHR loader{XR_TYPE_LOADER_INIT_INFO_ANDROID_KHR,nullptr,activity->vm,activity->clazz};
         XR(initialize(reinterpret_cast<const XrLoaderInitInfoBaseHeaderKHR*>(&loader)));
         XrInstanceCreateInfoAndroidKHR android{XR_TYPE_INSTANCE_CREATE_INFO_ANDROID_KHR,nullptr,activity->vm,activity->clazz};
-        const char* extensions[] = {XR_KHR_ANDROID_CREATE_INSTANCE_EXTENSION_NAME,
-                                    XR_KHR_OPENGL_ES_ENABLE_EXTENSION_NAME};
+        std::vector<const char*> extensions{XR_KHR_ANDROID_CREATE_INSTANCE_EXTENSION_NAME,
+                                            XR_KHR_OPENGL_ES_ENABLE_EXTENSION_NAME};
+        controls.optical.enable(extensions);
         XrInstanceCreateInfo info{XR_TYPE_INSTANCE_CREATE_INFO,&android};
         info.applicationInfo.apiVersion = XR_MAKE_VERSION(1,0,34);
         std::snprintf(info.applicationInfo.applicationName,sizeof(info.applicationInfo.applicationName),"USP VR");
-        info.enabledExtensionCount = 2;
-        info.enabledExtensionNames = extensions;
+        info.enabledExtensionCount = extensions.size();
+        info.enabledExtensionNames = extensions.data();
         XR(xrCreateInstance(&info,&instance));
         XrSystemId system;
         XrSystemGetInfo get{XR_TYPE_SYSTEM_GET_INFO,nullptr,XR_FORM_FACTOR_HEAD_MOUNTED_DISPLAY};
@@ -553,6 +661,7 @@ public:
         XrReferenceSpaceCreateInfo space{XR_TYPE_REFERENCE_SPACE_CREATE_INFO,nullptr,XR_REFERENCE_SPACE_TYPE_LOCAL,Identity};
         XR(xrCreateReferenceSpace(session,&space,&local));
         controls.init(instance,session);
+        controls.optical.init(instance,system,session);
         renderer->createEyes(instance,system,session);
         app->userData = this;
         app->onInputEvent = [](android_app* app, AInputEvent* event) -> int32_t {
@@ -603,6 +712,8 @@ public:
     ~App()
     {
         renderer.reset();
+        for (auto tracker : controls.optical.trackers)
+            if (tracker) controls.optical.destroy(tracker);
         if (session) xrDestroySession(session);
         if (controls.set) xrDestroyActionSet(controls.set);
         if (instance) xrDestroyInstance(instance);

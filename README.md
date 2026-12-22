@@ -33,6 +33,8 @@ For individual songs, **Get Songs → Import files** accepts a ZIP or a `.ksh` a
 | Face button | X · FX-L | A · FX-R |
 | Motion | VOL-L | VOL-R |
 
+**[Hand tracking](docs/controls.md#hand-tracking)** is experimental in Arcade. Put down both controllers, pinch with your right hand to select a chart and tap the cabinet keys with your fingers.
+
 In **Play**, scroll with either thumbstick or point at a song. If it has multiple charts, choose a level on the right to see your best score and its [skill radar](docs/controls.md#song-select). Select **Continue** to open the chart.
 
 Open **Folders** to browse a pack. Star a song to save all its difficulties under **Favorites**. [Search](docs/controls.md#song-search) also accepts romaji. Try `yozora` for `夜空` in your library.

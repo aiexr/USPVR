@@ -4,7 +4,7 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 add_subdirectory(usc)
-add_library(rhythm STATIC src/Game.cpp src/SongBrowser.cpp src/Engine.cpp src/Effects.cpp src/Scene.cpp src/Arcade.cpp src/Music.cpp)
+add_library(rhythm STATIC src/Game.cpp src/SongBrowser.cpp src/Engine.cpp src/Effects.cpp src/Scene.cpp src/Arcade.cpp src/Gloves.cpp src/Music.cpp)
 target_include_directories(rhythm PUBLIC src)
 target_link_libraries(rhythm PRIVATE usc-core)
 set_target_properties(usc-core rhythm PROPERTIES CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)

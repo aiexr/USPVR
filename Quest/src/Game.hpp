@@ -96,6 +96,37 @@ struct MenuLayout
     float scale() const { return scalePercent/100.f; }
 };
 
+// Stage coordinates in metres, shared by the cabinet mesh and fingertip tests.
+struct ArcadeDeck
+{
+    static constexpr float Front = -.37f, Back = -.662f, Height = -.70f;
+    static constexpr float Top = Height+.025f, Stroke = .010f;
+    static constexpr int Pause = 6;
+    struct Key
+    {
+        float x, z, width, depth;
+        bool contains(Point p, float margin) const
+        {
+            return std::abs(p.x-x) <= width*.5f+margin && std::abs(p.z-z) <= depth*.5f+margin;
+        }
+    };
+    static constexpr Key key(int lane)
+    {
+        if (lane == Pause) return {0,Back+.056f,.058f,.035f};
+        if (lane >= 4) return {(lane-4.5f)*.165f,Front-.073f,.115f,.04f};
+        return {(lane-1.5f)*.081f,Front-.156f,.064f,.064f};
+    }
+};
+
+struct Fingertip
+{
+    std::optional<Point> base, bend, distal, tip;
+    bool inferred = false; // Display only while occluded.
+    bool armed = false;
+    int key = -1;
+    void strike(const Fingertip& previous);
+};
+
 struct Input
 {
     enum Lane { LeftGrip, LeftTrigger, RightTrigger, RightGrip, X, A };
@@ -103,6 +134,10 @@ struct Input
     void setHand(int hand, float trigger, float grip, bool face, const Input& previous);
     std::array<Rotation, 2> grips{};
     std::array<Point, 2> hands{};
+    std::array<bool,2> optical{};
+    std::array<std::optional<Point>,2> wrists{};
+    std::array<std::array<Fingertip,5>,2> fingers{};
+    void pressDeck(const Input& previous);
     std::array<bool,2> positioned{}, aimPositioned{};
     // Track each edge separately: a held stick must not mask the other one.
     enum CenterButton : unsigned { LeftStick = 1, RightStick = 2, Y = 4 };
