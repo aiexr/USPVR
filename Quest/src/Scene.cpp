@@ -1551,6 +1551,45 @@ void Scene::impact(Point center, float radius, unsigned color, float phase, bool
     halo(center,radius*0.57f,radius*0.54f,ice,int(255*std::min(1.f,flash*3)));
 }
 
+// Attach the finish before projection onto the cabinet or speed preview.
+// Screen-space highlights drift in stereo.
+void Scene::trackFace(const TrackLayout& layout, float x, float width, float from, float to,
+                      unsigned color, Finish finish)
+{
+    const float left=x-width*.5f, right=x+width*.5f;
+    quad(layout.deck(left,from),layout.deck(right,from),layout.deck(right,to),layout.deck(left,to),color);
+    auto* v=vertices.data()+vertices.size()-6;
+    // Vertex UVs default to (-1,-1). Offset U by -2 to bypass the font atlas.
+    v[0].u=v[3].u=v[5].u=-3.f;
+    v[2].v=v[4].v=v[5].v=1.f;
+    for (int i=0;i<6;++i) v[i].finish=finish;
+}
+
+void Scene::strikeFrame(const TrackLayout& layout, float unit)
+{
+    auto at = [&](float x, float offset) { return layout.deck(x,offset*unit); };
+    // The lane dividers end in small registration marks below the beam.
+    for (int i=-2;i<=2;++i)
+    {
+        float x=.17f*i;
+        quad(at(x-.010f,-.008f),at(x+.010f,-.008f),at(x+.002f,-.016f),at(x-.002f,-.016f),0xffdb91);
+    }
+    for (int hand=0;hand<2;++hand)
+    {
+        const float sign=hand ? 1.f : -1.f;
+        auto cap = [&](float x, float width, float height, unsigned color) {
+            const float left=sign*x-width*.5f, right=sign*x+width*.5f;
+            quad(at(left,-height),at(right,-height),at(right,height),at(left,height),color);
+        };
+        cap(.45f,.072f,.026f,ink);
+        cap(.45f,.064f,.022f,0x829aa8);
+        cap(.45f,.064f,.017f,0x233444);
+        cap(.45f,.064f,.007f,handColor[hand]);
+        cap(.419f,.009f,.020f,ice);
+        halo(at(sign*.419f,0),.075f,.048f,handColor[hand],175);
+    }
+}
+
 void Scene::highway(const Game& game)
 {
     const float ahead = game.ahead();
@@ -1582,11 +1621,15 @@ void Scene::highway(const Game& game)
         strip(edge,edge,0.085f,0,ahead,panel);
         strip(edge,edge,0.012f,0,ahead,handColor[h]);
     }
+    // Direction badges can cross the end caps and lane marks.
+    strikeFrame(layout,unit);
     if (!arc) trails(game,layout,now);
     if (!preview && !counting && !game.settings.arcade) chain(game,layout);
     if (arc) trails(game,layout,now);
-    strip(0,0,0.96f,-0.021f*unit,0.021f*unit,0xcf6542);
-    strip(0,0,0.96f,-0.012f*unit,0.012f*unit,ice);
+    // Center the white core on the judgment plane, with translucent spill
+    // so the laser direction marks stay readable on either side.
+    trackFace(layout,0,.96f,-.046f*unit,.046f*unit,0xff7918,Finish::Beam);
+    strip(0,0,.96f,-.004f*unit,.004f*unit,ice);
     // A single luminous contact sits across the line, under approaching chips.
     for (int h = 0; h < 2; ++h)
     {
@@ -1616,36 +1659,15 @@ void Scene::highway(const Game& game)
             {
                 const float end = std::min(ahead,note.end-now);
                 const bool held=hit.held && !t;
-                const unsigned rail=held ? ice : fx ? 0xffcd63 : 0x96e3ff;
-                strip(x,x,width*.83f,t,end,held ? gold : fx ? 0xbb5812 : 0x326db3);
-                strip(x,x,width*.53f,t,end,held ? 0xffec92 : fx ? 0xf59022 : 0x5c9cea);
-                for (float side:{-1.f,1.f})
-                {
-                    const float edge=x+side*width*.38f;
-                    strip(edge,edge,.008f,t,end,rail);
-                }
-                strip(x,x,.012f,t,end,rail);
+                trackFace(layout,x,width*.86f,t,end,held ? 0xffdc52 : fx ? 0xff7010 : 0x65baff,Finish::Hold);
+                if (note.end-now<=ahead)
+                    strip(x,x,width*.86f,std::max(t,end-.009f*unit),end,held || fx ? 0xffec92 : ice);
             }
             // Accent the first playable beat behind the normal note face.
             if (counting && note.start == CountInDuration)
                 strip(x,x,width+0.018f,t,t+0.070f*unit,cyan);
-            // A bright leading edge fixes the judgment time. Sloped shoulders
-            // and a darker rear face keep adjacent chips separated at speed.
-            const float length=.065f*unit;
-            const unsigned rim=fx ? 0xff8a15 : 0x709ec8;
-            const unsigned face=fx ? 0xffb323 : 0xe3f1ff;
-            strip(x,x,width+.008f,t,t+length*1.10f,0x0a1522);
-            strip(x,x,width,t,t+length,rim);
-            strip(x,x,width-.012f,t+.09f*length,t+.77f*length,face);
-            strip(x,x,width-.015f,t+.14f*length,t+.36f*length,fx ? 0xffdc62 : 0xb4dcff);
-            strip(x,x,width-.009f,t,t+.16f*length,ice);
-            strip(x,x,width-.022f,t+.67f*length,t+.82f*length,fx ? 0xffefac : ice);
-            for (float side:{-1.f,1.f})
-            {
-                float edge=x+side*width*.5f;
-                quad(track(edge,t),track(edge-side*.016f,t+.22f*length),
-                     track(edge-side*.016f,t+.75f*length),track(edge,t+length),fx ? 0xffdb78 : ice);
-            }
+            // The white leading edge stays pinned to the note timestamp.
+            trackFace(layout,x,width,t,t+.065f*unit,fx ? 0xff8910 : ice,fx ? Finish::FxChip : Finish::Chip);
         }
     }
     if (preview) return;

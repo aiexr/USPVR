@@ -126,6 +126,41 @@ void Renderer::init(XrInstance instance, XrSystemId system, AAssetManager* asset
                 float rim = 1.0-smoothstep(.0,.17,abs(fract(st.y*1.6)-.04));
                 float sky = smoothstep(-.7,.8,world.y);
                 rgb = rgb*(.64+.32*grainSize+.34*sky)+vec3(.033,.049,.056)*rim;
+            } else if (material == 12u || material == 13u) { // Cut glass BT and FX keycaps
+                float x = abs(p.x);
+                float y = p.y;
+                bool fx = material == 13u;
+                vec3 shade = fx ? vec3(.54,.031,.003) : vec3(.046,.15,.32);
+                vec3 light = fx ? vec3(1.,.79,.26) : vec3(1.);
+                // The double-width FX keys use the same physical bevel.
+                float side = (1.-x)*(fx ? 9.0 : 4.5);
+                float bevel = min(1.-abs(y),side);
+                float cut = side + 1.-abs(y);
+                a *= smoothstep(.30,.42,cut);
+                float gloss = smoothstep(-.06,.02,y+.18*p.x);
+                rgb = mix(rgb,light,.42*gloss);
+                rgb = mix(rgb,shade,.32*(1.-gloss));
+                rgb = mix(rgb,shade,.85*(1.-smoothstep(-.66,-.30,y)));
+                float glint = abs(p.x+.22+.24*y);
+                rgb += vec3(.33)*max(0.,1.-glint*4.);
+                rgb = mix(rgb,light,.88*(1.-smoothstep(.14,.30,bevel)));
+                rgb = mix(rgb,shade,.80*(1.-smoothstep(.27,.38,side-.32*y)));
+                rgb += vec3(.82)*max(0.,1.-abs(side-.78-.30*y)*3.4);
+                rgb *= 1.-.94*smoothstep(.72,.93,y);
+                rgb = mix(rgb,vec3(1.),1.-smoothstep(-.88,-.77,y));
+            } else if (material == 14u) { // Long note with fluted rails
+                float x = abs(p.x);
+                float ridge = 1.-smoothstep(.02,.105,abs(x-.78));
+                float core = 1.-smoothstep(.0,.33,x);
+                rgb *= .42+.46*x+.48*core;
+                rgb += vec3(.14,.16,.19)*core + vec3(.78)*ridge;
+                rgb *= 1.-.78*smoothstep(.90,1.,x);
+            } else if (material == 15u) { // Amber falloff on the judgment plane
+                float d = abs(p.y);
+                float glow = max(0.,1.-d);
+                rgb = mix(rgb,vec3(1.,.72,.26),1.-smoothstep(.06,.21,d));
+                a *= (.33*glow*glow*glow + .67*(1.-smoothstep(.10,.24,d)))
+                    * (1.-smoothstep(.83,1.,abs(p.x)));
             } else if (material == 2u) { // Halo
                 float falloff = max(0.0, 1.0 - dot(p,p));
                 a *= falloff * falloff * falloff;
