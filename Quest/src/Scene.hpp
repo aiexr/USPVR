@@ -98,6 +98,7 @@ private:
     void practiceMenu(const Game& game);
     void speedMenu(const Game& game);
     void readyMenu(const Game& game);
+    void libraryMenu(const Game& game);
     void browserMenu(const Game& game);
     void menuText(float x, float y, float size, std::string_view line, unsigned color,
                   float width = 1.60f, float align = 0.5f);

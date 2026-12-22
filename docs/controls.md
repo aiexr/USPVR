@@ -43,21 +43,25 @@ BT, FX, holds, lasers, offsets, tempo changes and measure signatures are support
 
 ## Song search
 
-Choose **Play** and scroll with either thumbstick. Press **A** to open the highlighted chart. **B** returns to the list with that chart selected.
+Choose **Play** and scroll with either thumbstick. Each song appears once. Select it with **A** or the right trigger. A song with one matching chart opens directly.
+
+For songs with multiple charts, point at a level on the right or move the stick sideways and press **A**. The best score and radar follow the selected chart. Choose **Continue** to open it. **More** cycles through additional levels when there are more than four. **B** returns to the list.
 
 **Folders** shows each pack’s chart count and previews up to three titles. A chart at `songs/Pack A/Track/exh.ksh` appears in **Pack A**. Loose songs go under **Imports**. Choose **All folders** to browse everything again.
 
-Select the star beside a chart to favorite the song. Difficulties with the same title and artist share a star. **Favorites** filters the current list. Select it again to see the rest. Stars stay on the headset between sessions.
+Select the star beside the song title on the right to favorite it. Difficulties with the same title and artist share a star. **Favorites** filters the current list. Select it again to see the rest. Stars stay on the headset between sessions.
 
 Select **Search** above the list or the magnifying glass beside a chart title to open the keyboard. Point and pull the right trigger to type, or move between keys with the stick and press **A**. The keyboard searches title, artist and difficulty as you type. Use **#+=** for symbols.
 
 Type Japanese titles or artist names in romaji. For example, `tokyo` and `toukyou` both find `東京`. The original text stays on screen. Local search uses chart readings when available and an offline dictionary that can miss unusual kanji readings, especially names.
 
+Choose **Sort & filter** to adjust the list while you browse. Choose **Done** or press **B** to return to the song details.
+
 - **All songs** cycles through unplayed, played, cleared and played without a clear.
 - **All levels** cycles through level ranges.
 - **Sort** cycles through title, artist, level, BPM, best score and play count. Select **Ascending** to reverse the order.
 
-Choose **Done** or press **B** to hide the keyboard and browse matches. **Clear** resets the query, folder and filters without removing any stars.
+Choose **Done** or press **B** to hide the keyboard and browse matches. **Clear filters** resets the query, folder and filters without removing any stars.
 
 <img src="images/search.png" width="680" alt="Searching by title with the in-game keyboard">
 

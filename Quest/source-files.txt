@@ -150,6 +150,7 @@ THIRD_PARTY_NOTICES.md
 docs/controls.md
 bin/fonts/NotoSansCJKjp-Regular.otf
 docs/images/launcher.svg
+docs/images/library.png
 docs/images/practice.png
 docs/images/ready.png
 docs/images/results.png

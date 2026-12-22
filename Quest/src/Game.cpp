@@ -291,6 +291,16 @@ void Game::closeBrowser()
         browser.closeFolders(false);
         selected=SongBrowser::Folder;
     }
+    else if (browser.filtering)
+    {
+        browser.toggleFilters();
+        selected=SongBrowser::Filters;
+    }
+    else if (browser.pinned)
+    {
+        browser.select(browser.index);
+        selected=browser.resultKey();
+    }
     else if (browser.typing)
     {
         browser.keyboard(false);
@@ -343,12 +353,12 @@ void Game::openLibrary()
             }
         }
     }
-    browser.open(std::move(songs));
+    browser.open(std::move(songs),chart.id);
     // Keep the current chart in view when returning from setup or a run.
     for (int i=0;i<int(browser.matches.size());++i)
         if (browser.matches[i].id==chart.id)
         {
-            browser.index=i;
+            browser.select(i);
             browser.top=std::clamp(i-SongBrowser::Rows/2,0,std::max(0,int(browser.matches.size())-SongBrowser::Rows));
             break;
         }
@@ -756,8 +766,8 @@ void Game::selectRow(int row)
 {
     if (page==Page::Browser)
     {
-        if (browser.resultIndex(row)>=0) browser.index=browser.resultIndex(row);
-        if (browser.starIndex(row)>=0) browser.index=browser.starIndex(row);
+        const int target=browser.resultIndex(row);
+        if (target>=0 && (target!=browser.index || browser.pinned)) browser.select(target);
     }
     if (selected == row) return;
     selected = row;
@@ -1108,17 +1118,39 @@ void Game::activate(bool pointer)
             selected=browser.resultKey();
             cue=MenuCue::Select;
         }
-        else if (const int row=browser.starIndex(selected); row>=0)
+        else if (browser.localList() && selected==SongBrowser::Filters)
         {
-            const auto id=browser.matches[row].favoriteKey();
+            browser.toggleFilters();
+            selected=browser.filtering ? SongBrowser::Status : browser.resultKey();
+            cue=MenuCue::Select;
+        }
+        else if (browser.localList() && selected==SongBrowser::Star)
+        {
+            const auto id=browser.matches[browser.index].favoriteKey();
             if (!favorites.erase(id)) favorites.insert(id);
             browser.setFavorite(id,favorites.count(id)!=0);
-            selected=browser.matches.empty() ? SongBrowser::FavoriteFilter : SongBrowser::FirstStar+browser.index-browser.top;
+            if (browser.matches.empty()) selected=SongBrowser::FavoriteFilter;
             cue=MenuCue::Change;
             activationFeedback=1;
         }
+        else if (browser.localList() && selected>=SongBrowser::FirstDifficulty)
+        {
+            const bool more=!browser.difficulty(selected);
+            browser.chooseDifficulty(selected);
+            selected=more ? SongBrowser::FirstDifficulty : SongBrowser::Continue;
+            cue=MenuCue::Change;
+        }
         else if (!browser.typing && selected==SongBrowser::Search) openKeyboard();
-        else if (browser.resultIndex(selected)>=0)
+        else if (browser.resultIndex(selected)>=0 && browser.chartCount()>1)
+        {
+            if (browser.typing) browser.keyboard(false);
+            if (browser.filtering) browser.toggleFilters();
+            // Lock the preview while the pointer crosses neighboring songs.
+            browser.pinned=true;
+            selected=browser.difficultyKey();
+            cue=MenuCue::Select;
+        }
+        else if (browser.resultIndex(selected)>=0 || (browser.localList() && selected==SongBrowser::Continue))
         {
             const auto& song=browser.matches[browser.index];
             if (song.id==chart.id) show(Page::Ready);
@@ -1129,6 +1161,8 @@ void Game::activate(bool pointer)
         {
             songStatus.clear();
             browser.press(selected);
+            if (selected==SongBrowser::Clear && browser.localList() && !browser.filtering)
+                selected=browser.resultKey();
             cue=MenuCue::Change;
             activationFeedback=1;
         }
@@ -1469,7 +1503,8 @@ void Game::update(const Input& next, float audioSeconds)
         const int count = page==Page::Browser ? int(browser.keys.size()) : int(choices().size());
         for (int i = 0; i < count; ++i)
         {
-            if (page==Page::Browser && !browser.enabled(i)) continue;
+            if (page==Page::Browser && (!browser.enabled(i) ||
+                (browser.pinned && !trigger && browser.resultIndex(i)>=0))) continue;
             if (std::abs(input.cursor.y-rowY(i)) > rowHalfHeight(i)) continue;
             if (modeRow(i) ? pointedMode() < 0 : std::abs(input.cursor.x-rowX(i)) > rowWidth(i)/2) continue;
             selectRow(i);

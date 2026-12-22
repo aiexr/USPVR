@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="dev.uscvr.rhythm" android:versionCode="25" android:versionName="0.7.9">
+    package="dev.uscvr.rhythm" android:versionCode="26" android:versionName="0.7.10">
     <uses-sdk android:minSdkVersion="32" android:targetSdkVersion="34" />
     <uses-feature android:name="android.hardware.vr.headtracking" android:version="1" android:required="true" />
     <uses-feature android:glEsVersion="0x00030000" android:required="true" />

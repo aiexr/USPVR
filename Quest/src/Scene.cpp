@@ -696,89 +696,201 @@ void Scene::star(float x,float y,float radius,unsigned color,bool filled)
         quad(point(i,1),point(i+1,1),point(i+1,inside),point(i,inside),color);
 }
 
+// Local songs share a list row. Keep the chart controls in a fixed location
+// across songs so the player can move between levels without chasing a target.
+void Scene::libraryMenu(const Game& game)
+{
+    const auto& b=game.browser;
+    constexpr float left=-.707f, right=.738f;
+    if (!b.count() && !b.filtering) housing(0,-.083f,1.45f,.64f,.046f);
+    else
+    {
+        housing(left,-.118f,1.304f,1.364f,.046f);
+        housing(right,-.118f,1.242f,1.364f,.046f);
+    }
+    auto button=[&](int id,bool active=false) {
+        const auto& k=b.keys[id];
+        const bool focus=game.selected==id;
+        keycap(k.x,k.y,k.width,k.height,.026f,focus ? menuHighlight(game) : active ? activeFace : panel,focus);
+        return focus ? ink : active ? cyan : ice;
+    };
+    auto folderIcon=[&](float x,float y,unsigned color) {
+        rounded(x,y,.083f,.056f,.009f,color);
+        rounded(x-.020f,y+.028f,.043f,.020f,.006f,color);
+    };
+    constexpr int toolbar[]={SongBrowser::Back,SongBrowser::Folder,SongBrowser::Search,SongBrowser::FavoriteFilter,SongBrowser::Filters};
+    for (int id:toolbar)
+    {
+        if (!b.enabled(id)) continue;
+        const auto& k=b.keys[id];
+        const bool active=(id==SongBrowser::Folder && !b.folder.empty()) ||
+            (id==SongBrowser::Filters && (b.filtering || b.filterActive())) ||
+            (id==SongBrowser::FavoriteFilter && b.favoritesOnly) || (id==SongBrowser::Search && !b.query.empty());
+        const auto fg=button(id,active);
+        const float x=k.x-k.width/2+.074f;
+        const auto accent=game.selected==id ? ink : cyan;
+        switch (id)
+        {
+        case SongBrowser::Back: menuText(x,k.y,.053f,"<",fg); break;
+        case SongBrowser::Folder: folderIcon(x,k.y,accent); break;
+        case SongBrowser::Search:
+            ring({x,k.y+.008f,PanelZ},.032f,.007f,accent,255);
+            quad({x+.014f,k.y-.014f,PanelZ},{x+.022f,k.y-.006f,PanelZ},
+                 {x+.05f,k.y-.034f,PanelZ},{x+.042f,k.y-.042f,PanelZ},accent);
+            break;
+        case SongBrowser::FavoriteFilter:
+            star(x,k.y,.044f,game.selected==id ? ink : gold,b.favoritesOnly);
+            break;
+        case SongBrowser::Filters:
+            for (int j=-1;j<=1;++j)
+            {
+                rect(x,k.y+j*.026f,.077f,.006f,accent);
+                rect(x+(j ? -.015f : .015f),k.y+j*.026f,.015f,.022f,accent);
+            }
+            break;
+        }
+        const auto& label=id==SongBrowser::Search && !b.query.empty() ? b.query : k.label;
+        menuText(k.x+.047f,k.y,.046f,label,fg,k.width-.153f);
+        if (active) rect(k.x,k.y-k.height/2+.004f,k.width-.068f,.008f,cyan);
+    }
+
+    if (b.choosingFolder)
+    {
+        housing(0,.714f,.78f,.158f,.035f);
+        marquee(0,.714f,.69f,"FOLDERS");
+    }
+    for (int i=0;i<SongBrowser::Rows && b.top+i<b.count();++i)
+    {
+        const int id=i ? SongBrowser::FirstKey+i-1 : SongBrowser::Result;
+        const auto& k=b.keys[id];
+        const bool focus=game.selected==id, current=b.index==b.top+i;
+        const auto fg=focus ? ink : ice;
+        const auto accent=focus ? ink : cyan;
+        if (focus || current)
+        {
+            rounded(k.x,k.y,k.width,k.height,.022f,focus ? menuHighlight(game) : activeFace);
+            rect(k.x-k.width/2+.006f,k.y,.012f,.125f,focus ? gold : cyan);
+        }
+        else if (i && b.top+i-1!=b.index)
+            rect(left,k.y+.111f,1.114f,.002f,0x34484f);
+        if (b.choosingFolder)
+        {
+            const auto& pack=b.folders[b.top+i];
+            folderIcon(-1.191f,k.y,accent);
+            menuText(-1.068f,k.y,.053f,pack.name.empty() ? "All folders" : pack.name,fg,.706f,0);
+            menuText(-.165f,k.y,.042f,std::to_string(pack.charts),accent,.16f,1);
+            continue;
+        }
+        const auto& song=b.matches[b.top+i];
+        cover(-1.19f,k.y,.143f,song);
+        menuText(-1.065f,k.y+.037f,.055f,song.title,fg,.666f,0);
+        menuText(-1.065f,k.y-.041f,.036f,song.artist,focus ? ink : muted,.645f,0);
+        if (song.favorite) star(-.208f,k.y+.033f,.039f,focus ? ink : gold,true);
+        const int count=b.chartCount(b.top+i);
+        menuText(-.16f,k.y-.043f,.034f,count==1 ? "Lv "+std::to_string(song.level) :
+                 std::to_string(count)+" charts",accent,.204f,1);
+    }
+    if (b.count())
+    {
+        rect(left,-.607f,1.13f,.003f,0x405157);
+        menuText(left,-.694f,.041f,std::to_string(b.index+1)+" / "+std::to_string(b.count()),muted,.48f);
+        for (int id:{SongBrowser::Previous,SongBrowser::Next})
+            if (b.enabled(id)) menuText(b.keys[id].x,b.keys[id].y,.06f,b.keys[id].label,button(id));
+    }
+    else if (!game.waiting)
+        menuText(b.filtering ? left : 0,b.filtering ? -.07f : .049f,.052f,b.favoritesOnly ? "No matching favorites" : "No matching songs",muted,1.08f);
+
+    if (b.choosingFolder)
+    {
+        const auto& pack=b.folders[b.index];
+        rounded(right-.115f,.375f,.214f,.082f,.022f,cyan);
+        rounded(right,.23f,.444f,.322f,.025f,cyan);
+        rounded(right,.235f,.406f,.26f,.012f,ice);
+        plate(right,.166f,.46f,.205f,.024f,activeFace);
+        menuText(right,.166f,.05f,pack.charts==1 ? "1 chart" : std::to_string(pack.charts)+" charts",ice,.388f);
+        menuText(right,-.056f,.06f,pack.name.empty() ? "All folders" : pack.name,ice,1.07f);
+        for (int i=0;i<int(pack.titles.size());++i)
+            menuText(right,-.234f-.138f*i,.046f,pack.titles[i],muted,1.f);
+        return;
+    }
+    if (b.filtering)
+    {
+        marquee(right,.455f,1.06f,"SORT & FILTER");
+        for (int id=SongBrowser::Status;id<=SongBrowser::Direction;++id)
+        {
+            const auto& k=b.keys[id];
+            const auto fg=button(id);
+            menuText(right,k.y,.052f,k.label,fg,.793f);
+            menuText(right+.431f,k.y,.044f,">",fg);
+        }
+    }
+    if (b.enabled(SongBrowser::Clear))
+    {
+        const auto& k=b.keys[SongBrowser::Clear];
+        menuText(k.x,k.y,.05f,k.label,button(SongBrowser::Clear));
+    }
+    else
+    {
+        const auto& song=b.matches[b.index];
+        cover(.346f,.36f,.274f,song);
+        menuText(.539f,.439f,.060f,song.title,ice,.556f,0);
+        menuText(.539f,.355f,.037f,song.artist,muted,.56f,0);
+        menuText(.539f,.259f,.037f,song.folder,cyan,.69f,0);
+        const auto& fav=b.keys[SongBrowser::Star];
+        const auto fg=button(SongBrowser::Star,song.favorite);
+        star(fav.x,fav.y,.054f,game.selected==SongBrowser::Star ? fg : gold,song.favorite);
+        if (b.chartCount()==1)
+        {
+            rect(right,.148f,1.034f,.003f,0x405157);
+            menuText(right,.057f,.048f,(song.difficulty.empty() ? "" : song.difficulty+"   ")+"Lv "+std::to_string(song.level),cyan,1.f);
+        }
+        else for (int id=SongBrowser::FirstDifficulty;id<int(b.keys.size());++id)
+        {
+            if (!b.enabled(id)) continue;
+            const auto& k=b.keys[id];
+            const auto* chart=b.difficulty(id);
+            const bool active=chart && chart->id==song.id;
+            const auto color=button(id,active);
+            if (chart && !chart->difficulty.empty())
+            {
+                menuText(k.x,k.y+.03f,.049f,"Lv "+k.label,color,k.width-.04f);
+                menuText(k.x,k.y-.038f,.032f,chart->difficulty,color,k.width-.036f);
+            }
+            else menuText(k.x,k.y,.048f,chart ? "Lv "+k.label : k.label,color,k.width-.04f);
+            if (active) rect(k.x,k.y-.074f,k.width-.061f,.009f,cyan);
+        }
+        menuText(.396f,-.161f,.038f,"BEST",cyan);
+        menuText(.396f,-.264f,.068f,song.plays || song.best ? points8(song.best) : "-",ice,.454f);
+        menuText(.396f,-.386f,.039f,std::to_string(song.bpm)+" BPM",muted);
+        if (auto values=game.hoveredRadar())
+        {
+            // Raise the polygon along the viewing ray. Straight Z extrusion
+            // drifts off the grid this far from the middle of the menu.
+            const size_t start=vertices.size();
+            radar(*values,.951f,-.275f,1.f,.153f);
+            const auto& layout=game.menuLayout();
+            for (size_t i=start;i<vertices.size();++i)
+            {
+                auto& p=vertices[i].position;
+                const float scale=1+(p.z-PanelZ)*layout.scale()/layout.z();
+                p.x*=scale;
+                p.y*=scale;
+            }
+        }
+        const auto& open=b.keys[SongBrowser::Continue];
+        const auto color=button(SongBrowser::Continue,true);
+        menuText(right,open.y,.057f,open.label,color);
+        menuText(right+.421f,open.y,.052f,">",color);
+    }
+    if (!game.songStatus.empty()) menuText(0,-.855f,.037f,game.songStatus,gold,2.4f);
+}
+
 void Scene::browserMenu(const Game& game)
 {
     const auto& browser=game.browser;
+    if (!browser.typing) { libraryMenu(game); return; }
     housing(0,0,1.90f,1.414f,0.052f);
     const auto& query=browser.query;
-    if (!browser.typing)
-    {
-        if (browser.choosingFolder)
-        {
-            marquee(0,.593f,.98f,"FOLDERS");
-            const auto& pack=browser.folders[browser.index];
-            // Tab, rear cover, paper and a folded front.
-            rounded(-.642f,.286f,.172f,.067f,.021f,cyan);
-            rounded(-.55f,.164f,.355f,.254f,.021f,cyan);
-            rounded(-.55f,.169f,.321f,.20f,.013f,ice);
-            plate(-.55f,.112f,.37f,.181f,.024f,activeFace);
-            menuText(-.55f,.11f,.040f,pack.charts==1 ? "1 chart" : std::to_string(pack.charts)+" charts",ice,.34f);
-            menuText(-.55f,-.064f,.052f,pack.name.empty() ? "All folders" : pack.name,ice,.645f);
-            for (int i=0;i<int(pack.titles.size());++i)
-                menuText(-.55f,-.185f-.088f*i,.039f,pack.titles[i],muted,.625f);
-        }
-        else if (!browser.matches.empty())
-        {
-            const auto& song=browser.matches[browser.index];
-            {
-                cover(-.756f,.217f,.261f,song);
-                menuText(-.587f,.317f,.050f,song.title,ice,.39f,0);
-                menuText(-.587f,.247f,.034f,song.folder,muted,.39f,0);
-                menuText(-.587f,.187f,.031f,song.difficulty,cyan,.39f,0);
-                menuText(-.587f,.123f,.031f,"BEST",cyan,.111f,0);
-                menuText(-.196f,.123f,.046f,song.plays || song.best ? points8(song.best) : "-",ice,.258f,1);
-                if (auto values=game.hoveredRadar()) radar(*values,-.55f,-.205f,1.f,.155f);
-            }
-        }
-        else menuText(.37f,-.08f,.048f,game.waiting ? "" : browser.favoritesOnly ? "No matching favorites" : "No matching songs",muted,.96f);
-        if (browser.count()) menuText(-.555f,-.566f,.034f,std::to_string(browser.index+1)+" / "+std::to_string(browser.count()),ice,.245f);
-        for (int i=0;i<int(browser.keys.size());++i)
-        {
-            if (!browser.enabled(i)) continue;
-            const auto& k=browser.keys[i];
-            const bool focus=game.selected==i;
-            const auto fg=focus ? ink : ice;
-            int row=browser.resultIndex(i);
-            if (const int target=browser.starIndex(i);target>=0)
-            {
-                const bool saved=browser.matches[target].favorite;
-                keycap(k.x,k.y,k.width,k.height,.025f,focus ? menuHighlight(game) : saved ? 0x493418 : panel,focus);
-                star(k.x,k.y,.053f,focus ? ink : saved ? gold : muted,saved);
-                continue;
-            }
-            if (row<0)
-            {
-                const bool favorite=i==SongBrowser::FavoriteFilter;
-                const bool on=(favorite && browser.favoritesOnly) || (i==SongBrowser::Folder && !browser.folder.empty());
-                keycap(k.x,k.y,k.width,k.height,.021f,focus ? menuHighlight(game) : on ? activeFace : panel,focus);
-                const auto label=i==SongBrowser::Search && !query.empty() ? "Search   "+query : k.label;
-                if (favorite) star(k.x-.131f,k.y,.030f,focus ? ink : gold,browser.favoritesOnly);
-                menuText(k.x+(favorite ? .036f : 0.f),k.y,.041f,label,on && !focus ? cyan : fg,k.width-(favorite ? .107f : .042f));
-                continue;
-            }
-            const bool active=browser.index==row;
-            keycap(k.x,k.y,k.width,k.height,.015f,focus ? menuHighlight(game) : active ? activeFace : panel,focus);
-            if (browser.choosingFolder)
-            {
-                const auto& pack=browser.folders[row];
-                const auto accent=focus ? ink : cyan;
-                rounded(-.061f,k.y,.105f,.072f,.01f,accent);
-                rounded(-.085f,k.y+.036f,.056f,.026f,.008f,accent);
-                menuText(.04f,k.y,.048f,pack.name.empty() ? "All folders" : pack.name,fg,.565f,0);
-                menuText(.852f,k.y,.037f,std::to_string(pack.charts),accent,.18f,1);
-                continue;
-            }
-            const auto& song=browser.matches[row];
-            const float right=k.x+k.width/2-.032f;
-            cover(-.067f,k.y,.147f,song);
-            menuText(.04f,k.y+.035f,.052f,song.title,fg,right-.255f,0);
-            menuText(.04f,k.y-.038f,.033f,song.artist,focus ? ink : muted,right-.255f,0);
-            menuText(right,k.y+.031f,.038f,"Lv "+std::to_string(song.level),fg,.198f,1);
-            menuText(right,k.y-.039f,.030f,std::to_string(song.bpm)+" BPM",focus ? ink : cyan,.192f,1);
-        }
-        if (!game.songStatus.empty()) menuText(0,-.672f,.032f,game.songStatus,gold,1.55f);
-        return;
-    }
     rounded(0,.594f,1.194f,.116f,.018f,0x060c0f);
     const auto visible = query.size()>26 ? "..."+query.substr(query.size()-23) : query;
     menuText(-.558f,.594f,.042f,query.empty() ? "Search title or artist" : visible+(std::fmod(game.menuTime,1.f)<.6f ? " |" : ""),

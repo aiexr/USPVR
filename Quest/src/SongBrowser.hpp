@@ -1,6 +1,8 @@
 #pragma once
 
 #include <string>
+#include <string_view>
+#include <unordered_map>
 #include <vector>
 
 namespace vr
@@ -33,7 +35,18 @@ public:
     int index = 0;
     bool typing = false;
     static constexpr int Rows=5, Search=FirstKey+Rows-1;
-    static constexpr int Folder=Search+1, FavoriteFilter=Folder+1, FirstStar=FavoriteFilter+1;
+    enum LibraryControl { Folder=Search+1, FavoriteFilter, Filters, Star, Continue, FirstDifficulty };
+    static constexpr int Slots=4;
+    bool filtering=false, pinned=false;
+    bool localList() const { return !typing && !choosingFolder; }
+    bool filterActive() const { return status || level || sort || descending; }
+    int chartCount(int row) const;
+    int chartCount() const { return chartCount(index); }
+    int difficultyKey() const;
+    const SongInfo* difficulty(int key) const;
+    void chooseDifficulty(int key);
+    void select(int row);
+    void toggleFilters();
     struct Pack
     {
         std::string name;
@@ -48,19 +61,23 @@ public:
     int count() const { return choosingFolder ? int(folders.size()) : int(matches.size()); }
     void showFolders();
     void closeFolders(bool apply);
-    int starIndex(int key) const;
     void setFavorite(const std::string& id,bool value);
     void keyboard(bool visible);
     int resultIndex(int key) const;
     int resultKey() const;
     int move(int key,int dx,int dy);
-    void open(std::vector<SongInfo> songs);
+    void open(std::vector<SongInfo> songs,const std::string& current={});
     void press(int key);
     bool enabled(int key) const;
     int neighbor(int key, int dx, int dy) const;
 
 private:
     std::vector<SongInfo> library;
+    // Each visible song points at its matching charts in the sorted library.
+    std::vector<std::vector<size_t>> charts;
+    std::unordered_map<std::string,std::string> selections;
+    int firstChart=0;
+    void layoutDifficulties();
     int savedIndex=0, savedTop=0;
     int status = 0, level = 0, sort = 0;
     bool descending = false, symbols = false;

@@ -491,6 +491,7 @@ static void searchAndFeedback(const Chart& chart)
     SongBrowser list;
     list.open({{"Zulu","alpha",4,160,3,0,8100000},{"alpha","Beta",12,125,5,4,9100000},{"B","Z",18,110}});
     require(list.matches.front().title=="alpha","case insensitive title order");
+    list.toggleFilters();
     list.press(SongBrowser::Sort);
     require(list.matches.front().title=="Zulu","artist order");
     list.press(SongBrowser::Direction);
@@ -2296,14 +2297,23 @@ static void libraryCollections(const Chart& chart)
             "pack list separates built-ins and suspends chart previews");
     step(game,-1);
     step(game,0,true);
-    require(!b.choosingFolder && b.index==0 && b.count()==4,"cancel keeps the original selection");
+    require(!b.choosingFolder && b.index==0 && b.count()==3,"cancel keeps the original selection");
     click(SongBrowser::Folder);
     step(game,-1);
     step(game,-1);
     step(game);
-    require(b.folder=="Pack A" && b.count()==2 && b.matches[0].id=="easy","stick selects pack");
-    click(SongBrowser::FirstStar+1);
-    require(b.matches[0].favorite && b.matches[1].favorite && game.favorites.size()==1 &&
+    require(b.folder=="Pack A" && b.count()==1 && b.chartCount()==2 && b.matches[0].id=="easy","stick selects pack");
+    step(game);
+    require(b.pinned && game.selected==SongBrowser::FirstDifficulty && !game.waiting,"song opens difficulty selection");
+    auto in=rest();
+    game.update(in,0);
+    in.horizontal=1;
+    game.update(in,0);
+    step(game);
+    require(game.selected==SongBrowser::Continue && game.pendingRadar()=="hard" && !game.waiting,
+            "choose a chart before loading audio");
+    click(SongBrowser::Star);
+    require(b.matches[0].favorite && b.difficulty(SongBrowser::FirstDifficulty+1)->favorite && game.favorites.size()==1 &&
             !game.waiting && game.songRequest.empty(),"favorite all difficulties without loading");
     std::stringstream settings;
     game.saveSettings(settings);
@@ -2312,19 +2322,49 @@ static void libraryCollections(const Chart& chart)
     restored.scanComplete(entries,0);
     step(restored);
     aim(restored,SongBrowser::FavoriteFilter,restored.rowX(SongBrowser::FavoriteFilter));
-    require(restored.browser.count()==2 && restored.browser.matches[0].favorite,"favorites survive restart");
+    require(restored.browser.count()==1 && restored.browser.chartCount()==2 && restored.browser.matches[0].favorite,"favorites survive restart");
+    aim(restored,SongBrowser::Result,restored.rowX(SongBrowser::Result));
+    aim(restored,SongBrowser::FirstDifficulty+1,restored.rowX(SongBrowser::FirstDifficulty+1));
+    step(restored);
+    require(restored.songArgument=="hard" && restored.songRequest=="load","Continue loads the chosen chart");
     click(SongBrowser::FavoriteFilter);
     click(SongBrowser::Search);
     for (char c:std::string("YOZORA"))
         for (int i=SongBrowser::FirstKey;i<int(b.keys.size());++i)
             if (b.keys[i].label==std::string(1,c)) { click(i); break; }
-    require(b.query=="YOZORA" && b.count()==2 && b.matches[0].title=="夜空のかけら","hidden Japanese readings");
+    require(b.query=="YOZORA" && b.count()==1 && b.chartCount()==2 && b.matches[0].title=="夜空のかけら","hidden Japanese readings");
     step(game,0,true);
-    click(SongBrowser::FirstStar);
+    require(b.matches[0].id=="hard","keep selected difficulty while searching");
+    click(SongBrowser::Star);
     require(!b.count() && game.favorites.empty() && game.selected==SongBrowser::FavoriteFilter,
             "removing the last favorite leaves focus on a valid key");
     click(SongBrowser::Clear);
-    require(b.folder.empty() && !b.favoritesOnly && b.query.empty() && b.count()==4,"clear all library filters");
+    require(b.folder.empty() && !b.favoritesOnly && b.query.empty() && b.count()==3,"clear all library filters");
+    click(SongBrowser::FirstKey+1);
+    auto ray=rest();
+    ray.pointing=true;
+    ray.cursor={game.rowX(SongBrowser::Result),game.rowY(SongBrowser::Result),PanelZ};
+    game.update(ray,0);
+    require(b.pinned && b.matches[b.index].id=="hard","crossing another row keeps the selected song");
+    click(SongBrowser::Filters);
+    click(SongBrowser::Level);
+    require(b.filtering && b.count()==3 && b.matches.back().id=="easy","level filter leaves only matching charts");
+    step(game,0,true);
+    require(!b.filtering && game.page==Page::Browser,"Back dismisses the filter pane");
+    for (int i=0;i<4;++i)
+    {
+        auto extra=entries[0];
+        extra.id=std::to_string(i);
+        extra.level=14+i;
+        entries.push_back(extra);
+    }
+    SongBrowser many;
+    many.open(entries,"3");
+    many.select(1);
+    require(many.chartCount()==6 && many.difficulty(many.difficultyKey())->id=="3","restore a chart past the first page");
+    many.chooseDifficulty(SongBrowser::FirstDifficulty+SongBrowser::Slots-1);
+    many.chooseDifficulty(SongBrowser::FirstDifficulty);
+    require(many.matches[1].id=="easy","More cycles to the lowest level");
 }
 
 static void scrollLibrary(const Chart& chart)
