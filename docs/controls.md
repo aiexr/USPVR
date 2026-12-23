@@ -79,6 +79,8 @@ Press **Menu** on the left controller to pause, restart or return home. The tuto
 
 In Arcade, adjust **Screen** from 68 to 100 cm with the left stick or the − and + controls. The monitor starts 76 cm from your initial eye position. The control deck stays put as you move the monitor.
 
+**Settings → Display → Refresh rate** applies to both views. Leave it on **Auto** to let Quest choose, or use the left stick or − and + to request a supported rate from 72 to 120 Hz. Your choice is saved immediately. **Active display** shows the rate Quest is using. The game can render fewer frames per second than the display refreshes.
+
 The score sits at the upper right, with a vertical gauge alongside the lanes. BPM and note speed appear at the upper left. The deck lights respond to your inputs. Use Touch, hand tracking or a bound gamepad to play.
 
 <img src="images/arcade-hud.png" width="680" alt="Arcade view showing the side gauge, score, BPM and speed">

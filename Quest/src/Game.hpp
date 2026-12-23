@@ -205,6 +205,7 @@ struct Settings
     int chainHeight = 0;
     static constexpr int MinScreenCm = 68, MaxScreenCm = 100;
     int screenCm = 76;
+    int refreshHz = 0; // Auto leaves the choice to OpenXR.
     int analogSensitivity = 100; // Hundredths of a normalized turn multiplier.
     int analogDeadZone = 0; // Thousandths of the signed axis range.
     std::string sensitivityLabel() const;
@@ -286,6 +287,10 @@ public:
     ~Game();
     Chart chart;
     Settings settings;
+    std::vector<int> refreshRates{0};
+    int activeHz = 0;
+    bool refreshRejected = false;
+    void setRefreshRates(const std::vector<float>& supported);
     Page page = Page::Home;
     int selected = 0;
     // Normalized, one-shot menu accents. Neither controls input or song time.

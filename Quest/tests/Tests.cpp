@@ -2140,11 +2140,30 @@ static void cabinetTests(const Chart& chart)
     aim(game,2,-0.35f);
     require(game.settings.screenCm==72,"select a closer cabinet screen");
     aim(game,3);
+    require(!game.enabled(4) && game.choices()[4].find("System")!=std::string::npos,
+            "no refresh control without runtime support");
+    game.setRefreshRates({120,60,80,72,90,90,144});
+    require(game.enabled(4) && game.settings.refreshHz==0,"display starts at Auto");
+    game.activeHz=72;
+    for (int rate : {72,80,90,120,120})
+    {
+        aim(game,4);
+        require(game.settings.refreshHz==rate && game.activeHz==72,
+                "choose supported game rates in order without assuming an immediate switch");
+    }
+    aim(game,4,-.35f);
+    require(game.settings.refreshHz==90,"lower the requested refresh rate");
     std::stringstream stored;
     game.settings.save(stored);
     Settings loaded;
     loaded.load(stored);
-    require(loaded.arcade && loaded.tilt == 2 && loaded.screenCm==72 && loaded.chainHeight==1,"display settings persist");
+    require(loaded.arcade && loaded.tilt == 2 && loaded.screenCm==72 && loaded.chainHeight==1 &&
+            loaded.refreshHz==90,"display settings persist");
+    game.setRefreshRates({72,120});
+    require(game.settings.refreshHz==0,"unsupported saved rate falls back to Auto");
+    aim(game,4);
+    aim(game,4,-.35f);
+    require(game.settings.refreshHz==0,"return to system rate");
     Input ray;
     ray.grips[0]=yaw(15);
     const float originX=MonitorScale*LaneRadius+loaded.monitorZ()*std::tan(15.f*3.14159265f/180.f);
@@ -2154,7 +2173,7 @@ static void cabinetTests(const Chart& chart)
     for (float v : chart.radar) require(v>=0 && v<=1,"six normalized radar axes");
     require(chart.radar[2]>0 && chart.radar[3]>0 && chart.radar[4]==0,"opposite-side BTs require no hand trip");
 
-    aim(game,4);
+    aim(game,5);
     aim(game,8);
     require(game.page == Page::Controller,"input settings reachable");
     aim(game,2);

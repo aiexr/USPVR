@@ -56,7 +56,7 @@ void Settings::save(std::ostream& out) const
         << best << ' ' << speed << ' ' << int(mode) << ' '
         << menu.distanceCm << ' ' << menu.scalePercent << ' ' << assist << ' ' << bundledChartId
         << ' ' << tilt << ' ' << arcade << ' ' << screenCm
-        << ' ' << analogSensitivity << ' ' << analogDeadZone << ' ' << chainHeight << '\n';
+        << ' ' << analogSensitivity << ' ' << analogDeadZone << ' ' << chainHeight << ' ' << refreshHz << '\n';
 }
 
 void Settings::load(std::istream& in)
@@ -84,8 +84,21 @@ void Settings::load(std::istream& in)
         if (in >> value && value >= 5 && value <= 2000) s.analogSensitivity = value;
         if (in >> value && value >= 0 && value <= 100) s.analogDeadZone = value;
         if (in >> value && value>=-2 && value<=2) s.chainHeight=value;
+        if (in >> value && value>=72 && value<=120) s.refreshHz=value;
         *this = s;
     }
+}
+
+void Game::setRefreshRates(const std::vector<float>& supported)
+{
+    refreshRates = {0};
+    // Offer standard game modes only. Media and extended display modes
+    // have different rendering constraints on Quest.
+    for (int hz : {72,80,90,96,100,120})
+        if (std::find(supported.begin(),supported.end(),float(hz)) != supported.end())
+            refreshRates.push_back(hz);
+    if (std::find(refreshRates.begin(),refreshRates.end(),settings.refreshHz) == refreshRates.end())
+        settings.refreshHz = 0;
 }
 
 void Game::saveSettings(std::ostream& out) const
@@ -420,6 +433,7 @@ bool Game::handReady(int hand) const
 
 bool Game::enabled(int row) const
 {
+    if (page == Page::Cabinet && row == 4) return refreshRates.size() > 1;
     if (page==Page::Browser) return browser.enabled(row);
     if (usingPad() && page == Page::Home && row == 1) return false;
     if (padLasers() && ((page == Page::Ready && row >= FirstLaser && row < BackRow) ||
@@ -659,6 +673,8 @@ std::vector<std::string> Game::choices() const
                                 "Track tilt    "+std::string(settings.tilt>0 ? "+" : "")+std::to_string(settings.tilt)+" deg",
                                 "Screen    "+std::to_string(settings.screenCm)+" cm",
                                 "Chain height    "+std::to_string(settings.chainHeight),
+                                "Refresh rate    "+(!enabled(4) ? "System" : settings.refreshHz ?
+                                                    std::to_string(settings.refreshHz)+" Hz" : "Auto"),
                                 "Back"};
     case Page::Controller: return {std::string("Buttons    ")+(padButtons() ? "Gamepad" : "Touch"),
                                    std::string("Lasers    ")+(padLasers() ? "Gamepad" : "Touch"),
@@ -713,12 +729,10 @@ float Game::rowY(int index) const
     float top = 0.15f;
     if (page == Page::Practice) return index == 0 ? 0.172f : index == 1 ? -0.15f : -0.456f;
     if (page == Page::Settings) return 0.300f - index*0.102f;
-    if (page == Page::Controller) return 0.335f - index*0.145f;
+    if (page == Page::Controller || page == Page::Cabinet) return 0.335f - index*0.145f;
     if (page == Page::Speed) return index == 0 ? 0.233f : 0.211f-index*0.194f;
-    if (page == Page::Cabinet) return .32f-index*.188f;
     if (page == Page::Paused && index == 3) return -0.508f;
     if (page == Page::Scores) return -0.525f;
-    if (page == Page::Cabinet) return 0.29f - index*0.17f;
     if (page == Page::Comfort) return 0.20f - index*0.163f;
     if (page == Page::Ready)
     {
@@ -737,7 +751,7 @@ float Game::rowHalfHeight(int index) const
     if (page == Page::Home && index==0) return 0.107f;
     if (page == Page::Practice) return index == 0 ? 0.146f : 0.092f;
     if (page == Page::Speed && index == 0) return 0.101f;
-    if (page == Page::Controller) return 0.064f;
+    if (page == Page::Controller || page == Page::Cabinet) return 0.064f;
     if (page == Page::Ready)
     {
         if (index == SearchRow) return 0.081f;
@@ -991,6 +1005,12 @@ void Game::adjust(int setting, int direction)
         else if (setting == 2) settings.screenCm = std::clamp(settings.screenCm+direction*4,
                                                             Settings::MinScreenCm,Settings::MaxScreenCm);
         else if (setting == 3) settings.chainHeight=std::clamp(settings.chainHeight+direction,-2,2);
+        else if (setting == 4 && enabled(setting))
+        {
+            const auto current = std::find(refreshRates.begin(),refreshRates.end(),settings.refreshHz);
+            const int index = int(current-refreshRates.begin());
+            settings.refreshHz = refreshRates[std::clamp(index+direction,0,int(refreshRates.size())-1)];
+        }
         else return;
         cue = MenuCue::Change;
         return;
@@ -1063,7 +1083,7 @@ void Game::activate(bool pointer)
         else show(selected == 2 ? Page::Settings : Page::Quit);
         break;
     case Page::Cabinet:
-        if (selected == 4) show(Page::Settings);
+        if (selected == 5) show(Page::Settings);
         else adjust(selected,pointer && input.cursor.x < rowX() ? -1 : 1);
         break;
     case Page::Controller:

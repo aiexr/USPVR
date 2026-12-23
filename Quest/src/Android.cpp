@@ -47,23 +47,6 @@ struct HandTracking
     PFN_xrLocateHandJointsEXT locate{};
     PFN_xrDestroyHandTrackerEXT destroy{};
 
-    void enable(std::vector<const char*>& extensions)
-    {
-        uint32_t count = 0;
-        XR(xrEnumerateInstanceExtensionProperties(nullptr,0,&count,nullptr));
-        std::vector<XrExtensionProperties> available(count,{XR_TYPE_EXTENSION_PROPERTIES});
-        XR(xrEnumerateInstanceExtensionProperties(nullptr,count,&count,available.data()));
-        auto add = [&](const char* name) {
-            for (const auto& item : available)
-                if (std::string(item.extensionName) == name) { extensions.push_back(name); return true; }
-            return false;
-        };
-        enabled = add(XR_EXT_HAND_TRACKING_EXTENSION_NAME);
-        if (!enabled) return;
-        aim = add(XR_FB_HAND_TRACKING_AIM_EXTENSION_NAME);
-        source = add(XR_EXT_HAND_TRACKING_DATA_SOURCE_EXTENSION_NAME);
-    }
-
     void init(XrInstance instance, XrSystemId system, XrSession session)
     {
         if (!enabled) return;
@@ -475,6 +458,40 @@ class App
         game.saveSettings(stored);
     }
 
+    PFN_xrGetDisplayRefreshRateFB getRate{};
+    PFN_xrRequestDisplayRefreshRateFB requestRate{};
+
+    void initRefreshRates()
+    {
+        PFN_xrEnumerateDisplayRefreshRatesFB enumerate{};
+        if (XR_FAILED(xrGetInstanceProcAddr(instance,"xrEnumerateDisplayRefreshRatesFB",reinterpret_cast<PFN_xrVoidFunction*>(&enumerate))) ||
+            XR_FAILED(xrGetInstanceProcAddr(instance,"xrGetDisplayRefreshRateFB",reinterpret_cast<PFN_xrVoidFunction*>(&getRate))) ||
+            XR_FAILED(xrGetInstanceProcAddr(instance,"xrRequestDisplayRefreshRateFB",reinterpret_cast<PFN_xrVoidFunction*>(&requestRate)))) return;
+        uint32_t count = 0;
+        if (XR_FAILED(enumerate(session,0,&count,nullptr)) || !count) return;
+        std::vector<float> rates(count);
+        if (XR_FAILED(enumerate(session,count,&count,rates.data()))) return;
+        rates.resize(count);
+        game.setRefreshRates(rates);
+        for (float hz : rates) LOG("Supported refresh rate %.2f Hz",hz);
+    }
+
+    void readRefreshRate()
+    {
+        float hz = 0;
+        if (getRate && XR_SUCCEEDED(getRate(session,&hz))) game.activeHz = std::lround(hz);
+    }
+
+    void applyRefreshRate(int previous)
+    {
+        // A successful request is asynchronous. Only the runtime's reported
+        // rate belongs in the active display readout.
+        const auto result = requestRate(session,float(game.settings.refreshHz));
+        LOG("Requested %d Hz (0 = auto), result %d",game.settings.refreshHz,int(result));
+        game.refreshRejected = XR_FAILED(result);
+        if (game.refreshRejected) game.settings.refreshHz = previous;
+    }
+
     void events()
     {
         for (;;)
@@ -489,10 +506,22 @@ class App
                 pause();
                 anchored = false;
             }
+            if (event.type == XR_TYPE_EVENT_DATA_DISPLAY_REFRESH_RATE_CHANGED_FB)
+            {
+                const auto* change = reinterpret_cast<const XrEventDataDisplayRefreshRateChangedFB*>(&event);
+                game.activeHz = std::lround(change->toDisplayRefreshRate);
+                LOG("Active refresh rate %d Hz",game.activeHz);
+                continue;
+            }
             if (event.type != XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED) continue;
             state = reinterpret_cast<XrEventDataSessionStateChanged*>(&event)->state;
             LOG("OpenXR state %d",state);
             if (state != XR_SESSION_STATE_FOCUSED) { pause(); audio.close(); }
+            if (state == XR_SESSION_STATE_FOCUSED)
+            {
+                readRefreshRate();
+                if (game.settings.refreshHz && game.refreshRates.size()>1) applyRefreshRate(0);
+            }
             if (state == XR_SESSION_STATE_READY)
             {
                 XrSessionBeginInfo begin{XR_TYPE_SESSION_BEGIN_INFO};
@@ -519,6 +548,7 @@ class App
         const auto favoriteCount = game.favorites.size();
         const auto mode = game.settings.mode;
         const bool arcade = game.settings.arcade;
+        const int refreshHz = game.settings.refreshHz;
         const auto run = game.runId;
         const bool dragging = game.scrubbing;
         const int seek = game.practiceStart, rate = game.practiceRate;
@@ -526,6 +556,12 @@ class App
         const auto seconds = !audio.ensureOutput() ? std::nullopt : playing ? audio.seconds() : std::optional<float>{0.f};
         if (seconds) game.update(next,*seconds);
         else game.suspend();
+        if (page != Page::Cabinet && game.page == Page::Cabinet) readRefreshRate();
+        if (requestRate && refreshHz != game.settings.refreshHz)
+        {
+            applyRefreshRate(refreshHz);
+            if (!game.refreshRejected) save();
+        }
         updateSongs();
         updateRadar();
         if (game.page == Page::Practice)
@@ -644,7 +680,23 @@ public:
         XrInstanceCreateInfoAndroidKHR android{XR_TYPE_INSTANCE_CREATE_INFO_ANDROID_KHR,nullptr,activity->vm,activity->clazz};
         std::vector<const char*> extensions{XR_KHR_ANDROID_CREATE_INSTANCE_EXTENSION_NAME,
                                             XR_KHR_OPENGL_ES_ENABLE_EXTENSION_NAME};
-        controls.optical.enable(extensions);
+        uint32_t count = 0;
+        XR(xrEnumerateInstanceExtensionProperties(nullptr,0,&count,nullptr));
+        std::vector<XrExtensionProperties> available(count,{XR_TYPE_EXTENSION_PROPERTIES});
+        XR(xrEnumerateInstanceExtensionProperties(nullptr,count,&count,available.data()));
+        auto add = [&](const char* name) {
+            for (const auto& item : available)
+                if (std::string(item.extensionName) == name) { extensions.push_back(name); return true; }
+            return false;
+        };
+        auto& optical = controls.optical;
+        optical.enabled = add(XR_EXT_HAND_TRACKING_EXTENSION_NAME);
+        if (optical.enabled)
+        {
+            optical.aim = add(XR_FB_HAND_TRACKING_AIM_EXTENSION_NAME);
+            optical.source = add(XR_EXT_HAND_TRACKING_DATA_SOURCE_EXTENSION_NAME);
+        }
+        const bool refresh = add(XR_FB_DISPLAY_REFRESH_RATE_EXTENSION_NAME);
         XrInstanceCreateInfo info{XR_TYPE_INSTANCE_CREATE_INFO,&android};
         info.applicationInfo.apiVersion = XR_MAKE_VERSION(1,0,34);
         std::snprintf(info.applicationInfo.applicationName,sizeof(info.applicationInfo.applicationName),"USP VR");
@@ -662,6 +714,7 @@ public:
         XR(xrCreateReferenceSpace(session,&space,&local));
         controls.init(instance,session);
         controls.optical.init(instance,system,session);
+        if (refresh) initRefreshRates();
         renderer->createEyes(instance,system,session);
         app->userData = this;
         app->onInputEvent = [](android_app* app, AInputEvent* event) -> int32_t {

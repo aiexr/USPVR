@@ -1348,8 +1348,18 @@ void Scene::menu(const Game& game)
         if (game.padLasers()) knobMeters(game,-0.594f);
         break;
     case Page::Cabinet:
+        if (game.activeHz || game.refreshRejected)
+        {
+            std::string status = game.refreshRejected ? "Rate unavailable" : "";
+            if (game.activeHz)
+            {
+                if (!status.empty()) status += "    /    ";
+                status += "Active display    "+std::to_string(game.activeHz)+" Hz";
+            }
+            menuText(0,-0.518f,0.037f,status,game.refreshRejected ? gold : cyan);
+        }
         if (game.usingPad())
-            menuText(0,-0.54f,0.035f,"BT-A / D   Scroll     BT-B / C   Adjust     START   Select     FX-L   Back",cyan);
+            menuText(0,-0.598f,0.035f,"BT-A / D   Scroll     BT-B / C   Adjust     START   Select     FX-L   Back",muted);
         break;
     case Page::Settings:
         if (game.usingPad())
@@ -1429,7 +1439,7 @@ void Scene::menu(const Game& game)
         const auto value = row.find_first_not_of(" /",split);
         if (value == std::string_view::npos)
             menuText(x,y,size,row,foreground,2*(w-inset));
-        else if (page == Page::Comfort || (page == Page::Cabinet && i > 0) || (page == Page::Controller && i >= 2))
+        else if (page == Page::Comfort || (page == Page::Cabinet && i > 0 && enabled) || (page == Page::Controller && i >= 2))
         {
             const unsigned accent = focus ? ink : cyan;
             menuText(x-w+0.13f,y,size,"-",accent);
