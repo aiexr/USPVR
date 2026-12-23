@@ -496,8 +496,22 @@ static void searchAndFeedback(const Chart& chart)
     require(list.matches.front().title=="Zulu","artist order");
     list.press(SongBrowser::Direction);
     require(list.matches.front().title=="B","reverse order");
-    list.press(SongBrowser::Previous);
-    require(list.index==2,"wrap to previous song");
+    require(!list.enabled(SongBrowser::Previous) && list.pageLabel().empty(),"single page hides navigation");
+    SongBrowser pages;
+    pages.open(std::vector<SongInfo>(12));
+    pages.select(3);
+    pages.press(SongBrowser::Next);
+    require(pages.top==5 && pages.index==5 && pages.pageLabel()=="Page 2 / 3","advance the entire list");
+    pages.press(SongBrowser::Next);
+    require(pages.top==10 && !pages.enabled(SongBrowser::FirstKey+1),"partial last page");
+    pages.move(pages.resultKey(),0,1);
+    require(pages.top==5 && pages.index==9,"stick moves one row across pages");
+    pages.press(SongBrowser::Previous);
+    pages.press(SongBrowser::Previous);
+    require(pages.top==10 && pages.index==10,"wrap back to last page");
+    pages.keyboard(true);
+    pages.press(SongBrowser::Next);
+    require(pages.index==11,"keyboard advances one search result");
     list.press(SongBrowser::Sort);
     require(list.index==0 && list.matches[0].level==18,"level sort resets paging");
     list.press(SongBrowser::Sort);
@@ -1032,6 +1046,8 @@ static void judgmentSplits(const Chart& chart)
         game.update(in,note.start-.25f);
         in.down[note.lane]=true;
         game.update(in,note.start+delta[i]);
+        require(game.hits[note.lane].rating==(i<2 ? Rating::Good : i<4 ? Rating::Perfect : Rating::Miss)
+                && game.hits[note.lane].noteTime==note.start,"early and late judgments reach their own lane");
     }
     const auto& score=game.score;
     require(score.split.earlyNear==1 && score.good==2,"early and late near");
@@ -2109,6 +2125,52 @@ static void opticalDeckTests(const Chart& chart)
     shifted.update(hands,2.01f);
     require(!shifted.buttons[0],"disabled fingers leave no held button");
 
+    for (auto mode : {Mode::Dial,Mode::Knob})
+    {
+        Game deck(chart);
+        deck.settings.deckCm=27;
+        deck.settings.deckHeightCm=6;
+        startFull(deck,mode);
+        auto grip=rest();
+        grip.optical={true,true};
+        auto turn=[&](int h,float angle) {
+            auto p=ArcadeDeck::knob(h);
+            p.y+=deck.settings.elevation();
+            p.z+=deck.settings.deckOffset();
+            grip.hands[h]=p;
+            for (int i=0;i<2;++i)
+            {
+                const float radius=i ? .041f : -.041f;
+                grip.fingers[h][i].tip=Point{p.x+radius*std::cos(angle),p.y,p.z+radius*std::sin(angle)};
+            }
+        };
+        turn(0,3.10f);
+        turn(1,0);
+        deck.update(grip,.5f);
+        require(!deck.movement[0] && !deck.movement[1],"grabbing does not steer");
+        turn(0,-2.90f);
+        turn(1,-.24f);
+        deck.update(grip,.51f);
+        require(deck.movement[0]>.15f && deck.movement[1]<-.15f && deck.buttons==Input{}.down,
+                "both optical grips turn across the seam without pressing keys");
+        require(std::abs(deck.dialAngle(0)-.283f)<.04f,"cap tracks the hand angle independently of sensitivity");
+        grip.fingers[0][0].tip.reset();
+        turn(1,0);
+        deck.update(grip,.52f);
+        require(!deck.movement[0] && deck.movement[1]>0,"switch to one fingertip without jumping");
+        turn(0,-2.65f);
+        grip.fingers[0][0].tip.reset();
+        deck.update(grip,.53f);
+        require(deck.movement[0]>0,"dragging the rim turns the encoder");
+        grip.fingers={};
+        grip.grips[0]=yaw(-20);
+        deck.update(grip,.54f);
+        require(!deck.movement[0] && !deck.input.contact[0].fingers,"lifting releases the knob without reversing");
+        turn(0,1);
+        deck.update(grip,.55f);
+        require(!deck.movement[0],"regrip at a different angle");
+    }
+
     Input raised = rest(), chord = rest();
     raised.optical = chord.optical = {true,true};
     for (int lane=0; lane<6; ++lane)
@@ -2194,6 +2256,8 @@ static void cabinetTests(const Chart& chart)
     aim(game,6);
     require(game.settings.deckHeightCm==2,"raise the deck");
     aim(game,7);
+    require(!game.settings.rolls,"disable laser roll separately from track tilt");
+    aim(game,8);
     aim(game,8);
     aim(game,5);
     require(!game.settings.fingerPresses,"optical strikes can be disabled");
@@ -2204,12 +2268,21 @@ static void cabinetTests(const Chart& chart)
     aim(game,4);
     auto& pad = game.gamepad;
     require(pad.learning(),"gamepad setup");
+    game.settings.adjustLaserHeight(-1);
     std::stringstream prefs;
     game.saveSettings(prefs);
     Game restored(chart);
     restored.loadSettings(prefs);
     require(restored.settings.analogSensitivity==105 && restored.settings.analogDeadZone==1 &&
             !restored.usingPad(),"analog settings persist separately from Android device IDs");
+    require(!restored.settings.rolls && restored.settings.laserHeightCm()==-5,"roll and Point height survive updates");
+    auto old=prefs.str();
+    old.erase(old.find(" hs ")+3);
+    std::istringstream previous(old+"\nfavorite saved\n"+chart.id+" 450\n");
+    Game upgraded(chart);
+    upgraded.loadSettings(previous);
+    require(upgraded.settings.rolls && upgraded.settings.deckHeightCm==2 && upgraded.favorites.count("saved") &&
+            upgraded.noteSpeed()==450,"read earlier settings with no roll or Point height fields");
     step(game,0,true);
     require(!pad.learning() && !pad.active() && game.page == Page::Controller,"cancel setup");
     aim(game,4);
@@ -2233,6 +2306,11 @@ static void cabinetTests(const Chart& chart)
     require(game.padButtons() && game.padLasers(),"binding enables both sources");
     aim(game,7);
     require(pad.reversed(1) && !pad.reversed(0),"reverse VOL-R alone");
+    std::istringstream profile("42 43 "+game.controllerProfile());
+    require(restored.restoreController(profile) && restored.padButtons() && restored.padLasers() &&
+            restored.gamepad.reversed(1) && restored.gamepad.knobId()==43 &&
+            !restored.gamepad.key(12,96,true) && restored.gamepad.key(42,96,true),
+            "restore button and knob bindings with new Android device IDs");
     aim(game,7);
     aim(game,0);
     require(!game.padButtons() && game.padLasers(),"Touch buttons with USB encoders");
@@ -2621,6 +2699,17 @@ static void libraryTests(const Chart& elise)
     // lookahead for the preceding chain. No encoder turn is required to enter.
     const auto restart=parseChart("t=120\n--\n0000|00|-o\n0000|00|-o\n0000|00|--\n0000|00|-0\n"
                                   "0000|00|-:\n0000|00|-P\n0000|00|--\n0000|00|--\n--\n",id,6);
+    auto bank=[&](const std::string& tilt,bool enabled) {
+        const auto chart=parseChart("t=120\n--\ntilt="+tilt+"\n0000|00|-0\n0000|00|-5\n0000|00|--\n0000|00|--\n--\n",id,6);
+        Game demo(chart);
+        demo.settings.rolls=enabled;
+        startFull(demo,Mode::Dial);
+        for (int i=0;i<=235;++i) demo.update(rest(),i*.01f);
+        return demo.roll;
+    };
+    require(bank("normal",true)>.03f,"a right laser banks the field");
+    require(bank("normal",false)==0 && bank("zero",true)==0,"player and chart can disable roll");
+    require(bank("1",true)<0,"manual tilt overrides the laser");
     Game encoder(restart);
     startFull(encoder,Mode::Knob);
     for (int i=0;i<=275;++i) encoder.update(rest(),i*.01f);

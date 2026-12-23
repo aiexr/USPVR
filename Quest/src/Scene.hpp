@@ -15,7 +15,7 @@ constexpr unsigned ink=0x10191e, muted=0xbfcace, panel=0x25333a, activeFace=0x10
 // Matches the single-pass materials in Renderer.cpp.
 enum class Finish : uint32_t { Flat, Alloy, Halo, Foil, Enamel, Sky, Deck, Moon, Hull, Blackout, MenuDepth, Spectrum,
                                Chip, FxChip, Hold, Beam, Speaker, DialSide, DialCap, Casing, LightGuide, KeyLens,
-                               Grille, Socket, Fastener, ControlPlate, KeySkirt, Jacket };
+                               Grille, Socket, Fastener, ControlPlate, KeySkirt, Jacket, Prism };
 
 struct Vertex
 {

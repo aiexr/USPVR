@@ -102,7 +102,14 @@ void Scene::gloves(const Game& game, Point head)
             const float r = i==0 ? .0105f : i==4 ? .0075f : .009f;
             const bool pressed = deck && finger.key>=0;
             auto tip = *finger.tip;
-            if (deck && std::abs(tip.x)<.297f && tip.z>ArcadeDeck::Back+game.settings.deckOffset() && tip.z<ArcadeDeck::Front+game.settings.deckOffset())
+            const bool turning=input.contact[h].fingers & (1u<<i);
+            if (turning)
+            {
+                const auto center=ArcadeDeck::knob(h);
+                if (std::hypot(tip.x-center.x,tip.z-center.z-game.settings.deckOffset())<ArcadeDeck::Radius)
+                    tip.y=std::max(tip.y,center.y+game.settings.elevation()+r);
+            }
+            else if (deck && std::abs(tip.x)<.297f && tip.z>ArcadeDeck::Back+game.settings.deckOffset() && tip.z<ArcadeDeck::Front+game.settings.deckOffset())
             {
                 const float floor = ArcadeDeck::Top+game.settings.elevation() - (pressed ? ArcadeDeck::Stroke : .015f);
                 tip.y = std::max(tip.y,floor+r);
@@ -117,14 +124,14 @@ void Scene::gloves(const Game& game, Point head)
             auto base = finger.base.value_or(palm);
             auto bend = finger.bend.value_or((base+tip)*.5f);
             auto distal = finger.distal.value_or((bend+tip)*.5f);
-            if (pressed)
+            if (pressed || turning)
             {
                 bend.y = std::max(bend.y,tip.y);
                 distal.y = std::max(distal.y,tip.y);
             }
             link(base,bend,r*1.08f,r,0xdbe6e7);
             link(bend,distal,r,r*.94f,0xb6c8d0);
-            link(distal,tip,r*.94f,r*.94f,finger.inferred ? palette::muted : pressed ? palette::ice : accent);
+            link(distal,tip,r*.94f,r*.94f,finger.inferred ? palette::muted : (pressed || turning) ? palette::ice : accent);
         }
     }
     std::sort(links.begin(),links.begin()+count,[](const Link& a,const Link& b){return a.distance>b.distance;});

@@ -58,6 +58,8 @@ public:
     std::string folder;
     bool choosingFolder=false, favoritesOnly=false;
     int top=0;
+    int pages() const { return (count()+Rows-1)/Rows; }
+    std::string pageLabel() const;
     int count() const { return choosingFolder ? int(folders.size()) : int(matches.size()); }
     void showFolders();
     void closeFolders(bool apply);
@@ -78,7 +80,7 @@ private:
     std::unordered_map<std::string,std::string> selections;
     int firstChart=0;
     void layoutDifficulties();
-    int savedIndex=0, savedTop=0;
+    int savedIndex=0;
     int status = 0, level = 0, sort = 0;
     bool descending = false, symbols = false;
     void sortLibrary();

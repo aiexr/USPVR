@@ -8,6 +8,7 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.net.Uri;
 import android.provider.OpenableColumns;
+import android.view.InputDevice;
 import java.io.*;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -22,6 +23,33 @@ public final class SongActivity extends NativeActivity {
     private static final int PICK=41;
     private AudioFocusRequest focus;
     private boolean hasFocus;
+
+    // Android device numbers may change on every connection. Only restore
+    // bindings when the corresponding physical interfaces are present.
+    private void saveController(int keys, int axes, String binding) {
+        InputDevice buttons=InputDevice.getDevice(keys);
+        InputDevice knobs=axes<0 ? null : InputDevice.getDevice(axes);
+        if (buttons==null || (axes>=0 && knobs==null)) return;
+        getSharedPreferences("controller",MODE_PRIVATE).edit()
+            .putString("keys",buttons.getDescriptor())
+            .putString("axes",knobs==null ? "" : knobs.getDescriptor())
+            .putString("binding",binding).apply();
+    }
+
+    private String restoreController() {
+        SharedPreferences prefs=getSharedPreferences("controller",MODE_PRIVATE);
+        String keys=prefs.getString("keys",""), axes=prefs.getString("axes","");
+        if (keys.isEmpty()) return null;
+        int buttons=-1, knobs=-1;
+        for (int id:InputDevice.getDeviceIds()) {
+            InputDevice device=InputDevice.getDevice(id);
+            if (device==null || id<=0) continue;
+            if (keys.equals(device.getDescriptor())) buttons=id;
+            if (axes.equals(device.getDescriptor())) knobs=id;
+        }
+        if (buttons<0 || (!axes.isEmpty() && knobs<0)) return null;
+        return buttons+" "+knobs+" "+prefs.getString("binding","");
+    }
 
     private void requestGameAudio() {
         AudioManager manager=getSystemService(AudioManager.class);

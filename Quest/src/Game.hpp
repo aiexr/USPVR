@@ -101,6 +101,11 @@ struct ArcadeDeck
 {
     static constexpr float Front = -.37f, Back = -.662f, Height = -.70f;
     static constexpr float Top = Height+.025f, Stroke = .010f;
+    static constexpr float Radius = .042f, Cap = .052f;
+    static constexpr Point knob(int hand)
+    {
+        return {hand ? .219f : -.219f, Height+Cap, Back+.073f};
+    }
     static constexpr int Pause = 6;
     struct Key
     {
@@ -137,6 +142,13 @@ struct Input
     std::array<bool,2> optical{};
     std::array<std::optional<Point>,2> wrists{};
     std::array<std::array<Fingertip,5>,2> fingers{};
+    struct KnobContact
+    {
+        unsigned fingers = 0;
+        float degrees = 0;
+    };
+    std::array<KnobContact,2> contact{};
+    void turnDeck(const Input& previous,float deckOffset,float elevation);
     void pressDeck(const Input& previous,float deckOffset=0,float elevation=0);
     std::array<bool,2> positioned{}, aimPositioned{};
     // Track each edge separately: a held stick must not mask the other one.
@@ -201,7 +213,7 @@ struct Settings
     const char* modeTip() const;
     bool relativeLasers() const { return mode == Mode::Dial || mode == Mode::Knob; }
     int best = 0, tilt = 0;
-    bool arcade = true;
+    bool arcade = true, rolls = true;
     int chainHeight = 0;
     static constexpr int MinScreenCm = 68, MaxScreenCm = 100;
     int screenCm = 76, deckCm = 37, deckHeightCm = 0;
@@ -315,6 +327,7 @@ public:
     std::array<float, 6> keyTravel{};
     std::array<float, 2> dial{};
     float dialAngle(int h) const { return dial[h]*(trackingSettings().relativeLasers() ? 3.14159265f : 2.2f); }
+    float roll = 0; // Playfield angle in radians. Never rotate the headset view.
     float time = 0;
     bool tutorial = false;
     bool practice = false;
@@ -360,6 +373,8 @@ public:
     bool waitingForRelease() const { return !armed; }
     void loadSettings(std::istream& in);
     void saveSettings(std::ostream& out) const;
+    std::string controllerProfile() const;
+    bool restoreController(std::istream& in);
     bool customSpeed() const { return mapSpeeds.count(activeChart().id); }
     int noteSpeed() const;
     // USC hi-speed is stored in hundredths. At 1x the highway spans eight beats.

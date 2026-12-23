@@ -56,7 +56,7 @@ void Settings::save(std::ostream& out) const
         << best << ' ' << speed << ' ' << int(mode) << ' '
         << menu.distanceCm << ' ' << menu.scalePercent << ' ' << assist << ' ' << bundledChartId
         << ' ' << tilt << ' ' << arcade << ' ' << screenCm
-        << ' ' << analogSensitivity << ' ' << analogDeadZone << ' ' << chainHeight << ' ' << refreshHz << ' ' << deckCm << ' ' << fingerPresses << ' ' << deckHeightCm << " hs" << '\n';
+        << ' ' << analogSensitivity << ' ' << analogDeadZone << ' ' << chainHeight << ' ' << refreshHz << ' ' << deckCm << ' ' << fingerPresses << ' ' << deckHeightCm << " hs " << heightCm << ' ' << rolls << '\n';
 }
 
 void Settings::load(std::istream& in)
@@ -90,6 +90,9 @@ void Settings::load(std::istream& in)
         if (in >> value && value>=-12 && value<=14) s.deckHeightCm=value;
         std::string unit;
         if (!(in >> unit) || unit!="hs") s.speed = s.speed<=250 ? s.speed*4 : 400;
+        if (in >> value && value>=-LaserHeightLimitCm && value<=LaserHeightLimitCm && value%LaserHeightStepCm==0)
+            s.heightCm=value;
+        if (in >> value) s.rolls=value!=0;
         *this = s;
     }
 }
@@ -104,6 +107,26 @@ void Game::setRefreshRates(const std::vector<float>& supported)
             refreshRates.push_back(hz);
     if (std::find(refreshRates.begin(),refreshRates.end(),settings.refreshHz) == refreshRates.end())
         settings.refreshHz = 0;
+}
+
+std::string Game::controllerProfile() const
+{
+    if (!gamepad.active()) return {};
+    std::ostringstream out;
+    out << useButtons << ' ' << useLasers << ' ';
+    gamepad.save(out);
+    return out.str();
+}
+
+bool Game::restoreController(std::istream& in)
+{
+    int keys,axes;
+    bool buttons,lasers;
+    if (!(in>>keys>>axes>>buttons>>lasers) || !gamepad.restore(in,keys,axes)) return false;
+    useButtons=buttons;
+    useLasers=lasers && gamepad.hasKnobs();
+    calibrated=false;
+    return true;
 }
 
 void Game::saveSettings(std::ostream& out) const
@@ -401,7 +424,6 @@ void Game::openLibrary()
         if (browser.matches[i].id==chart.id)
         {
             browser.select(i);
-            browser.top=std::clamp(i-SongBrowser::Rows/2,0,std::max(0,int(browser.matches.size())-SongBrowser::Rows));
             break;
         }
     selected=browser.resultKey();
@@ -535,7 +557,8 @@ void Game::track()
         const float old = dial[h];
         if (controls.mode == Mode::Arc && page == Page::Playing)
             swipes[h].update(input.hands[h].x,input.frameSeconds);
-        if (padLasers())
+        const auto& cap = input.contact[h];
+        if (padLasers() && !cap.fingers)
         {
             movement[h] = std::abs(turns[h]) >= controls.analogDeadZone*0.001f ?
                           turns[h]*controls.analogSensitivity*0.01f : 0.f;
@@ -544,15 +567,24 @@ void Game::track()
         else if (controls.relativeLasers())
         {
             // Both encoders share sensitivity, jitter rejection and jump limits.
-            const float change = controls.mode == Mode::Knob ? knobDelta(lastPose[h],input.grips[h]) :
-                                                               rollDelta(lastPose[h],input.grips[h]);
+            // At deck height, pressing keys or lifting a hand off the cap
+            // must not unwind the turn. Free-air gestures still work above it.
+            const bool overDeck = input.optical[h] && controls.arcade && controls.fingerPresses &&
+                page==Page::Playing && input.hands[h].y<ArcadeDeck::Height+controls.elevation()+.18f;
+            const float change = cap.fingers ? cap.degrees : overDeck ? 0.f :
+                controls.mode == Mode::Knob ? knobDelta(lastPose[h],input.grips[h]) :
+                                               rollDelta(lastPose[h],input.grips[h]);
             if (std::abs(change) < 45) residual[h] += change;
-            const float band = controls.deadZone * 0.14f;
-            float held = std::clamp(residual[h],-band,band);
-            movement[h] = (residual[h] - held) / (2*controls.range);
-            residual[h] = held;
-            // Only the visual indicator wraps. USC consumes the full delta.
-            dial[h] = std::remainder(old+2*movement[h],2.f);
+            const float band = cap.fingers ? 1.f+controls.deadZone*.35f : controls.deadZone*.14f;
+            if (overDeck && !cap.fingers) residual[h]=0;
+            const float held=std::clamp(residual[h],-band,band);
+            const float degrees=residual[h]-held;
+            residual[h]=held;
+            movement[h]=degrees/(2*controls.range);
+            // Match a grabbed cap to the fingers one-to-one. USC still
+            // consumes the full sensitivity-adjusted delta.
+            const float turn=cap.fingers ? degrees/180.f : 2*movement[h];
+            dial[h] = std::remainder(old+turn,2.f);
         }
         else
         {
@@ -632,6 +664,47 @@ void Fingertip::strike(const Fingertip& previous,float deckOffset,float elevatio
         if (ArcadeDeck::key(i).contains(hit,.006f)) { key = i; break; }
 }
 
+void Input::turnDeck(const Input& previous,float deckOffset,float elevation)
+{
+    for (int h=0; h<2; ++h)
+    {
+        if (!optical[h]) continue;
+        auto center=ArcadeDeck::knob(h);
+        center.y+=elevation;
+        center.z+=deckOffset;
+        auto& cap=contact[h];
+        cap={};
+        const auto last=previous.contact[h].fingers;
+        // A fingertip on the rim can drag it. A thumb and finger on opposite
+        // sides turn as a pair, so translating the grip doesn't steer it.
+        for (int i=0;i<3;++i)
+        {
+            const auto& finger=fingers[h][i];
+            if (!finger.tip || finger.inferred) continue;
+            const auto p=*finger.tip;
+            const float margin=(last & (1u<<i)) ? .017f : 0;
+            if (p.y<center.y-ArcadeDeck::Cap-.012f-margin || p.y>center.y+.023f+margin) continue;
+            if (std::hypot(p.x-center.x,p.z-center.z)<=ArcadeDeck::Radius+.014f+margin)
+                cap.fingers|=1u<<i;
+        }
+        const unsigned common=last & cap.fingers;
+        if (!common || frameSeconds>.08f) continue;
+        auto direction=[&](const Input& pose) {
+            const int i=(common&1) ? 0 : (common&2) ? 1 : 2;
+            const auto tip=*pose.fingers[h][i].tip;
+            const auto pivot=(common & (common-1)) ?
+                *pose.fingers[h][(common&4) ? 2 : 1].tip : center;
+            return Point{tip.x-pivot.x,0,tip.z-pivot.z};
+        };
+        const auto a=direction(previous), b=direction(*this);
+        // A tight pinch at the axis has no reliable polar angle. Use palm yaw.
+        if (std::min(std::hypot(a.x,a.z),std::hypot(b.x,b.z))<.019f)
+            cap.degrees=knobDelta(previous.grips[h],grips[h]);
+        else
+            cap.degrees=std::atan2(a.x*b.z-a.z*b.x,a.x*b.x+a.z*b.z)*57.29578f;
+    }
+}
+
 void Input::pressDeck(const Input& previous,float deckOffset,float elevation)
 {
     for (int h=0; h<2; ++h)
@@ -640,6 +713,7 @@ void Input::pressDeck(const Input& previous,float deckOffset,float elevation)
         for (size_t i=0; i<fingers[h].size(); ++i)
         {
             auto& finger = fingers[h][i];
+            if (contact[h].fingers & (1u<<i)) continue;
             finger.strike(previous.fingers[h][i],deckOffset,elevation);
             if (finger.key == ArcadeDeck::Pause) menu = true;
             else if (finger.key >= 0) down[finger.key] = true;
@@ -706,7 +780,8 @@ std::vector<std::string> Game::choices() const
                                                     std::to_string(settings.refreshHz)+" Hz" : "Auto"),
                                 "Deck distance    "+std::to_string(settings.deckCm)+" cm",
                                 std::string("Deck height    ")+(settings.deckHeightCm>0 ? "+" : "")+
-                                    std::to_string(settings.deckHeightCm)+" cm", "Back"};
+                                    std::to_string(settings.deckHeightCm)+" cm",
+                                std::string("Track roll    ")+(settings.rolls ? "On" : "Off"), "Back"};
     case Page::Controller:
     {
         std::vector<std::string> rows{std::string("Buttons    ")+(padButtons() ? "Gamepad" : "Touch"),
@@ -770,7 +845,7 @@ float Game::rowY(int index) const
     if (page == Page::Practice) return index == 0 ? 0.172f : index == 1 ? -0.15f : -0.456f;
     if (page == Page::Settings) return 0.300f - index*0.102f;
     if (page == Page::Controller) return .372f-index*(gamepad.hasKnobs() ? .096f : .125f);
-    if (page == Page::Cabinet) return .365f-index*.110f;
+    if (page == Page::Cabinet) return .377f-index*.097f;
     if (page == Page::Speed) return index == 0 ? 0.233f : 0.211f-index*0.194f;
     if (page == Page::Paused && index == 3) return -0.508f;
     if (page == Page::Scores) return -0.525f;
@@ -793,7 +868,8 @@ float Game::rowHalfHeight(int index) const
     if (page == Page::Practice) return index == 0 ? 0.146f : 0.092f;
     if (page == Page::Speed && index == 0) return 0.101f;
     if (page == Page::Controller && gamepad.hasKnobs()) return .043f;
-    if (page == Page::Controller || page == Page::Cabinet) return .050f;
+    if (page == Page::Cabinet) return .044f;
+    if (page == Page::Controller) return .050f;
     if (page == Page::Ready)
     {
         if (index == SearchRow) return 0.081f;
@@ -1051,6 +1127,7 @@ void Game::adjust(int setting, int direction)
         else if (setting == 2) settings.screenCm = std::clamp(settings.screenCm+direction*4,
                                                             Settings::MinScreenCm,Settings::MaxScreenCm);
         else if (setting == 3) settings.chainHeight=std::clamp(settings.chainHeight+direction,-2,2);
+        else if (setting == 7) settings.rolls=!settings.rolls;
         else if (setting == 6) settings.deckHeightCm=std::clamp(settings.deckHeightCm+direction*2,-12,14);
         else if (setting == 5) settings.deckCm=std::clamp(settings.deckCm+direction*2,21,37);
         else if (setting == 4 && enabled(setting))
@@ -1131,7 +1208,7 @@ void Game::activate(bool pointer)
         else show(selected == 2 ? Page::Settings : Page::Quit);
         break;
     case Page::Cabinet:
-        if (selected == 7) show(Page::Settings);
+        if (selected == 8) show(Page::Settings);
         else adjust(selected,pointer && input.cursor.x < rowX() ? -1 : 1);
         break;
     case Page::Controller:
@@ -1485,12 +1562,16 @@ void Game::updateFrame(const Input& next,float audioSeconds)
         }
         readGamepad();
     }
+    if (tutorial && page == Page::Playing) updateTutorial(audioSeconds-settings.offsetMs*0.001f);
     // Merge optical contacts after reading USB so either can play the deck.
     if (page==Page::Playing && settings.arcade && settings.fingerPresses)
+    {
+        if (trackingSettings().relativeLasers())
+            input.turnDeck(previous,settings.deckOffset(),settings.elevation());
         input.pressDeck(previous,settings.deckOffset(),settings.elevation());
+    }
     if ((page == Page::Ready || page == Page::Scores || page == Page::Browser) && std::abs(input.rightScroll) > std::abs(input.scroll))
         input.scroll = input.rightScroll;
-    if (tutorial && page == Page::Playing) updateTutorial(audioSeconds-settings.offsetMs*0.001f);
     const bool left = handReady(0), right = handReady(1);
     const bool tracked = left && right;
     const bool back = input.back && !previous.back;
@@ -1549,6 +1630,13 @@ void Game::updateFrame(const Input& next,float audioSeconds)
         }
         else if (input.down[Input::A] && !previous.down[Input::A]) timing.tap();
         return;
+    }
+    if (page==Page::Playing && settings.arcade && trackingSettings().mode==Mode::Point && roll)
+    {
+        // Invert the monitor's rotation before judging the two pointer rays.
+        const float cs=std::cos(roll), sn=std::sin(roll), pivot=trackingSettings().strikeY();
+        for (auto& p:input.aim)
+            if (p.z==StrikeZ) p={cs*p.x+sn*(p.y-pivot),pivot+cs*(p.y-pivot)-sn*p.x,p.z};
     }
     if (page == Page::Playing || page == Page::Ready || (page == Page::Controller && padLasers())) track();
     if (page == Page::Playing)

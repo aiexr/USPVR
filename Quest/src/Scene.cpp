@@ -808,7 +808,7 @@ void Scene::libraryMenu(const Game& game)
     if (b.count())
     {
         rect(left,-.607f,1.13f,.003f,0x405157);
-        menuText(left,-.694f,.041f,std::to_string(b.index+1)+" / "+std::to_string(b.count()),muted,.48f);
+        menuText(left,-.694f,.041f,b.pageLabel(),muted,.54f);
         for (int id:{SongBrowser::Previous,SongBrowser::Next})
             if (b.enabled(id)) menuText(b.keys[id].x,b.keys[id].y,.06f,b.keys[id].label,button(id));
     }
@@ -1460,7 +1460,7 @@ void Scene::menu(const Game& game)
         const auto value = row.find_first_not_of(" /",split);
         if (value == std::string_view::npos)
             menuText(x,y,size,row,foreground,2*(w-inset));
-        else if (page == Page::Comfort || (page == Page::Cabinet && i > 0 && enabled) || (page == Page::Controller && (i==2 || i==3)))
+        else if (page == Page::Comfort || (page == Page::Cabinet && i > 0 && i<7 && enabled) || (page == Page::Controller && (i==2 || i==3)))
         {
             const unsigned accent = focus ? ink : cyan;
             menuText(x-w+0.13f,y,size,"-",accent);
@@ -1676,6 +1676,18 @@ static float laneX(int lane)
     return lane < 4 ? (lane-1.5f)*0.17f : (lane == 4 ? -0.17f : 0.17f);
 }
 
+static unsigned judgmentTint(Rating rating)
+{
+    switch (rating)
+    {
+    case Rating::Super: return 0xe3faff;
+    case Rating::Perfect: return 0xffe4ac;
+    case Rating::Good: return 0xb1d9f5;
+    case Rating::Miss: return 0xffa6ad;
+    default: return ice;
+    }
+}
+
 void Scene::judgments(const Game& game, Point strike, float scale)
 {
     // Use song time so both eyes see the same envelope, including after pause.
@@ -1686,9 +1698,8 @@ void Scene::judgments(const Game& game, Point strike, float scale)
     auto stamp = [&](Rating rating, float age, float x, float lift, float size, float attack) {
         if (rating == Rating::None || age >= 0.32f) return;
         constexpr const char* labels[] = {"","CRITICAL","NEAR","ERROR","SUPER"};
-        constexpr unsigned edges[] = {ice,0x63ffdf,cyan,0xff5376,0x52ffd4};
         const std::string_view label = labels[int(rating)];
-        const unsigned edge = edges[int(rating)];
+        const unsigned edge = judgmentTint(rating);
         const float fade = (0.24f+0.76f*ease(attack/0.037f))*(1-ease((age-0.115f)/0.205f));
         const float pop = 1-ease(attack/0.115f);
         const float y = strike.y+scale*(lift+0.021f*ease(attack/0.28f)-0.014f*pop);
@@ -1857,6 +1868,7 @@ void Scene::highway(const Game& game)
     const bool counting = !preview && now < game.countInStart()+CountInDuration && game.score.last == Rating::None && !game.activeChart().notes.empty();
     // Draw the deck over the outer panels and the notes over the chain.
     if (!preview && !game.settings.arcade) hud(game,counting);
+    const size_t field=vertices.size();
     strip(0,0,0.96f,0,ahead,ink);
     for (int i = -2; i <= 2; ++i) strip(i*0.17f,i*0.17f,0.006f,0,ahead,panel);
     const auto& grid=game.activeChart().grid;
@@ -1868,25 +1880,31 @@ void Scene::highway(const Game& game)
         strip(edge,edge,0.085f,0,ahead,panel);
         strip(edge,edge,0.012f,0,ahead,handColor[h]);
     }
-    // Physical input lights the lane even between notes. Lay it beneath
-    // the ribbons and chips so only actual judgments burst over the track.
+    // Keep the graded wash behind the notes. FX spans two lanes and
+    // paints first so a simultaneous BT judgment keeps its own color.
     if (!preview) for (int lane=5; lane>=0; --lane)
     {
+        const auto& hit=game.hits[lane];
+        const float age=std::max(0.f,now-hit.time);
+        const float decay=std::max(0.f,1-age/.30f);
+        const float grade=hit.rating==Rating::None ? 0.f : hit.held ? .75f : decay*decay;
         const float press=game.keyTravel[lane];
-        if (press<=0) continue;
+        if (grade<=0 && press<=0) continue;
         const bool fx=lane>=4;
         const float x=laneX(lane), w=fx ? .165f : .081f;
-        const unsigned tint=fx ? 0xff8c25 : 0x9dddff;
-        auto wash=[&](float l,float r,float end,unsigned color,int strength) {
+        const unsigned tint=grade>0 ? judgmentTint(hit.rating) : fx ? 0xff8c25 : 0x9dddff;
+        auto wash=[&](float l,float r,float end,float strength) {
             fadeQuad(track(l,0),track(r,0),track(r,end*ahead),track(l,end*ahead),
-                     color,int(strength*press),0);
+                     tint,int(strength),0);
+            if (grade>0 && hit.rating==Rating::Super)
+                finishQuad(Finish::Prism,(l-x)/w,(r-x)/w);
         };
-        wash(x-w,x+w,.23f,tint,fx ? 116 : 88);
-        wash(x-w,x+w,.046f,fx ? 0xffbd55 : ice,190);
+        wash(x-w,x+w,grade>0 ? .12f : .08f,std::max(40*grade,16*press));
+        wash(x-w,x+w,.029f,std::max(60*grade,28*press));
         for (int side : {-1,1})
         {
             const float edge=x+side*(w-.004f);
-            wash(edge-.004f,edge+.004f,.15f,tint,230);
+            wash(edge-.003f,edge+.003f,.095f,std::max(63*decay,42*press));
         }
     }
     // Direction badges can cross the end caps and lane marks.
@@ -1946,12 +1964,10 @@ void Scene::highway(const Game& game)
         if (hit.rating == Rating::None || (!hit.held && age >= 0.265f)) continue;
         const float x = laneX(lane), w = lane >= 4 ? 0.106f : 0.077f;
         const float phase = hit.held ? std::fmod(age*4,1.f) : age/0.265f;
-        const unsigned color = hit.rating == Rating::Super ? 0x57ffda :
-                               hit.rating == Rating::Good ? cyan : lane >= 4 ? 0xff79c5 : 0x65ffce;
-        const float end = ahead*0.19f;
-        fadeQuad(track(x-w,0),track(x+w,0),track(x+w,end),track(x-w,end),color,
-                 hit.held ? 98 : int(170*(1-phase)*(1-phase)),0);
-        impact(track(x,0),w,color,phase,hit.held,hit.rating==Rating::Super);
+        // Errors darken back to the lane without a success burst.
+        if (hit.rating==Rating::Miss) continue;
+        const unsigned color=judgmentTint(hit.rating);
+        impact(track(x,0),w*.78f,color,phase,hit.held,hit.rating==Rating::Super);
         if (hit.rating == Rating::Super)
         {
             Point center = track(x,0);
@@ -1976,6 +1992,21 @@ void Scene::highway(const Game& game)
             quad(track(x-.041f,base),track(x+.041f,base),track(x+.008f,tip),track(x-.008f,tip),handColor[h]);
             strip(x,x,.009f,base,tip,ice);
         }
+    if (!game.settings.arcade && game.roll)
+    {
+        // Bank the receding track, keeping physical aim and contact points
+        // fixed at the strike plane in both eyes.
+        const Point pivot=track(0,0);
+        const float depth=pivot.z-track(0,ahead).z;
+        const float sn=std::sin(game.roll), cs=std::cos(game.roll);
+        for (size_t i=field;i<vertices.size();++i)
+        {
+            auto& p=vertices[i].position;
+            const float t=std::clamp((pivot.z-p.z)/depth,0.f,1.f);
+            p.y+=t*p.x*sn;
+            p.x-=(pivot.z-p.z)*sn*.76f+t*p.x*(1-cs);
+        }
+    }
 }
 
 // Keep the center open for the contact light and notes. Put each hand's badge

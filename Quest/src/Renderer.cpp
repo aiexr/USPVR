@@ -90,7 +90,7 @@ void Renderer::init(XrInstance instance, XrSystemId system, AAssetManager* asset
                        mix(grain(i+vec2(0,1)),grain(i+1.0),u.x),u.y);
         }
 
-        // Two overhead strips reflected in the deck, dial lids and lenses.
+        // Two overhead strips reflected in the deck and dial lids.
         // The reflection slides across the surface as either eye moves.
         float stripLight(vec2 slope, float spread) {
             float band = abs(abs(slope.x+.29*slope.y)-.32);
@@ -134,24 +134,21 @@ void Renderer::init(XrInstance instance, XrSystemId system, AAssetManager* asset
                 float rim = 1.0-smoothstep(.0,.17,abs(fract(st.y*1.6)-.04));
                 float sky = smoothstep(-.7,.8,world.y);
                 rgb = rgb*(.64+.32*grainSize+.34*sky)+vec3(.033,.049,.056)*rim;
-            } else if (material == 12u || material == 13u) { // Shallow chip with a bright timing edge
-                bool fx=material==13u;
-                float side=(1.-abs(p.x))*(fx ? 12. : 6.);
-                float face=smoothstep(-.77,-.57,p.y)*(1.-smoothstep(.45,.85,p.y));
-                vec3 edge=fx ? vec3(.74,.075,.008) : vec3(.21,.34,.47);
-                vec3 body=fx ? vec3(1.,.315,.015) : vec3(.90,.97,1.);
-                rgb=mix(edge,body,.32+.68*face);
-                rgb=mix(rgb,edge,1.-smoothstep(.10,.24,side));
-                rgb=mix(rgb,fx ? vec3(1.,.83,.35) : vec3(1.),1.-smoothstep(-.84,-.72,p.y));
-                rgb*=1.-.8*smoothstep(.72,.98,p.y);
-                a*=smoothstep(.10,.19,side+1.-abs(p.y));
-            } else if (material == 14u) { // Long note with fluted rails
-                float x = abs(p.x);
-                float ridge = 1.-smoothstep(.02,.105,abs(x-.78));
-                float core = 1.-smoothstep(.0,.33,x);
-                rgb *= .42+.46*x+.48*core;
-                rgb += vec3(.14,.16,.19)*core + vec3(.78)*ridge;
-                rgb *= 1.-.78*smoothstep(.90,1.,x);
+            } else if (material == 28u) { // Soft spectrum across a SUPER lane
+                // A narrow diffraction band fades into the dark track.
+                float phase=.44*p.x+.06*p.y;
+                vec3 hue=cos(6.283185*(phase+vec3(.42,.09,-.24)));
+                rgb=.59+.41*hue;
+                a*=1.+.65*(1.-smoothstep(.0,.17,abs(p.y+.15)));
+            } else if (material == 12u || material == 13u) { // BT and FX chips
+                // A single timing edge, with the same thickness on both widths.
+                float side=(1.-abs(p.x))*(material==13u ? 2. : 1.);
+                float edge=1.-smoothstep(-.81,-.62,p.y);
+                rgb=mix(rgb,vec3(1.),.66*edge);
+                rgb*=.55+.45*smoothstep(.0,.045,side);
+                rgb*=1.-.58*smoothstep(.68,.96,p.y);
+            } else if (material == 14u) { // Matte hold body with narrow edge rails
+                rgb*=.58+.42*smoothstep(.84,.91,abs(p.x));
             } else if (material == 15u) { // Amber falloff on the judgment plane
                 float d = abs(p.y);
                 float glow = max(0.,1.-d);
@@ -240,20 +237,11 @@ void Renderer::init(XrInstance instance, XrSystemId system, AAssetManager* asset
                 float glow = 1.-smoothstep(.0,1.,d);
                 rgb += vec3(.54)*core;
                 a *= ends*(core+.36*glow*glow);
-            } else if (material == 21u) { // Frosted insert beneath a clear moulded lip
-                vec2 view = normalize(eye-world).xz;
+            } else if (material == 21u) { // Diffuse key face with a fixed recessed rim
                 // Compensate for the lens aspect ratio on wide FX keys.
                 float edge = 1.-min((1.-abs(p.x))/tint.a,1.-abs(p.y));
                 a = 1.;
-                float bevel = smoothstep(.73,.98,edge);
-                float glint = stripLight(view-.12*p,.07);
-                float lip = 1.-smoothstep(.015,.079,abs(edge-.86));
-                float diffuse = 1.-smoothstep(.08,1.32,length(p));
-                rgb *= .72+.34*diffuse+.09*p.y;
-                rgb *= 1.-.32*smoothstep(.70,.82,edge);
-                rgb += vec3(.68,.85,1.)*(.17*glint+.045*bevel);
-                rgb += (.23+.48*lip)*bevel*(rgb+.33);
-                rgb += vec3(.38)*lip*(.48+.37*p.y-.15*p.x);
+                rgb *= .96+.035*p.y-.19*smoothstep(.81,.98,edge);
             } else if (material == 25u) { // Hairline brushed anodized control plate
                 highp vec2 st = world.xz*vec2(30.,940.);
                 float grainFade = 1.-smoothstep(.4,1.35,fwidth(st.y));
@@ -266,9 +254,7 @@ void Renderer::init(XrInstance instance, XrSystemId system, AAssetManager* asset
             } else if (material == 26u) { // Light transmitted down the moving key skirt
                 float wall = smoothstep(-1.,.92,p.y);
                 float rim = smoothstep(.77,.97,abs(p.x));
-                float reflection = stripLight(normalize(eye-world).xz-.42*p,.14);
                 rgb *= (.07+.34*wall+.26*rim);
-                rgb += vec3(.22)*reflection*wall;
                 rgb *= .18+.82*smoothstep(-1.,-.25,p.y);
             } else if (material == 22u) { // Perforated grille
                 vec2 cell = p*51.;
@@ -320,7 +306,7 @@ void Renderer::init(XrInstance instance, XrSystemId system, AAssetManager* asset
                     // spectrum stays registered in both eyes and on the monitor.
                     float y = fract(atlas.y*float(textureSize(glyphs,0).y)/96.0);
                     vec3 hue = 0.5 + 0.5*cos(6.283185*(y*1.64 + vec3(-0.32,0.35,0.01)));
-                    rgb = 0.10 + 0.89*hue + 0.46*(1.0-smoothstep(0.0,0.064,abs(y-0.47)));
+                    rgb = 0.32 + 0.67*hue + 0.36*(1.0-smoothstep(0.0,0.064,abs(y-0.47)));
                 }
                 if (material == 3u) { // Foil on the face of a glyph or a facet
                     float stripe = abs(fract(stage.x*0.52 - stage.y*0.31 - shimmer) - 0.5);

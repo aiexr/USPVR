@@ -116,7 +116,7 @@ void SongBrowser::refresh()
                 return library[a].level<library[b].level;
             });
     }
-    top=std::min(index,std::max(0,int(matches.size())-Rows));
+    top=index/Rows*Rows;
     layout();
 }
 
@@ -124,11 +124,9 @@ void SongBrowser::showFolders()
 {
     filtering=pinned=false;
     savedIndex=index;
-    savedTop=top;
     choosingFolder=true;
     index=0;
     while (index<count()-1 && folders[index].name!=folder) ++index;
-    top=std::max(0,index-Rows+1);
     layout();
 }
 
@@ -142,7 +140,6 @@ void SongBrowser::closeFolders(bool apply)
         return;
     }
     index=savedIndex;
-    top=savedTop;
     layout();
 }
 
@@ -184,6 +181,7 @@ void SongBrowser::layoutDifficulties()
 void SongBrowser::select(int row)
 {
     index=row;
+    top=index/Rows*Rows;
     pinned=false;
     firstChart=0;
     if (chartCount()>Slots)
@@ -223,10 +221,9 @@ void SongBrowser::setFavorite(const std::string& id,bool value)
         for (auto& song:matches) if (song.favoriteKey()==id) song.favorite=value;
         return;
     }
-    const int oldIndex=index,oldTop=top;
+    const int oldIndex=index;
     refresh();
     index=std::min(oldIndex,std::max(0,count()-1));
-    top=std::min(oldTop,std::max(0,count()-Rows));
     select(index);
 }
 
@@ -235,6 +232,12 @@ void SongBrowser::keyboard(bool visible)
     filtering=pinned=false;
     typing=visible;
     layout();
+}
+
+std::string SongBrowser::pageLabel() const
+{
+    if (pages()<=1) return {};
+    return "Page "+std::to_string(top/Rows+1)+" / "+std::to_string(pages());
 }
 
 int SongBrowser::resultIndex(int key) const
@@ -253,7 +256,7 @@ int SongBrowser::resultKey() const
 int SongBrowser::move(int key,int dx,int dy)
 {
     if (choosingFolder && dy && resultIndex(key)>=0 && (index-dy<0 || index-dy>=count()))
-        return dy>0 || count()<2 ? Back : Next;
+        return dy>0 || pages()<2 ? Back : Next;
     if (localList())
     {
         if (resultIndex(key)>=0 && dx) return filtering ? Status : chartCount()>1 ? difficultyKey() : Continue;
@@ -276,7 +279,7 @@ int SongBrowser::move(int key,int dx,int dy)
             return key-dy;
         }
         if (resultIndex(key)>=0 && dy && (index-dy<0 || index-dy>=count()))
-            return dy>0 ? Folder : count()>1 ? Next : Search;
+            return dy>0 ? Folder : pages()>1 ? Next : Search;
         if ((key==Next || key==Previous) && dy>0) return resultKey();
         if (key>=FirstDifficulty && dx>0 && !enabled(key+1))
             return key<FirstDifficulty+Slots-1 && enabled(FirstDifficulty+Slots-1) ? FirstDifficulty+Slots-1 : resultKey();
@@ -289,7 +292,6 @@ int SongBrowser::move(int key,int dx,int dy)
         if (target>=0 && target<count())
         {
             select(target);
-            top=std::clamp(top,index-Rows+1,index);
             return resultKey();
         }
     }
@@ -349,7 +351,7 @@ bool SongBrowser::enabled(int key) const
             (chartCount()>Slots && key==FirstDifficulty+Slots-1));
     }
     if (choosingFolder && ((key>=Clear && key<=Direction) || key>=Search)) return false;
-    if (key==Previous || key==Next) return count()>1;
+    if (key==Previous || key==Next) return typing ? count()>1 : pages()>1;
     if (const int row=resultIndex(key);row>=0) return row<count();
     return true;
 }
@@ -359,8 +361,10 @@ void SongBrowser::press(int key)
     if (!enabled(key)) return;
     if (key==Previous || key==Next)
     {
-        select((index+count()+(key==Next ? 1 : -1))%count());
-        top=std::clamp(top,index-Rows+1,index);
+        const int direction=key==Next ? 1 : -1;
+        // Search shows a single match. The list arrows turn a full page.
+        if (typing) select((index+count()+direction)%count());
+        else select(((top/Rows+pages()+direction)%pages())*Rows);
         return;
     }
     if (!typing && key==FavoriteFilter)

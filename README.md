@@ -14,7 +14,13 @@ Play your own KSH charts or try the three included tracks. *Elise* starts at 120
 2. Connect your Quest 2, Pro, 3 or 3S over USB. Allow USB debugging and install **USP-VR.apk** with [SideQuest Desktop](https://sidequestvr.com/setup-howto).
 3. Launch **USP VR** from **Unknown Sources** in your headset library.
 
-Test builds expire after 14 days and may use different signing keys. Uninstalling erases scores and imported songs. [Building and signing updates](docs/vr-port.md#standalone-quest-build)
+## Update on Quest
+
+**Keep USP VR installed.** Install the new APK in SideQuest or run [`adb install -r USP-VR.apk`](https://developer.android.com/tools/adb). Your settings, scores, favorites and songs stay on the headset.
+
+Android requires the [same signing key](https://developer.android.com/studio/publish/app-signing). If you see `INSTALL_FAILED_UPDATE_INCOMPATIBLE`, keep your current version. Uninstalling erases your data.
+
+GitHub test downloads expire after 14 days. Check the build summary before updating. A temporary key means that APK can’t update an earlier build. [Signing your own builds](docs/vr-port.md#packaging-and-signing)
 
 ## Add songs
 

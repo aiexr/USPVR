@@ -341,9 +341,10 @@ void Scene::controlDeck(const Game& game,float beat)
     }
     for(int s : {-1,1})
     {
-        const float x=.219f*s, depth=back+.073f;
+        const auto center=ArcadeDeck::knob(s>0);
+        const float x=center.x, depth=center.z;
         const unsigned c=s<0 ? blue : rose;
-        const bool active=game.onPath[s>0];
+        const bool active=game.onPath[s>0] || game.input.contact[s>0].fingers;
         auto pool=[&](float u,float v) -> Point { return {x+u,y+.005f,depth+v}; };
         quad(pool(-.078f,-.064f),pool(.078f,-.064f),pool(.078f,.064f),pool(-.078f,.064f),
              c,active ? 170 : 43);
@@ -361,7 +362,7 @@ void Scene::controlDeck(const Game& game,float beat)
         }
         const uint8_t power=active ? 255 : uint8_t(66+34*beat);
 
-        constexpr float radius=.042f, height=.052f;
+        constexpr float radius=ArcadeDeck::Radius, height=ArcadeDeck::Cap;
         // Paint the rear half first. Interpolate the horizontal component
         // of the cylinder normal for continuous reflections around the grip.
         constexpr int segments=48;
@@ -404,12 +405,18 @@ void Scene::monitor(const Game& game)
     const float height = 0.56f + game.settings.tilt*0.007f;
     const float slope = (far.y-near.y)/(far.z-near.z);
     const float strike = MonitorStrike + (game.trackingSettings().strikeY()-StrikeY)*MonitorScale;
+    // Roll only the contents of the glass. The cabinet, score and rate stay level.
+    const float sn=std::sin(game.roll),cs=std::cos(game.roll);
+    auto bank=[&](Point p) -> Point {
+        const float y=p.y-strike;
+        return {std::clamp(p.x*cs-y*sn,-.267f,.267f),
+                std::clamp(strike+p.x*sn+y*cs,-.475f,.475f),z};
+    };
     auto project = [&](Point p) -> Point {
         const float factor = near.z/p.z;
         const float t = (1-factor)/(1-near.z/far.z);
         const float lift = p.y-near.y-slope*(p.z-near.z);
-        return {std::clamp(MonitorScale*p.x*factor,-0.267f,0.267f),
-                std::clamp(strike+height*t+MonitorScale*lift*factor,-0.475f,0.475f),z};
+        return bank({MonitorScale*p.x*factor,strike+height*t+MonitorScale*lift*factor,z});
     };
     halo({0,0.18f,z},0.255f,0.24f,0x4e676e,195);
     for (int side : {-1,1})
@@ -498,7 +505,9 @@ void Scene::monitor(const Game& game)
         const float y=game.settings.chainHeight*.074f;
         text(0,y+0.022f,0.016f,"CHAIN",white,z);
         text(0,y-0.009f,0.032f,std::to_string(score.combo),white,z);
+        first=vertices.size();
         judgments(game,{0,strike,z},MonitorScale);
+        for (size_t i=first;i<vertices.size();++i) vertices[i].position=bank(vertices[i].position);
     }
     else if (!game.activeChart().notes.empty())
     {

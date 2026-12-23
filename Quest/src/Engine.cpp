@@ -116,6 +116,15 @@ static std::string importKsh(const std::string& source,int& bars)
             if (rows || 960*numerator%denominator) throw std::runtime_error("Unsupported meter");
             ticks=960*numerator/denominator;
         }
+        else if (key=="tilt")
+        {
+            const auto mode=value.rfind("keep_",0)==0 ? value.substr(5) : value;
+            if (mode!="normal" && mode!="bigger" && mode!="biggest" && mode!="zero")
+            {
+                try { number(value,-360,360); }
+                catch (const std::exception&) { continue; }
+            }
+        }
         else if (key=="laserrange_l" || key=="laserrange_r") { if (value!="2x") continue; }
         else if (key=="fx-l" || key=="fx-r")
         {
@@ -263,6 +272,35 @@ public:
     int chipSuper = 0, earlyCritical = 0, subMillisecondUs = 0;
     size_t processed = 0;
 
+    // Follow USC's two laser targets, including the lead-in to a laser.
+    // Walk events from the beginning so a practice seek inherits earlier tilt.
+    size_t rollIndex=0;
+    TrackRollBehaviour behavior=TrackRollBehaviour::Normal;
+    float peak=0;
+    float advanceRoll(float angle,float dt,bool arcade)
+    {
+        const auto& objects=playback.GetBeatmap().GetObjectStates();
+        while (rollIndex<objects.size() && objects[rollIndex]->time<=playback.GetLastTime())
+        {
+            const MultiObjectState* obj=*objects[rollIndex++];
+            if (obj->type==ObjectType::Event && obj->event.key==EventKey::TrackRollBehaviour)
+                behavior=obj->event.data.rollVal;
+        }
+        const float left=scoring.GetLaserRollOutput(0), right=scoring.GetLaserRollOutput(1);
+        const float follow=std::clamp(left+right,-1.f,1.f);
+        const bool keep=(behavior & TrackRollBehaviour::Keep)==TrackRollBehaviour::Keep;
+        if (!keep || peak==0 || (follow*peak>0 && std::abs(follow)>std::abs(peak))) peak=follow;
+        const int mode=int(behavior)&7;
+        const bool manual=behavior==TrackRollBehaviour::Manual;
+        const float deg=.017453293f;
+        const float limit=(arcade ? 16.f : 8.f)*deg;
+        const float intensity=mode ? (10.f+7.5f*(mode-1))*deg : 0;
+        const float target=manual ? playback.GetZoom(3)*6.2831853f : peak*intensity;
+        const bool slow=!manual && ((!left && !right) || (left==-1 && right==1));
+        const float step=dt*deg*(slow ? 10.f : 40.f);
+        return angle+std::clamp(std::clamp(target,-limit,limit)-angle,-step,step);
+    }
+
     void collect(Score& score)
     {
         // Only replay entries represent individual ticks. The other entries
@@ -273,6 +311,15 @@ public:
             const auto& hit = *scoring.hitStats[processed++];
             if (!hit.forReplay) continue;
             const bool miss = hit.rating == ScoreHitRating::Miss;
+            // Missed ticks have no success callback. Keep their lane even when
+            // a chord contains multiple judgments on the same frame.
+            const MultiObjectState* obj=*hit.object;
+            if (miss && (obj->type==ObjectType::Single || obj->type==ObjectType::Hold))
+            {
+                const auto lane=obj->type==ObjectType::Single ? obj->button.index : obj->hold.index;
+                if (lane<hits.size())
+                    hits[lane]={playback.GetLastTime()/1000.f,obj->time/1000.f,Rating::Miss};
+            }
             switch (hit.object->type)
             {
             case ObjectType::Hold: ++(miss ? split.longError : split.longHit); break;
@@ -334,6 +381,7 @@ void Game::releaseSession() { session.reset(); }
 
 void Game::start()
 {
+    roll = 0;
     buttons = {};
     keyTravel = {};
     if (!manualCenter) recenter();
@@ -470,6 +518,8 @@ void Game::tick()
     }
     session->controls.Update(buttons,knobs);
     usc.Tick(dt);
+    roll=settings.rolls ? session->advanceRoll(roll,dt,settings.arcade) : 0.f;
+    session->collect(score);
     hits = session->hits;
     for (unsigned lane = 0; lane < hits.size(); ++lane)
         hits[lane].held = buttons[lane] && usc.IsObjectHeld(lane);
@@ -499,7 +549,6 @@ void Game::tick()
             if (obj->hold.effectType == EffectType::Bitcrush) effects.crush = obj->hold.effectParams[0];
         }
     }
-    session->collect(score);
     const int super = session->chipSuper + score.split.longHit + score.split.laserHit;
     if (score.miss != int(usc.GetMisses()) || score.good != int(usc.GetGoods()) ||
         score.perfect != int(usc.GetPerfects()))

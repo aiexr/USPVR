@@ -2,11 +2,13 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <istream>
+#include <ostream>
 
 namespace vr
 {
 // Some controllers expose their buttons and analog axes as separate HID devices.
-// Device IDs can change on reconnect, so bindings live for this session only.
+// Android resolves saved device descriptors to fresh IDs before restoring a binding.
 class Gamepad
 {
 public:
@@ -18,6 +20,36 @@ public:
         std::array<float,2> turns{};
         float speedTurn = 0;
     };
+
+    int buttonId() const { return device; }
+    int knobId() const { return axisDevice; }
+
+    void save(std::ostream& out) const
+    {
+        out << keyboard;
+        for (int code:codes) out << ' ' << code;
+        if (hasKnobs())
+            for (int h=0;h<2;++h) out << ' ' << axis[h] << ' ' << direction[h] << ' ' << inverted[h];
+    }
+
+    bool restore(std::istream& in,int buttons,int knobs)
+    {
+        Gamepad saved;
+        if (buttons<=0 || !(in>>saved.keyboard)) return false;
+        for (auto& code:saved.codes) if (!(in>>code) || code<=0) return false;
+        if (knobs!=-1)
+        {
+            for (int h=0;h<2;++h)
+                if (!(in>>saved.axis[h]>>saved.direction[h]>>saved.inverted[h]) ||
+                    saved.axis[h]<0 || saved.axis[h]>=int(last.size()) || std::abs(saved.direction[h])!=1) return false;
+            if (knobs<=0 || saved.axis[0]==saved.axis[1]) return false;
+        }
+        saved.device=buttons;
+        saved.axisDevice=knobs;
+        saved.step=9;
+        *this=saved;
+        return true;
+    }
 
     void begin() { *this = {}; step = 0; }
     bool learning() const { return step >= 0 && step < 9; }

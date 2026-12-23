@@ -41,11 +41,11 @@ Keep the file named by `jacket=` with the chart. PNG, JPEG, WebP and BMP images 
 
 Try Ogg Vorbis or 16-bit WAV. Other audio depends on the headset decoder. Each chart can be up to 2 MiB and its audio up to 96 MiB and ten minutes. ZIPs can expand to 192 MiB. Local scores and speed overrides follow the chart file’s contents, so editing a chart starts a new record.
 
-BT, FX, holds, lasers, offsets, tempo changes and measure signatures are supported. Custom effect definitions, camera commands and stops are ignored.
+BT, FX, holds, lasers, offsets, tempo changes and measure signatures are supported. Chart tilt controls track roll. Other camera commands, custom effect definitions and stops are ignored.
 
 ## Song search
 
-Choose **Play** and scroll with either thumbstick. Pause on a song to hear its preview. The KSH fields `po=` and `pl=` set the start and duration in milliseconds. Without those fields, the first ten seconds loop. Moving to another song cancels the previous selection. Each song appears once. Select it with **A** or the right trigger. A song with one matching chart opens directly.
+Choose **Play** and scroll one song at a time with either thumbstick. The arrows below the list turn a page of five songs or folders. Pause on a song to hear its preview. The KSH fields `po=` and `pl=` set the start and duration in milliseconds. Without those fields, the first ten seconds loop. Moving to another song cancels the previous selection. Each song appears once. Select it with **A** or the right trigger. A song with one matching chart opens directly.
 
 For songs with multiple charts, point at a level on the right or move the stick sideways and press **A**. The best score and radar follow the selected chart. Choose **Continue** to open it. **More** cycles through additional levels when there are more than four. **B** returns to the list.
 
@@ -77,13 +77,13 @@ Press **Menu** on the left controller to pause, restart or return home. The tuto
 
 **Arcade** is on by default. Uncheck it below the main menu logo for **Immersive**. Aim and pull the right trigger, or flick the left stick left and press **A**. Flick right to return to **Play**.
 
-**Settings → Display → View** controls the same setting. Move the left stick sideways on **Track tilt** to adjust the slope from −8° to +8° in 2° steps. The strike line stays in place. **Chain height** moves the chain counter up or down in five steps in either view. Your display settings persist between sessions.
+**Settings → Display → View** controls the same setting. Move the left stick sideways on **Track tilt** to adjust the slope from −8° to +8° in 2° steps. The strike line stays in place. **Track roll** banks the lanes with lasers and KSH tilt cues. Roll is limited to 16° in Arcade and 8° in Immersive. Turn it off for a steady track. **Chain height** moves the chain counter up or down in five steps in either view. Your display settings persist between sessions.
 
 In Arcade, adjust **Screen** from 68 to 100 cm with the left stick or the − and + controls. The monitor starts 76 cm from your initial eye position. Look down in **Display** to see the deck. **Deck distance** moves the front edge between 21 and 37 cm from you. **Deck height** raises or lowers it in 2 cm steps. The buttons and their touch targets move together, independently of the monitor.
 
 **Settings → Display → Refresh rate** applies to both views. Leave it on **Auto** to let Quest choose, or use the left stick or − and + to request a supported rate from 72 to 120 Hz. Your choice is saved immediately. **Active display** shows the rate Quest is using. The game can render fewer frames per second than the display refreshes.
 
-The score sits at the upper right, with a vertical gauge alongside the lanes. BPM and note speed appear at the upper left. The deck lights respond to your inputs. Use Touch, hand tracking or a bound gamepad to play.
+The score sits at the upper right, with a vertical gauge alongside the lanes. BPM and note speed appear at the upper left. A rainbow flash marks SUPER, gold marks CRITICAL, blue marks NEAR and red marks ERROR on the affected button lane. Use Touch, hand tracking or a bound gamepad to play.
 
 <img src="images/arcade-hud.png" width="680" alt="Arcade view showing the side gauge, score, BPM and speed">
 
@@ -97,7 +97,9 @@ Your left glove has cyan fingertips and your right glove has pink ones. A gray f
 
 Tap the four white BT keys and the two orange FX keys with your fingertips. BT lights blue and FX lights red. Hold your finger down for a long note. Lift it clear of the key to tap again. Press the amber button above the BT row to pause. The deck is virtual, so keep the area in front of you clear.
 
-The selected laser mode still applies. Try **Dial** for wrist rolls or **Arc** for side-to-side movement. The knobs don't need to be grabbed. Tracking loss can interrupt a hold or pause the chart. Pick up your Touch controllers for haptics or for Immersive play.
+In **Dial** or **Knob**, leave **Finger presses** on to turn the cabinet knobs during play. Use your left hand on cyan and right on pink. Grip the rim with your thumb and index finger or drag one fingertip around it. The knob lights up on contact. Turn clockwise to move right, then lift to regrip. You can still use the selected gesture above the deck.
+
+Tracking loss can interrupt a hold or pause the chart. Pick up your Touch controllers for haptics or for Immersive play.
 
 ## USB gamepad
 
@@ -115,7 +117,7 @@ Hold **START** and turn **VOL-L** during play to change note speed for that char
 
 <img src="images/controller.png" width="680" alt="Controller input menu with independent button and laser sources, sensitivity and dead zone">
 
-Switching to Touch keeps the bindings for this session. Bind again after reconnecting or restarting the app. If the prompts never advance, Quest may not be passing through the inputs. If Quest detects a keyboard, the binding screen accepts D, F, J, K, C, M and Enter. Press **A** on Touch at the knob prompt to keep those buttons and use Touch for lasers. Mouse movement and keyboard directions cannot bind as analog knobs.
+Connect the same controller before launching or resuming USP VR to restore your bindings and input choices. Switching to Touch keeps the saved bindings. If the prompts never advance, Quest may not be passing through the inputs. If Quest detects a keyboard, the binding screen accepts D, F, J, K, C, M and Enter. Press **A** on Touch at the knob prompt to keep those buttons and use Touch for lasers. Mouse movement and keyboard directions cannot bind as analog knobs.
 
 ## Local scores
 

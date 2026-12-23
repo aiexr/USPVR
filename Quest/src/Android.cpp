@@ -12,6 +12,7 @@
 #include <future>
 #include <json.hpp>
 #include <stdexcept>
+#include <sstream>
 
 namespace vr
 {
@@ -282,7 +283,8 @@ class App
 
     JNIEnv* env;
     ANativeActivity* activity;
-    jmethodID request, poll, pollRadar, pollJacket, pollPreview;
+    jmethodID request, poll, pollRadar, pollJacket, pollPreview, storePad, loadPad;
+    std::string lastSettings,lastPad;
     std::string jacketId,previewId,activeLoad;
     bool previewPending=false,cancelledLoad=false;
     float dwell=0;
@@ -530,8 +532,46 @@ class App
 
     void save()
     {
-        std::ofstream stored(config);
-        game.saveSettings(stored);
+        std::ostringstream data;
+        game.saveSettings(data);
+        const auto bytes=data.str();
+        if (bytes!=lastSettings)
+        {
+            // A package replacement can stop the process during a write.
+            const auto temp=config+".tmp";
+            std::ofstream stored(temp);
+            stored<<bytes;
+            stored.close();
+            if (stored && std::rename(temp.c_str(),config.c_str())==0) lastSettings=bytes;
+            else LOG("Could not save settings");
+        }
+        const auto profile=game.controllerProfile();
+        if (!profile.empty() && profile!=lastPad)
+        {
+            auto value=env->NewStringUTF(profile.c_str());
+            env->CallVoidMethod(activity->clazz,storePad,game.gamepad.buttonId(),game.gamepad.knobId(),value);
+            env->DeleteLocalRef(value);
+            lastPad=profile;
+        }
+    }
+
+    void restorePad()
+    {
+        if (game.gamepad.learning()) return;
+        auto data=static_cast<jstring>(env->CallObjectMethod(activity->clazz,loadPad));
+        if (!data)
+        {
+            // A USB controller may have been unplugged while suspended.
+            // Never leave its old device number bound to a different device.
+            game.gamepad = {};
+            lastPad.clear();
+            return;
+        }
+        const char* bytes=env->GetStringUTFChars(data,nullptr);
+        std::istringstream row(bytes);
+        if (game.restoreController(row)) lastPad=game.controllerProfile();
+        env->ReleaseStringUTFChars(data,bytes);
+        env->DeleteLocalRef(data);
     }
 
     PFN_xrGetDisplayRefreshRateFB getRate{};
@@ -622,6 +662,7 @@ class App
         lastFrame = time;
         auto page = game.page;
         const auto favoriteCount = game.favorites.size();
+        const auto speedFeedback=game.speedFeedback;
         const auto mode = game.settings.mode;
         const bool arcade = game.settings.arcade;
         const int refreshHz = game.settings.refreshHz;
@@ -630,6 +671,7 @@ class App
         const int seek = game.practiceStart, rate = game.practiceRate;
         const bool playing = game.usesAudio() || page == Page::Practice;
         const auto seconds = !audio.ensureOutput() ? std::nullopt : playing ? audio.seconds() : std::optional<float>{0.f};
+        if (game.gamepad.learning()) lastPad.clear();
         if (seconds) game.update(next,*seconds);
         else game.suspend();
         if (page != Page::Cabinet && game.page == Page::Cabinet) readRefreshRate();
@@ -655,7 +697,11 @@ class App
             if (game.pulse[h] > 0 && next.tracked[h] && !next.optical[h]) controls.vibrate(session,h,game.pulse[h]);
         if (page == game.page)
         {
-            if (mode != game.settings.mode || arcade != game.settings.arcade || favoriteCount != game.favorites.size()) save();
+            // Persist edits without requiring Back. Coalesce live knob turns.
+            if (mode!=game.settings.mode || arcade!=game.settings.arcade || favoriteCount!=game.favorites.size() ||
+                (speedFeedback>.75f && game.speedFeedback<=.75f) ||
+                (game.cue==MenuCue::Change && (page==Page::Cabinet || page==Page::Settings || page==Page::Controller)) ||
+                (page==Page::Controller && game.gamepad.active() && lastPad.empty())) save();
             return;
         }
         if (game.page == Page::Playing)
@@ -672,7 +718,8 @@ class App
         LOG("Page %d -> %d, song %.3f, combo %d",int(page),int(game.page),game.time,game.score.combo);
         if (game.usesAudio()) audio.play(game,game.page == Page::Metronome || run != game.runId);
         if (game.page == Page::Results || page == Page::Playing || page == Page::Controller || page == Page::Cabinet ||
-            page == Page::Settings || page == Page::Ready || page == Page::Paused || page == Page::Speed) save();
+            page == Page::Settings || page == Page::Ready || page == Page::Paused || page == Page::Speed ||
+            page == Page::Timing || page == Page::Comfort) save();
         if (game.page == Page::Quit) exit = true;
     }
 
@@ -728,9 +775,11 @@ public:
         poll=env->GetMethodID(cls,"pollSongs","()[B");
         pollJacket=env->GetMethodID(cls,"pollJacket","()[B");
         pollPreview=env->GetMethodID(cls,"pollPreview","()[B");
+        storePad=env->GetMethodID(cls,"saveController","(IILjava/lang/String;)V");
+        loadPad=env->GetMethodID(cls,"restoreController","()Ljava/lang/String;");
         pollRadar=env->GetMethodID(cls,"pollRadar","()[B");
         env->DeleteLocalRef(cls);
-        if (!request || !poll || !pollRadar || !pollJacket || !pollPreview) throw std::runtime_error("Missing song service");
+        if (!storePad || !loadPad || !request || !poll || !pollRadar || !pollJacket || !pollPreview) throw std::runtime_error("Missing song service");
         game.included={{"Switchyard","USP VR",10,174,0,0,0,"Switchyard",{}},
                        {"Undertow","USP VR",7,96,0,0,0,"Undertow",{}}};
         for (const auto& song:game.included)
@@ -742,9 +791,12 @@ public:
         std::ifstream stored(config);
         // Migrate calibration without overwriting the old song's local bests.
         if (!stored) stored.open(std::string(activity->internalDataPath)+"/settings");
+        const bool existing=stored.is_open();
         game.loadSettings(stored);
+        restorePad();
         std::ifstream scores(config+".scores");
         game.loadScores(scores);
+        LOG("Settings %s, %zu favorites, %zu local scores",existing ? "found" : "new",game.favorites.size(),game.scores.size());
         LOG("Chart ready, %zu notes, %zu laser segments",game.chart.notes.size(),game.chart.sweeps.size());
     }
 
@@ -838,7 +890,8 @@ public:
         {
             auto& self = *static_cast<App*>(app->userData);
             if (cmd == APP_CMD_PAUSE || cmd == APP_CMD_INPUT_CHANGED) self.game.gamepad.release();
-            if (cmd == APP_CMD_PAUSE) self.pause();
+            if (cmd == APP_CMD_PAUSE) { self.pause(); self.save(); }
+            if (cmd == APP_CMD_RESUME) self.restorePad();
         };
         while (!app->destroyRequested && !exit)
         {
