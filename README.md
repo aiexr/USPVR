@@ -13,7 +13,8 @@ Play K-Shoot MANIA charts on Meta Quest with two Touch controllers. USP VR start
 - [Five laser modes](docs/controls.md#laser-controls) with adjustable aim assist
 - Practice from any point at 50–150% playback speed
 - Local scores, personal bests and a timing breakdown by note type
-- Favorites, difficulty filters and romaji search for Japanese songs
+- Favorites and difficulty filters
+- Song search by title, artist or difficulty, with romaji support for Japanese songs
 - Display refresh rates up to **120 Hz** on supported headsets
 - Experimental [hand tracking](docs/controls.md#hand-tracking) and [USB controller support](docs/controls.md#usb-gamepad)
   - [GAMO2 FAUCETWO and FAUCETWO+ setup](docs/controls.md#gamo2-faucetwo)
