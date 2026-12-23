@@ -60,3 +60,7 @@ Press **Menu** on the left controller to pause. Choose **Note speed** to preview
 For a controller in gamepad mode with analog knobs, select **Settings → Controller input → Bind gamepad**. Follow the prompts, then choose **Buttons** and **Lasers** separately. Hold **START** and turn **VOL-L** to adjust note speed during play. Tap **START** to pause and turn either knob to scroll. [Setup and limitations](docs/controls.md#usb-gamepad)
 
 [Laser modes and calibration](docs/controls.md) · [MIT license](LICENSE.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+
+## LLM disclosure
+
+6.3 Astra was used to generate code for USP VR.
