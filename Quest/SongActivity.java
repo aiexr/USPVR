@@ -4,6 +4,8 @@ import android.app.NativeActivity;
 import android.content.*;
 import android.database.Cursor;
 import android.media.*;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.net.Uri;
 import android.provider.OpenableColumns;
 import java.io.*;
@@ -54,7 +56,81 @@ public final class SongActivity extends NativeActivity {
     }
 
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
-    private final Map<String,SongFiles.Entry> local=new LinkedHashMap<>();
+    private final ExecutorService artwork=Executors.newSingleThreadExecutor();
+    private final ExecutorService previews=Executors.newSingleThreadExecutor();
+    private volatile Map<String,SongFiles.Entry> local=Collections.emptyMap();
+    private volatile byte[] jacketData;
+    private volatile boolean cancelLoad;
+    private volatile int previewGeneration;
+    private byte[] previewData;
+
+    public byte[] pollJacket() {
+        byte[] result=jacketData;
+        if (result!=null) jacketData=null;
+        return result;
+    }
+    public synchronized byte[] pollPreview() {
+        byte[] result=previewData;
+        previewData=null;
+        return result;
+    }
+    private static byte[] jacket(SongFiles.Entry entry) throws IOException {
+        File file=entry==null ? null : entry.jacket();
+        if (file==null) return new byte[0];
+        byte[] bytes=SongFiles.read(new FileInputStream(file),SongFiles.MAX_IMAGE);
+        BitmapFactory.Options options=new BitmapFactory.Options();
+        options.inJustDecodeBounds=true;
+        BitmapFactory.decodeByteArray(bytes,0,bytes.length,options);
+        int side=Math.max(options.outWidth,options.outHeight);
+        if (side>8192 || side<=0) return new byte[0];
+        options.inJustDecodeBounds=false;
+        options.inSampleSize=1;
+        while (side/options.inSampleSize>512) options.inSampleSize*=2;
+        Bitmap image=BitmapFactory.decodeByteArray(bytes,0,bytes.length,options);
+        if (image==null) return new byte[0];
+        Bitmap tile=Bitmap.createScaledBitmap(image,256,256,true);
+        if (tile!=image) image.recycle();
+        int[] pixels=new int[256*256];
+        tile.getPixels(pixels,0,256,0,0,256,256);
+        tile.recycle();
+        ByteBuffer rgba=ByteBuffer.allocate(pixels.length*4);
+        for (int pixel:pixels) rgba.putInt((pixel<<8)|(pixel>>>24));
+        return rgba.array();
+    }
+    private synchronized void preview(String id) {
+        final int generation=++previewGeneration;
+        previewData=null;
+        if (id.isEmpty()) return;
+        previews.execute(() -> {
+            if (generation!=previewGeneration) return;
+            byte[] result;
+            try {
+                if (id.equals("Switchyard") || id.equals("Undertow") || id.equals("elise-v1")) {
+                    String name=id.equals("elise-v1") ? "Elise" : id;
+                    try (InputStream in=getAssets().open(name+".pcm")) {
+                        byte[] bytes=new byte[10*96000];
+                        int used=0;
+                        while (used<bytes.length) {
+                            int n=in.read(bytes,used,bytes.length-used);
+                            if (n<=0) break;
+                            used+=n;
+                        }
+                        result=Arrays.copyOf(bytes,used);
+                    }
+                } else {
+                    SongFiles.Entry song=local.get(id);
+                    if (song==null) throw new IOException();
+                    song.source();
+                    ByteArrayOutputStream out=new ByteArrayOutputStream(song.lengthMs()*96);
+                    decode(song,out,generation);
+                    result=out.toByteArray();
+                }
+            } catch (Exception failed) { result=new byte[0]; }
+            synchronized (this) {
+                if (generation==previewGeneration) previewData=result;
+            }
+        });
+    }
     private volatile byte[] response,radarSource;
     // Preview reads share the library worker, but never replace a load or
     // scan response if the player selects a chart while the read is pending.
@@ -78,7 +154,15 @@ public final class SongActivity extends NativeActivity {
     }
 
     public void requestSongs(String op,String arg) {
-        if (op.equals("radar")) {
+        if (op.equals("load")) cancelLoad=false;
+        if (op.equals("cancelLoad")) cancelLoad=true;
+        else if (op.equals("preview")) preview(arg);
+        else if (op.equals("jacket")) {
+            artwork.execute(() -> {
+                try { jacketData=jacket(local.get(arg)); }
+                catch (Exception invalid) { jacketData=new byte[0]; }
+            });
+        } else if (op.equals("radar")) {
             worker.execute(() -> {
                 try {
                     SongFiles.Entry entry=local.get(arg);
@@ -102,6 +186,8 @@ public final class SongActivity extends NativeActivity {
         worker.execute(() -> serve("pick","",data));
     }
     @Override protected void onDestroy() {
+        artwork.shutdownNow();
+        previews.shutdownNow();
         worker.shutdownNow();
         super.onDestroy();
     }
@@ -120,7 +206,7 @@ public final class SongActivity extends NativeActivity {
         }
     }
     private void scan(boolean useCache) throws Exception {
-        File cache=new File(getCacheDir(),"song-index-v2");
+        File cache=new File(getCacheDir(),"song-index-v3");
         SongFiles.Index index=useCache ? new SongFiles.Index(cache) : new SongFiles.Index();
         Map<String,SongFiles.Entry> found=new LinkedHashMap<>();
         File usb=getExternalFilesDir("songs");
@@ -135,8 +221,7 @@ public final class SongActivity extends NativeActivity {
                 .put("level",song.level).put("bpm",song.bpm));
         }
         SongFiles.Index.save(cache,found.values());
-        local.clear();
-        local.putAll(found);
+        local=found;
         reply(new JSONObject().put("local",items).put("skipped",skipped));
     }
     private void install(Intent data) throws Exception {
@@ -158,8 +243,8 @@ public final class SongActivity extends NativeActivity {
                 }
                 try (InputStream in=getContentResolver().openInputStream(uri)) {
                     if (count==1 && name.toLowerCase(Locale.ROOT).endsWith(".zip")) SongFiles.extract(stage,in);
-                    else if (SongFiles.chart(name)||SongFiles.audio(name)) {
-                        SongFiles.save(stage,name,in,Math.min(remaining,SongFiles.chart(name) ? SongFiles.MAX_CHART : SongFiles.MAX_AUDIO));
+                    else if (SongFiles.limit(name)>0) {
+                        SongFiles.save(stage,name,in,Math.min(remaining,SongFiles.limit(name)));
                         remaining-=new File(stage,SongFiles.path(name)).length();
                     }
                 }
@@ -169,7 +254,22 @@ public final class SongActivity extends NativeActivity {
             if (found.isEmpty()) throw new IOException();
             String id=SongFiles.digest(String.join("",found.keySet()).getBytes(StandardCharsets.UTF_8));
             File target=new File(root,id);
-            if (!target.exists() && !stage.renameTo(target)) throw new IOException();
+            if (!target.exists()) {
+                if (!stage.renameTo(target)) throw new IOException();
+            } else {
+                // An earlier import may have discarded the jacket. Restore
+                // only missing artwork, never overwrite an existing song.
+                for (SongFiles.Entry entry:found.values()) {
+                    try {
+                        File image=entry.jacket();
+                        if (image==null) continue;
+                        File dest=new File(target,stage.getCanonicalFile().toPath().relativize(image.toPath()).toString());
+                        if (!dest.getCanonicalFile().toPath().startsWith(target.getCanonicalFile().toPath())) continue;
+                        dest.getParentFile().mkdirs();
+                        if (!dest.exists()) Files.copy(image.toPath(),dest.toPath());
+                    } catch (IOException invalid) { /* Optional artwork. */ }
+                }
+            }
         } finally { SongFiles.discard(stage); }
         scan(true);
     }
@@ -178,9 +278,22 @@ public final class SongActivity extends NativeActivity {
         if (song==null) throw new IOException();
         String ksh=java.text.Normalizer.normalize(song.source(),java.text.Normalizer.Form.NFC);
         File pcm=new File(getCacheDir(),"selected.pcm");
+        try (OutputStream out=new BufferedOutputStream(new FileOutputStream(pcm),65536)) {
+            decode(song,out,0);
+        }
+        try (FileOutputStream file=new FileOutputStream(new File(getCacheDir(),"selected.ksh"))) {
+            file.write(ksh.getBytes(StandardCharsets.UTF_8));
+        }
+        reply(new JSONObject().put("loaded",song.id).put("cache",getCacheDir().getAbsolutePath()));
+    }
+
+    // Full loads and short, cancellable auditions share format handling.
+    private void decode(SongFiles.Entry song,OutputStream out,int generation) throws Exception {
+        final boolean preview=generation!=0;
+        final long targetUs=preview ? song.offsetMs()*1000L : 0;
         MediaExtractor extractor=new MediaExtractor();
         MediaCodec decoder=null;
-        try (OutputStream out=new BufferedOutputStream(new FileOutputStream(pcm),65536)) {
+        try {
             extractor.setDataSource(song.music.getAbsolutePath());
             int index=0;
             while (index<extractor.getTrackCount() &&
@@ -188,6 +301,10 @@ public final class SongActivity extends NativeActivity {
             if (index==extractor.getTrackCount()) throw new IOException();
             extractor.selectTrack(index);
             MediaFormat format=extractor.getTrackFormat(index);
+            if (targetUs>0 && (!format.containsKey(MediaFormat.KEY_DURATION) ||
+                format.getLong(MediaFormat.KEY_DURATION)>targetUs))
+                extractor.seekTo(targetUs,MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
+            else if (targetUs>0) throw new IOException();
             String mime=format.getString(MediaFormat.KEY_MIME);
             SongFiles.Mixer mix=new SongFiles.Mixer(out);
             boolean raw=mime.equals("audio/raw");
@@ -202,9 +319,13 @@ public final class SongActivity extends NativeActivity {
             long start=System.nanoTime();
             while (true) {
                 if (Thread.interrupted() || System.nanoTime()-start>90000000000L) throw new IOException();
+                if (preview ? generation!=previewGeneration : cancelLoad) throw new InterruptedIOException();
+                if (preview && mix.samples>=song.lengthMs()*48L) break;
+                long timestamp;
                 ByteBuffer block;
                 int slot=-1;
                 if (raw) {
+                    timestamp=extractor.getSampleTime();
                     direct.clear();
                     int n=extractor.readSampleData(direct,0);
                     if (n<0) break;
@@ -213,7 +334,7 @@ public final class SongActivity extends NativeActivity {
                     extractor.advance();
                 } else {
                     if (!ended) {
-                        int input=decoder.dequeueInputBuffer(5000);
+                        int input=decoder.dequeueInputBuffer(500);
                         if (input>=0) {
                             int n=extractor.readSampleData(decoder.getInputBuffer(input),0);
                             ended=n<0;
@@ -225,24 +346,29 @@ public final class SongActivity extends NativeActivity {
                     slot=decoder.dequeueOutputBuffer(info,ended ? 10000 : 0);
                     if (slot==MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) format=decoder.getOutputFormat();
                     if (slot<0) continue;
+                    timestamp=info.presentationTimeUs;
                     block=decoder.getOutputBuffer(slot);
                 }
                 if (format.getInteger(MediaFormat.KEY_PCM_ENCODING,AudioFormat.ENCODING_PCM_16BIT)!=AudioFormat.ENCODING_PCM_16BIT)
                     throw new IOException();
-                if (block!=null) mix.append(block,format.getInteger(MediaFormat.KEY_SAMPLE_RATE),format.getInteger(MediaFormat.KEY_CHANNEL_COUNT));
+                if (block!=null && block.hasRemaining()) {
+                    int rate=format.getInteger(MediaFormat.KEY_SAMPLE_RATE);
+                    int channels=format.getInteger(MediaFormat.KEY_CHANNEL_COUNT);
+                    if (preview && timestamp<targetUs && mix.samples==0) {
+                        long skip=(targetUs-timestamp)*rate/1000000*channels*2;
+                        block.position(block.position()+(int)Math.min(block.remaining(),skip));
+                    }
+                    mix.append(block,rate,channels);
+                }
                 if (!raw) {
                     decoder.releaseOutputBuffer(slot,false);
                     if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM)!=0) break;
                 }
             }
-            if (mix.samples<48000) throw new IOException();
+            if (mix.samples<(preview ? 1 : 48000)) throw new IOException();
         } finally {
             extractor.release();
             if (decoder!=null) decoder.release();
         }
-        try (FileOutputStream file=new FileOutputStream(new File(getCacheDir(),"selected.ksh"))) {
-            file.write(ksh.getBytes(StandardCharsets.UTF_8));
-        }
-        reply(new JSONObject().put("loaded",song.id).put("cache",getCacheDir().getAbsolutePath()));
     }
 }

@@ -33,9 +33,9 @@ For individual songs, **Get Songs → Import files** accepts a ZIP or a `.ksh` a
 | Face button | X · FX-L | A · FX-R |
 | Motion | VOL-L | VOL-R |
 
-**[Hand tracking](docs/controls.md#hand-tracking)** is experimental in Arcade. Put down both controllers, pinch with your right hand to select a chart and tap the cabinet keys with your fingers.
+**[Hand tracking](docs/controls.md#hand-tracking)** is experimental in Arcade. Put down both controllers, pinch with your right hand to select a chart and tap the cabinet keys with your fingers. Adjust deck height and distance in **Settings → Display**.
 
-In **Play**, scroll with either thumbstick or point at a song. If it has multiple charts, choose a level on the right to see your best score and its [skill radar](docs/controls.md#song-select). Select **Continue** to open the chart.
+In **Play**, scroll with either thumbstick or point at a song to hear its preview. If it has multiple charts, choose a level on the right to see your best score and its [skill radar](docs/controls.md#song-select). Select **Continue** to open the chart.
 
 Open **Folders** to browse a pack. Star a song to save all its difficulties under **Favorites**. [Search](docs/controls.md#song-search) also accepts romaji. Try `yozora` for `夜空` in your library.
 
@@ -51,6 +51,6 @@ Press **Menu** on the left controller to pause. Choose **Note speed** to preview
 
 ### USB controllers · experimental
 
-For a controller in gamepad mode with analog knobs, select **Settings → Controller input → Bind gamepad**. Follow the prompts, then choose **Buttons** and **Lasers** separately. Set **Analog sens.** while watching the two knob markers. [Setup and limitations](docs/controls.md#usb-gamepad)
+For a controller in gamepad mode with analog knobs, select **Settings → Controller input → Bind gamepad**. Follow the prompts, then choose **Buttons** and **Lasers** separately. Hold **START** and turn **VOL-L** to adjust note speed during play. Tap **START** to pause and turn either knob to scroll. [Setup and limitations](docs/controls.md#usb-gamepad)
 
 [Laser modes and calibration](docs/controls.md) · [MIT license](LICENSE.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)

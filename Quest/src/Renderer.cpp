@@ -75,6 +75,7 @@ void Renderer::init(XrInstance instance, XrSystemId system, AAssetManager* asset
         uniform highp float shimmer;
         uniform highp vec3 eye;
         uniform sampler2D glyphs;
+        uniform sampler2D jackets;
         in vec4 tint;
         out vec4 pixel;
         highp float grain(highp vec2 point) {
@@ -133,28 +134,17 @@ void Renderer::init(XrInstance instance, XrSystemId system, AAssetManager* asset
                 float rim = 1.0-smoothstep(.0,.17,abs(fract(st.y*1.6)-.04));
                 float sky = smoothstep(-.7,.8,world.y);
                 rgb = rgb*(.64+.32*grainSize+.34*sky)+vec3(.033,.049,.056)*rim;
-            } else if (material == 12u || material == 13u) { // Cut glass BT and FX keycaps
-                float x = abs(p.x);
-                float y = p.y;
-                bool fx = material == 13u;
-                vec3 shade = fx ? vec3(.54,.031,.003) : vec3(.046,.15,.32);
-                vec3 light = fx ? vec3(1.,.79,.26) : vec3(1.);
-                // The double-width FX keys use the same physical bevel.
-                float side = (1.-x)*(fx ? 9.0 : 4.5);
-                float bevel = min(1.-abs(y),side);
-                float cut = side + 1.-abs(y);
-                a *= smoothstep(.30,.42,cut);
-                float gloss = smoothstep(-.06,.02,y+.18*p.x);
-                rgb = mix(rgb,light,.42*gloss);
-                rgb = mix(rgb,shade,.32*(1.-gloss));
-                rgb = mix(rgb,shade,.85*(1.-smoothstep(-.66,-.30,y)));
-                float glint = abs(p.x+.22+.24*y);
-                rgb += vec3(.33)*max(0.,1.-glint*4.);
-                rgb = mix(rgb,light,.88*(1.-smoothstep(.14,.30,bevel)));
-                rgb = mix(rgb,shade,.80*(1.-smoothstep(.27,.38,side-.32*y)));
-                rgb += vec3(.82)*max(0.,1.-abs(side-.78-.30*y)*3.4);
-                rgb *= 1.-.94*smoothstep(.72,.93,y);
-                rgb = mix(rgb,vec3(1.),1.-smoothstep(-.88,-.77,y));
+            } else if (material == 12u || material == 13u) { // Shallow chip with a bright timing edge
+                bool fx=material==13u;
+                float side=(1.-abs(p.x))*(fx ? 12. : 6.);
+                float face=smoothstep(-.77,-.57,p.y)*(1.-smoothstep(.45,.85,p.y));
+                vec3 edge=fx ? vec3(.74,.075,.008) : vec3(.21,.34,.47);
+                vec3 body=fx ? vec3(1.,.315,.015) : vec3(.90,.97,1.);
+                rgb=mix(edge,body,.32+.68*face);
+                rgb=mix(rgb,edge,1.-smoothstep(.10,.24,side));
+                rgb=mix(rgb,fx ? vec3(1.,.83,.35) : vec3(1.),1.-smoothstep(-.84,-.72,p.y));
+                rgb*=1.-.8*smoothstep(.72,.98,p.y);
+                a*=smoothstep(.10,.19,side+1.-abs(p.y));
             } else if (material == 14u) { // Long note with fluted rails
                 float x = abs(p.x);
                 float ridge = 1.-smoothstep(.02,.105,abs(x-.78));
@@ -323,7 +313,8 @@ void Renderer::init(XrInstance instance, XrSystemId system, AAssetManager* asset
                     rgb += vec3(.78,.91,1.)*(.035*light+.084*top);
                 }
             } else {
-                if (atlas.x >= 0.0) a *= texture(glyphs,atlas).r;
+                if (material == 27u) rgb=texture(jackets,atlas).rgb;
+                else if (atlas.x >= 0.0) a *= texture(glyphs,atlas).r;
                 if (material == 11u) {
                     // Use the glyph's own height in its 96px cell. The
                     // spectrum stays registered in both eyes and on the monitor.
@@ -380,6 +371,15 @@ void Renderer::init(XrInstance instance, XrSystemId system, AAssetManager* asset
     glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR);
     glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
     AAsset_close(font);
+    glUniform1i(glGetUniformLocation(program,"jackets"),1);
+    glGenTextures(1,&jacketTexture);
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D,jacketTexture);
+    constexpr int size=Scene::Columns*Scene::Tile;
+    glTexStorage2D(GL_TEXTURE_2D,1,GL_SRGB8_ALPHA8,size,size);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+    glActiveTexture(GL_TEXTURE0);
     if (glGetError() != GL_NO_ERROR) throw std::runtime_error("Font texture upload");
     glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,sizeof(Vertex),nullptr);
     glVertexAttribPointer(1,4,GL_UNSIGNED_BYTE,GL_TRUE,sizeof(Vertex),(void*)offsetof(Vertex,r));
@@ -433,6 +433,8 @@ void Renderer::render(const Game& game, const XrPosef& origin, const XrView* vie
         // Rebind our draw state after the runtime acquires each eye image.
         glUseProgram(program);
         glBindVertexArray(vao);
+        glActiveTexture(GL_TEXTURE1);
+        glBindTexture(GL_TEXTURE_2D,jacketTexture);
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D,texture);
         glEnable(GL_BLEND);
@@ -463,6 +465,22 @@ void Renderer::render(const Game& game, const XrPosef& origin, const XrView* vie
         layers[i].fov = view.fov;
         layers[i].subImage = {eye.chain,{{0,0},{eye.width,eye.height}},0};
     }
+}
+
+void Renderer::putJacket(const std::string& id,const std::string& rgba)
+{
+    constexpr int side=Scene::Tile;
+    const int slot=int(nextSlot++%slots.size());
+    scene.jackets.erase(slots[slot]);
+    slots[slot]=id;
+    const bool valid=rgba.size()==side*side*4;
+    scene.jackets[id]=valid ? slot : -1;
+    if (!valid) return;
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D,jacketTexture);
+    glTexSubImage2D(GL_TEXTURE_2D,0,slot%Scene::Columns*side,slot/Scene::Columns*side,
+                    side,side,GL_RGBA,GL_UNSIGNED_BYTE,rgba.data());
+    glActiveTexture(GL_TEXTURE0);
 }
 
 Renderer::~Renderer()

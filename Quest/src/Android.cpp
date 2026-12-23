@@ -3,6 +3,7 @@
 #include <android/asset_manager.h>
 #include <android/log.h>
 #include <android/input.h>
+#include <android/keycodes.h>
 #include <android_native_app_glue.h>
 #include <cmath>
 #include <cstdio>
@@ -99,7 +100,9 @@ struct HandTracking
         {
             auto& finger = input.fingers[h][i];
             finger.tip = position(tips[i]);
-            finger.inferred = !tracked(tips[i]);
+            // Some runtimes infer the pad beyond the tracked distal bone.
+            // Accept that short extension only while the end joint is tracked.
+            finger.inferred = !tracked(tips[i]) && !tracked(tips[i]-1);
             // OpenXR orders each chain from the wrist towards its tip.
             finger.distal = position(tips[i]-1);
             finger.bend = position(tips[i]-2);
@@ -279,7 +282,10 @@ class App
 
     JNIEnv* env;
     ANativeActivity* activity;
-    jmethodID request, poll, pollRadar;
+    jmethodID request, poll, pollRadar, pollJacket, pollPreview;
+    std::string jacketId,previewId,activeLoad;
+    bool previewPending=false,cancelledLoad=false;
+    float dwell=0;
     std::future<SkillRadar> analyzing;
     std::string radarId;
     using Loaded = std::pair<Chart,std::vector<float>>;
@@ -385,23 +391,83 @@ class App
         }
     }
 
+    void updateMedia(float dt)
+    {
+        const auto& b=game.browser;
+        const bool browsing=game.page==Page::Browser && !b.choosingFolder && !b.matches.empty();
+        const std::string id=browsing ? b.matches[b.index].id : game.page==Page::Ready ? game.chart.id : "";
+        if (previewId!=id)
+        {
+            audio.stopPreview();
+            if (previewPending) sendSongRequest("preview","");
+            previewId=id;
+            previewPending=false;
+            dwell=0;
+        }
+        if (!id.empty() && dwell>=0)
+        {
+            dwell+=dt;
+            if (dwell>=.15f || !game.loadingId.empty() || b.pinned || game.page==Page::Ready)
+            {
+                sendSongRequest("preview",id);
+                previewPending=true;
+                dwell=-1;
+            }
+        }
+        if (previewPending)
+            if (auto bytes=pollBytes(pollPreview))
+            {
+                previewPending=false;
+                audio.preview(*bytes);
+            }
+
+        // One tile in flight. Always prioritize the current selection over
+        // neighboring rows, and attach late results to their original ID.
+        if (!jacketId.empty())
+        {
+            auto bytes=pollBytes(pollJacket);
+            if (!bytes) return;
+            renderer->putJacket(jacketId,*bytes);
+            jacketId.clear();
+        }
+        auto need=[&](const std::string& key) {
+            if (key.size()==64 && !renderer->knownJacket(key)) jacketId=key;
+        };
+        need(id);
+        if (browsing)
+            for (int row=b.top;jacketId.empty() && row<b.top+SongBrowser::Rows && row<int(b.matches.size());++row)
+                need(b.matches[row].id);
+        if (!jacketId.empty()) sendSongRequest("jacket",jacketId);
+    }
+
     void updateSongs()
     {
-        if (!game.waiting) return;
+        if (!game.waiting && game.loadingId.empty() && activeLoad.empty()) return;
         try
         {
+            // Drain the previous request before reusing selected.pcm. A new
+            // choice can replace the queued request at any point meanwhile.
+            if (!activeLoad.empty() && activeLoad!=game.loadingId && !cancelledLoad)
+            {
+                cancelledLoad=true;
+                sendSongRequest("cancelLoad","");
+            }
             if (loading.valid())
             {
                 if (loading.wait_for(std::chrono::seconds(0))!=std::future_status::ready) return;
                 auto result=loading.get();
+                activeLoad.clear();
+                if (cancelledLoad) return;
                 audio.replaceTrack(std::move(result.second));
                 game.chooseChart(std::move(result.first));
                 return;
             }
-            if (!game.songRequest.empty())
+            if (activeLoad.empty() && !game.songRequest.empty())
             {
                 auto op=std::exchange(game.songRequest,{});
                 const auto& arg=game.songArgument;
+                cancelledLoad=false;
+                if (op=="load") activeLoad=arg;
                 if (op=="load" && (arg=="Switchyard" || arg=="Undertow"))
                 {
                     loading=std::async(std::launch::async,[assets=activity->assetManager,id=arg]{
@@ -422,32 +488,42 @@ class App
             }
             if (response.wait_for(std::chrono::seconds(0))!=std::future_status::ready) return;
             auto reply=response.get();
-            if (!reply.error.empty()) game.songError(reply.error);
+            if (cancelledLoad) { activeLoad.clear(); return; }
+            if (!reply.error.empty()) { activeLoad.clear(); game.songError(reply.error); }
             else if (!reply.loaded.empty())
             {
+                if (reply.loaded!=activeLoad) throw std::runtime_error("Unexpected chart");
                 const auto path=reply.cache+"/selected.";
                 const auto& id=reply.loaded;
                 loading=std::async(std::launch::async,[id,path] {
                     auto read=[](const std::string& file) {
-                        std::ifstream input(file,std::ios::binary);
-                        if (!input) throw std::runtime_error("Audio cache unavailable");
+                        std::ifstream input(file,std::ios::binary|std::ios::ate);
+                        const auto size=input.tellg();
+                        if (size<=0 || size>600*SampleRate*2) throw std::runtime_error("Invalid cache size");
+                        std::string data(size_t(size),'\0');
+                        input.seekg(0);
+                        if (!input.read(data.data(),data.size())) throw std::runtime_error("Incomplete audio cache");
                         std::remove(file.c_str());
-                        return std::string(std::istreambuf_iterator<char>(input),{});
+                        return data;
                     };
                     return prepareSong(id,read(path+"ksh"),read(path+"pcm"));
                 });
             }
-            else game.scanComplete(std::move(reply.songs),reply.skipped);
+            else { renderer->clearJackets(); game.scanComplete(std::move(reply.songs),reply.skipped); }
         }
         catch (const std::exception&)
         {
             if (env->ExceptionCheck()) env->ExceptionClear();
-            game.songError("Could not load song. Check chart and audio.");
+            activeLoad.clear();
+            if (!cancelledLoad) game.songError("Could not load song. Check chart and audio.");
         }
     }
 
     void pause()
     {
+        audio.stopPreview();
+        previewPending=false;
+        previewId.clear();
         audio.pause();
         game.suspend();
     }
@@ -564,6 +640,7 @@ class App
         }
         updateSongs();
         updateRadar();
+        updateMedia(next.frameSeconds);
         if (game.page == Page::Practice)
         {
             if (page != game.page || seek != game.practiceStart || rate != game.practiceRate ||
@@ -594,7 +671,7 @@ class App
         }
         LOG("Page %d -> %d, song %.3f, combo %d",int(page),int(game.page),game.time,game.score.combo);
         if (game.usesAudio()) audio.play(game,game.page == Page::Metronome || run != game.runId);
-        if (game.page == Page::Results || page == Page::Controller || page == Page::Cabinet ||
+        if (game.page == Page::Results || page == Page::Playing || page == Page::Controller || page == Page::Cabinet ||
             page == Page::Settings || page == Page::Ready || page == Page::Paused || page == Page::Speed) save();
         if (game.page == Page::Quit) exit = true;
     }
@@ -649,9 +726,11 @@ public:
         auto cls=env->GetObjectClass(activity->clazz);
         request=env->GetMethodID(cls,"requestSongs","(Ljava/lang/String;Ljava/lang/String;)V");
         poll=env->GetMethodID(cls,"pollSongs","()[B");
+        pollJacket=env->GetMethodID(cls,"pollJacket","()[B");
+        pollPreview=env->GetMethodID(cls,"pollPreview","()[B");
         pollRadar=env->GetMethodID(cls,"pollRadar","()[B");
         env->DeleteLocalRef(cls);
-        if (!request || !poll || !pollRadar) throw std::runtime_error("Missing song service");
+        if (!request || !poll || !pollRadar || !pollJacket || !pollPreview) throw std::runtime_error("Missing song service");
         game.included={{"Switchyard","USP VR",10,174,0,0,0,"Switchyard",{}},
                        {"Undertow","USP VR",7,96,0,0,0,"Undertow",{}}};
         for (const auto& song:game.included)
@@ -721,16 +800,28 @@ public:
             auto& pad = static_cast<App*>(app->userData)->game.gamepad;
             if (!pad.learning() && !pad.active()) return 0;
             const int source = AInputEvent_getSource(event);
-            if ((source & AINPUT_SOURCE_GAMEPAD) != AINPUT_SOURCE_GAMEPAD &&
-                (source & AINPUT_SOURCE_JOYSTICK) != AINPUT_SOURCE_JOYSTICK) return 0;
+            const bool controller = (source & AINPUT_SOURCE_GAMEPAD) == AINPUT_SOURCE_GAMEPAD ||
+                                    (source & AINPUT_SOURCE_JOYSTICK) == AINPUT_SOURCE_JOYSTICK;
             const int id = AInputEvent_getDeviceId(event);
             if (AInputEvent_getType(event) == AINPUT_EVENT_TYPE_KEY)
             {
                 const int action = AKeyEvent_getAction(event);
                 if (action != AKEY_EVENT_ACTION_DOWN && action != AKEY_EVENT_ACTION_UP) return 0;
-                return pad.key(id,AKeyEvent_getKeyCode(event),action == AKEY_EVENT_ACTION_DOWN);
+                const int code = AKeyEvent_getKeyCode(event);
+                if (!controller)
+                {
+                    // A composite HID can label its buttons as a keyboard.
+                    // Accept only physical controller keys while binding or bound.
+                    if (id <= 0 || (source & AINPUT_SOURCE_KEYBOARD) != AINPUT_SOURCE_KEYBOARD) return 0;
+                    const bool button = (code >= AKEYCODE_BUTTON_A && code <= AKEYCODE_BUTTON_MODE) ||
+                                        (code >= AKEYCODE_BUTTON_1 && code <= AKEYCODE_BUTTON_16);
+                    if (!button && code != AKEYCODE_D && code != AKEYCODE_F && code != AKEYCODE_J &&
+                        code != AKEYCODE_K && code != AKEYCODE_C && code != AKEYCODE_M && code != AKEYCODE_ENTER) return 0;
+                }
+                if (code == AKEYCODE_UNKNOWN || AKeyEvent_getRepeatCount(event)>0) return 0;
+                return pad.key(id,code,action == AKEY_EVENT_ACTION_DOWN,!controller);
             }
-            if (AInputEvent_getType(event) != AINPUT_EVENT_TYPE_MOTION ||
+            if (!controller || AInputEvent_getType(event) != AINPUT_EVENT_TYPE_MOTION ||
                 AMotionEvent_getAction(event) != AMOTION_EVENT_ACTION_MOVE) return 0;
             Gamepad::Axes axes{};
             const auto history = AMotionEvent_getHistorySize(event);

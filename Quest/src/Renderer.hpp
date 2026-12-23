@@ -27,6 +27,9 @@ public:
     void createEyes(XrInstance instance, XrSystemId system, XrSession session);
     void render(const Game& game, const XrPosef& origin, const XrView* views,
                 XrCompositionLayerProjectionView* layers);
+    bool knownJacket(const std::string& id) const { return scene.jackets.count(id); }
+    void putJacket(const std::string& id,const std::string& rgba);
+    void clearJackets() { scene.jackets.clear(); }
     ~Renderer();
 
 private:
@@ -38,6 +41,9 @@ private:
     };
     Eye eyes[2];
     Scene scene;
+    GLuint jacketTexture=0;
+    std::array<std::string,Scene::Columns*Scene::Columns> slots;
+    size_t nextSlot=0;
     EGLSurface surface = EGL_NO_SURFACE;
     GLuint program = 0, buffer = 0, fbo = 0, texture = 0, vao = 0;
     GLint orientation, translation, tangents, shimmer, eyePosition;

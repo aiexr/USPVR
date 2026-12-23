@@ -69,7 +69,7 @@ void Scene::gloves(const Game& game, Point head)
     // Fifteen finger segments, a palm and a cuff per hand.
     std::array<Link,34> links;
     int count = 0;
-    const bool deck = game.page==Page::Playing && !game.padButtons();
+    const bool deck = (game.page==Page::Playing || game.page==Page::Cabinet) && game.settings.fingerPresses;
     for (int h=0; h<2; ++h)
     {
         if (!input.optical[h]) continue;
@@ -102,11 +102,11 @@ void Scene::gloves(const Game& game, Point head)
             const float r = i==0 ? .0105f : i==4 ? .0075f : .009f;
             const bool pressed = deck && finger.key>=0;
             auto tip = *finger.tip;
-            if (deck && std::abs(tip.x)<.297f && tip.z>ArcadeDeck::Back && tip.z<ArcadeDeck::Front)
+            if (deck && std::abs(tip.x)<.297f && tip.z>ArcadeDeck::Back+game.settings.deckOffset() && tip.z<ArcadeDeck::Front+game.settings.deckOffset())
             {
-                const float floor = ArcadeDeck::Top - (pressed ? ArcadeDeck::Stroke : .015f);
+                const float floor = ArcadeDeck::Top+game.settings.elevation() - (pressed ? ArcadeDeck::Stroke : .015f);
                 tip.y = std::max(tip.y,floor+r);
-                if (tip.y<ArcadeDeck::Top+.12f)
+                if (tip.y<floor+.12f)
                 {
                     auto shadow = [&](float x,float z) -> Point { return {tip.x+x,floor,tip.z+z}; };
                     quad(shadow(-.021f,-.021f),shadow(.021f,-.021f),shadow(.021f,.021f),shadow(-.021f,.021f),
@@ -129,5 +129,42 @@ void Scene::gloves(const Game& game, Point head)
     }
     std::sort(links.begin(),links.begin()+count,[](const Link& a,const Link& b){return a.distance>b.distance;});
     for (int i=0; i<count; ++i) drawLink(vertices,links[i],head);
+}
+
+void Scene::controllers(const Game& game,Point head)
+{
+    const auto& in=game.input;
+    for (int h=0; h<2; ++h)
+    {
+        if (!in.tracked[h] || !in.positioned[h] || in.optical[h]) continue;
+        auto local=[&](Point p) { return in.hands[h]+rotate(in.grips[h],p); };
+        const Point across=rotate(in.grips[h],{1,0,0});
+        if (h && in.pointing && in.aimPositioned[h] && !game.gamepad.learning() &&
+            game.page!=Page::Metronome && (game.page!=Page::Paused || game.handReady(1)))
+        {
+            const auto layout=game.menuLayout();
+            const Point end={in.cursor.x*layout.scale(),in.cursor.y*layout.scale(),layout.z()};
+            const Point start=local({0,.034f,-.034f});
+            Point side=unit(cross(end-start,head-start));
+            if (dot(side,side)<.5f) side=across;
+            for (float sign : {-1.f,1.f})
+                fadeQuad(start,end,end+side*(sign*.010f),start+side*(sign*.004f),palette::cyan,148,0);
+            const auto w=side*.0013f;
+            quad(start-w,start+w,end+w,end-w,palette::ice,228);
+        }
+        auto part=[&](Point a,Point b,float width,float depth,unsigned color) {
+            drawLink(vertices,{local(a),local(b),across,width,depth,.9f,color,0},head);
+        };
+        const unsigned accent=h ? palette::pink : palette::cyan;
+        const float sign=h ? 1.f : -1.f;
+        part({0,-.066f,.030f},{0,.021f,-.006f},.021f,.022f,0xd5dfe4);
+        part({0,.002f,-.029f},{0,.028f,-.026f},.015f,.009f,0x25353b);
+        part({0,.019f,-.005f},{0,.031f,-.009f},.041f,.033f,0xe2eaee);
+        part({0,.036f,-.009f},{0,.043f,-.006f},.038f,.027f,0x132428);
+        part({-.014f*sign,.057f,-.013f},{-.014f*sign,.066f,-.010f},.011f,.009f,0x3e5158);
+        for (float i : {-1.f,1.f})
+            part({(.014f-i*.004f)*sign,.059f,-.008f+i*.010f},
+                 {(.014f-i*.004f)*sign,.063f,-.006f+i*.010f},.006f,.005f,accent);
+    }
 }
 }

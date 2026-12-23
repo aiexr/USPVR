@@ -16,6 +16,8 @@ public:
     void pause();
     void close();
     bool ensureOutput();
+    void preview(const std::string& pcm);
+    void stopPreview() { sampling=false; }
     void replaceTrack(std::vector<float> track);
     void cue(MenuCue sound) { pending = sound; }
     std::optional<float> seconds();
@@ -25,6 +27,9 @@ private:
     MenuSounds sounds;
     std::atomic<MenuCue> pending{MenuCue::None};
     std::vector<float> music, selected;
+    std::vector<int16_t> snippet;
+    std::atomic<bool> sampling{false};
+    size_t sampleCursor=0;
     std::atomic<bool> useSelected{false}, reading{false};
     AAudioStream* stream = nullptr;
     std::atomic<bool> disconnected{false};

@@ -2,6 +2,7 @@
 #include "Game.hpp"
 #include <algorithm>
 #include <ctime>
+#include <cstring>
 #include <android/log.h>
 #include <thread>
 #include <stdexcept>
@@ -73,7 +74,19 @@ aaudio_data_callback_result_t Audio::fill(AAudioStream*, void* context, void* da
     auto before = audio.transport.load();
     auto next = before;
     if (next.source == Transport::Silent)
+    {
         audio.sounds.render(out,frames,audio.pending.exchange(MenuCue::None));
+        if (audio.sampling)
+            for (int i=0;i<frames;++i)
+            {
+                const size_t n=audio.sampleCursor;
+                const float gain=std::min({1.f,n/1440.f,(audio.snippet.size()-n)/9600.f});
+                const float sample=audio.snippet[n]*(.42f/32768)*gain;
+                out[i*2]+=sample;
+                out[i*2+1]+=sample;
+                if (++audio.sampleCursor==audio.snippet.size()) audio.sampleCursor=0;
+            }
+    }
     else
     {
         if (next.source == Transport::Metronome)
@@ -98,8 +111,20 @@ aaudio_data_callback_result_t Audio::fill(AAudioStream*, void* context, void* da
     return AAUDIO_CALLBACK_RESULT_CONTINUE;
 }
 
+void Audio::preview(const std::string& pcm)
+{
+    stopPreview();
+    if (pcm.size()<2 || pcm.size()%2) return;
+    while (reading.load()) std::this_thread::yield();
+    snippet.resize(pcm.size()/2);
+    std::memcpy(snippet.data(),pcm.data(),pcm.size());
+    sampleCursor=0;
+    sampling=true;
+}
+
 void Audio::play(const Game& game, bool restart)
 {
+    stopPreview();
     auto next = transport.load();
     useSelected = !game.tutorial && game.chart.id!=bundledChartId;
     const bool preview = game.page == Page::Practice;

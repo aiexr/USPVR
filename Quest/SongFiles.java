@@ -13,11 +13,17 @@ import java.util.zip.*;
 // are ever resolved outside the new staging directory.
 final class SongFiles {
     static final int MB = 1 << 20;
-    static final int MAX_CHART = 2*MB, MAX_AUDIO = 96*MB;
+    static final int MAX_CHART = 2*MB, MAX_AUDIO = 96*MB, MAX_IMAGE = 8*MB;
     static final int MAX_SECONDS = 600;
 
     static boolean audio(String name) {
         return name.toLowerCase(Locale.ROOT).matches(".*\\.(ogg|wav|mp3|flac|m4a|opus|aac)");
+    }
+    static boolean image(String name) {
+        return name.toLowerCase(Locale.ROOT).matches(".*\\.(png|jpe?g|webp|bmp)");
+    }
+    static int limit(String name) {
+        return chart(name) ? MAX_CHART : audio(name) ? MAX_AUDIO : image(name) ? MAX_IMAGE : 0;
     }
     static boolean chart(String name) {
         return name.toLowerCase(Locale.ROOT).endsWith(".ksh");
@@ -57,8 +63,8 @@ final class SongFiles {
             for (ZipEntry e; (e=zip.getNextEntry())!=null;) {
                 if (++entries>512) throw new IOException("Too many files");
                 String name=e.getName();
-                if (!e.isDirectory() && (chart(name)||audio(name)) && !name.startsWith("__MACOSX/"))
-                    save(stage,name,zip,Math.min(remaining,chart(name) ? MAX_CHART : MAX_AUDIO));
+                if (!e.isDirectory() && limit(name)>0 && !name.startsWith("__MACOSX/"))
+                    save(stage,name,zip,Math.min(remaining,limit(name)));
                 else copy(zip,DISCARD,remaining);
                 zip.closeEntry();
                 if (e.getSize()<0 || e.getSize()>remaining) throw new IOException("Archive too large");
@@ -99,15 +105,15 @@ final class SongFiles {
     // A chart can share audio with a sibling difficulty. Resolve Windows-style
     // paths relative to the chart, never relative to the process or outside the
     // library. ZIP extraction still uses the stricter path() rules above.
-    private static File resolveAudio(File root,File chart,String name) throws IOException {
+    private static File resolveFile(File root,File chart,String name,int limit) throws IOException {
         name=name.replace('\\','/');
-        if (name.startsWith("/") || name.indexOf(':')>=0 || name.indexOf(0)>=0 || !audio(name))
-            throw new IOException("Invalid audio path");
+        if (name.startsWith("/") || name.indexOf(':')>=0 || name.indexOf(0)>=0)
+            throw new IOException("Invalid media path");
         File target=chart.getParentFile();
         for (String part:name.split("/")) {
             if (part.isEmpty() || part.equals(".")) continue;
             if (part.equals("..")) {
-                if (target.equals(root)) throw new IOException("Audio outside library");
+                if (target.equals(root)) throw new IOException("Media outside library");
                 target=target.getParentFile();
                 continue;
             }
@@ -119,25 +125,32 @@ final class SongFiles {
                 File match=null;
                 if (siblings!=null) for (File other:siblings) {
                     if (!Normalizer.normalize(other.getName(),Normalizer.Form.NFC).equalsIgnoreCase(key)) continue;
-                    if (match!=null) throw new IOException("Ambiguous audio path");
+                    if (match!=null) throw new IOException("Ambiguous media path");
                     match=other;
                 }
-                if (match==null) throw new IOException("Missing audio");
+                if (match==null) throw new IOException("Missing media");
                 next=match;
             }
-            if (Files.isSymbolicLink(next.toPath()) || !next.exists()) throw new IOException("Missing audio");
+            if (Files.isSymbolicLink(next.toPath()) || !next.exists()) throw new IOException("Missing media");
             target=next;
         }
         target=target.getCanonicalFile();
         if (!target.toPath().startsWith(root.toPath()) || !target.isFile() ||
-            target.length()>MAX_AUDIO || target.length()==0) throw new IOException("Invalid audio");
+            target.length()>limit || target.length()==0) throw new IOException("Invalid media");
         return target;
     }
 
     // Cache chart metadata only. Each walk still discovers additions and removals
     // and resolves the audio again. Loading rechecks the exact chart content.
     private static final class Header {
-        final String id,title,artist,track,difficulty;
+        final String id,title,artist,track,difficulty,jacket;
+        final int offsetMs,lengthMs;
+        private static int milliseconds(String text,int fallback,int max) {
+            try {
+                int value=Integer.parseInt(text);
+                return value>0 && value<=max ? value : fallback;
+            } catch (NumberFormatException invalid) { return fallback; }
+        }
         String aliases;
         String hints="";
         final int bpm,level;
@@ -167,11 +180,15 @@ final class SongFiles {
             float tempo=Float.parseFloat(header.getOrDefault("t","").split("-",-1)[0]);
             if (!(tempo>=1 && tempo<=10000) || level<0 || level>99) throw new IOException("Invalid chart header");
             bpm=Math.round(tempo);
+            jacket=header.getOrDefault("jacket","");
+            offsetMs=milliseconds(header.get("po"),0,MAX_SECONDS*1000);
+            lengthMs=milliseconds(header.get("pl"),10000,20000);
             track=header.getOrDefault("m","").split(";",-1)[0].trim();
         }
         Header(DataInputStream in) throws IOException {
             modified=in.readLong(); size=in.readLong();
             id=in.readUTF(); title=in.readUTF(); artist=in.readUTF(); track=in.readUTF(); difficulty=in.readUTF();
+            jacket=in.readUTF(); offsetMs=in.readInt(); lengthMs=in.readInt();
             bpm=in.readInt(); level=in.readInt();
             if (in.readBoolean()) aliases=in.readUTF();
             else hints=in.readUTF();
@@ -179,6 +196,7 @@ final class SongFiles {
         void write(DataOutputStream out) throws IOException {
             out.writeLong(modified); out.writeLong(size);
             out.writeUTF(id); out.writeUTF(title); out.writeUTF(artist); out.writeUTF(track); out.writeUTF(difficulty);
+            out.writeUTF(jacket); out.writeInt(offsetMs); out.writeInt(lengthMs);
             out.writeInt(bpm); out.writeInt(level);
             out.writeBoolean(aliases!=null);
             out.writeUTF(aliases!=null ? aliases : hints);
@@ -186,18 +204,26 @@ final class SongFiles {
     }
 
     static final class Entry {
-        final File file,music;
+        final File file,music,root;
         final String id,title,artist,difficulty;
         String folder;
         final int bpm,level;
         private final Header header;
         Entry(File root,File file,Header cached) throws IOException {
             this.file=file;
+            this.root=root;
             header=cached!=null && cached.modified>0 && cached.modified==file.lastModified() && cached.size==file.length()
                 ? cached : new Header(file);
             id=header.id; title=header.title; artist=header.artist; difficulty=header.difficulty;
             bpm=header.bpm; level=header.level;
-            music=resolveAudio(root,file,header.track);
+            if (!audio(header.track)) throw new IOException("Invalid audio path");
+            music=resolveFile(root,file,header.track,MAX_AUDIO);
+        }
+        int offsetMs() { return header.offsetMs; }
+        int lengthMs() { return header.lengthMs; }
+        File jacket() throws IOException {
+            if (!image(header.jacket)) return null;
+            return resolveFile(root,file,header.jacket,MAX_IMAGE);
         }
         void assignFolder(File root,boolean shared) {
             // Hide import hashes and copied roots. A directory containing

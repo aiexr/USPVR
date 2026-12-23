@@ -1540,7 +1540,7 @@ void Scoring::m_UpdateLasers(float deltaTime)
 			// Reset laser usage timer
 			timeSinceLaserUsed[(*it)->index] = 0.0f;
 
-			if ((*it)->time <= mapTime)
+			if ((*it)->index == i && (*it)->time <= mapTime)
 			{
 				auto current = m_currentLaserSegments[(*it)->index];
 				auto& currentTicks = m_ticks[6 + (*it)->index];
@@ -1555,6 +1555,14 @@ void Scoring::m_UpdateLasers(float deltaTime)
 							continue;
 						}
 					}
+				}
+				// A second root can enter the lookahead queue while the
+				// previous chain still owns this encoder. Start from the
+				// charted edge even when the frame skipped the entire gap.
+				if (!absoluteLasers && m_IsRoot(*it))
+				{
+					laserPositions[i] = (*it)->points[0];
+					m_autoLaserTime[i] = 0;
 				}
 				// Replace the currently active segment
 				m_currentLaserSegments[(*it)->index] = *it;
@@ -1593,6 +1601,8 @@ void Scoring::m_UpdateLasers(float deltaTime)
 						if (o->index == i)
 						{
 							laserTargetPositions[i] = o->points[0];
+							if (!absoluteLasers && m_IsRoot(o))
+								laserPositions[i] = o->points[0];
 							lasersAreExtend[i] = o->flags & LaserObjectState::flag_Extended;
 							break;
 						}

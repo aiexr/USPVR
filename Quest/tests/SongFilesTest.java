@@ -31,7 +31,7 @@ public final class SongFilesTest {
         check(charts.mkdirs() && audio.getParentFile().mkdirs());
         Files.write(audio.toPath(),new byte[]{1});
         String source="title=夜空のかけら\r\nartist=星野ミナ\r\nt=160.5\r\nm=..\\audio\\.\\音楽.ogg;fx.ogg\r\n"+
-                      "title_translit=Night Sky\r\nlevel=12\r\ndifficulty=extended\r\n--\r\n1000|00|--\r\n--\r\n";
+                      "jacket=..\\JACKET.PNG\r\npo=43000\r\npl=9000\r\ntitle_translit=Night Sky\r\nlevel=12\r\ndifficulty=extended\r\n--\r\n1000|00|--\r\n--\r\n";
         File hard=new File(charts,"exh.KSH");
         Files.write(hard.toPath(),source.getBytes("windows-31j"));
         File easy=new File(charts,"nov.ksh");
@@ -50,6 +50,7 @@ public final class SongFilesTest {
         SongFiles.Entry entry=songs.get(SongFiles.digest(Files.readAllBytes(hard.toPath())));
         check(entry.level==12 && entry.difficulty.equals("extended") && entry.source().equals(source));
         for (SongFiles.Entry e:songs.values()) {
+            check(e.jacket().equals(new File(pack,"jacket.png")) && e.offsetMs()==43000 && e.lengthMs()==9000);
             check(e.music.equals(audio) && e.bpm==161);
             check(SongFiles.displayTitle(e.title,e.id).equals("夜空のかけら") && e.artist.equals("星野ミナ"));
         }
@@ -73,6 +74,7 @@ public final class SongFilesTest {
         songs.clear();
         check(new SongFiles.Index(cache).scan(root,songs)==5 && songs.size()==2);
         for (SongFiles.Entry e:songs.values()) {
+            check(e.jacket().equals(new File(pack,"jacket.png")) && e.offsetMs()==43000 && e.lengthMs()==9000);
             check(e.title.equals("夜空のかけら") && e.artist.equals("星野ミナ"));
             check(e.aliases(new Romaji(()->{throw new AssertionError();})).contains("yozora"));
         }
@@ -103,12 +105,13 @@ public final class SongFilesTest {
     public static void main(String[] args) throws Exception {
         File root=Files.createTempDirectory("song-test").toFile().getCanonicalFile();
         try {
-            SongFiles.extract(root,archive("pack/easy.ksh","pack/extra.KSH","pack/audio.ogg","ignored.exe","broken.ksh"));
+            SongFiles.extract(root,archive("pack/easy.ksh","pack/extra.KSH","pack/audio.ogg","pack/cover.JPG","ignored.exe","broken.ksh"));
             Map<String,SongFiles.Entry> songs=new HashMap<>();
             check(new SongFiles.Index().scan(root,songs)==1 && songs.size()==1);
             SongFiles.Entry entry=songs.values().iterator().next();
             check(entry.folder.equals("Imports"));
             check(entry.title.equals("Short") && entry.bpm==174 && entry.level==9 && entry.source().startsWith("title="));
+            check(new File(root,"pack/cover.JPG").exists());
             check(!new File(root,"ignored.exe").exists());
             copiedLibrary(root);
             largeLibrary(root);

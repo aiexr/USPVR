@@ -561,25 +561,25 @@ static void speedMenu(const Chart& chart)
     scene.advance.fill(36);
     require(drawText(scene,game).find("SetforthischartSetforallcharts") != std::string::npos,"both speed scopes visible");
     aim(game,0,0.72f);
-    require(game.previewSpeed==110 && game.noteSpeed()==100 && game.ahead()<1.65f &&
+    require(game.previewSpeed==410 && game.noteSpeed()==400 && game.ahead()<1.65f &&
             game.time==1.75f && game.score.miss==0,"speed preview leaves gameplay frozen");
     aim(game,1);
     require(game.page==Page::Paused,"save returns to pause");
     step(game);
-    require(game.page==Page::Playing && game.customSpeed() && game.noteSpeed()==110 &&
-            game.settings.speed==100,"save only this chart");
+    require(game.page==Page::Playing && game.customSpeed() && game.noteSpeed()==410 &&
+            game.settings.speed==400,"save only this chart");
     std::stringstream prefs;
     game.saveSettings(prefs);
     Game loaded(chart);
     loaded.loadSettings(prefs);
-    require(loaded.noteSpeed()==110 && loaded.customSpeed(),"chart override saved");
+    require(loaded.noteSpeed()==410 && loaded.customSpeed(),"chart override saved");
     loaded.chart.id = "another";
-    require(!loaded.customSpeed() && loaded.noteSpeed()==100,"different chart inherits default");
+    require(!loaded.customSpeed() && loaded.noteSpeed()==400,"different chart inherits default");
     game.update(press,1.77f);
     aim(game,3);
     aim(game,0,0.72f);
     step(game,0,true);
-    require(game.page==Page::Paused && game.noteSpeed()==110,"cancel discards preview");
+    require(game.page==Page::Paused && game.noteSpeed()==410,"cancel discards preview");
     step(game);
     game.update(rest(),1.8f);
     game.update(press,1.81f);
@@ -587,7 +587,7 @@ static void speedMenu(const Chart& chart)
     aim(game,0,0.72f);
     aim(game,2);
     step(game);
-    require(!game.customSpeed() && game.noteSpeed()==120 && game.settings.speed==120,"set for all charts");
+    require(!game.customSpeed() && game.noteSpeed()==420 && game.settings.speed==420,"set for all charts");
     auto hit = rest();
     hit.down[0] = true;
     game.update(hit,2.f);
@@ -689,7 +689,8 @@ static void localScores(const Chart& chart)
     auto in = rest();
     in.down[0] = true;
     game.update(in,1.f);
-    require(game.hits[0].rating == Rating::None,"idle press has no impact effect");
+    require(game.hits[0].rating == Rating::None && game.keyTravel[0]==1,
+            "idle press lights its lane without a hit judgment");
     game.update(rest(),1.8f);
     game.update(in,1.98f);
     require(game.hits[0].rating == Rating::Super && game.hits[0].noteTime == 2.f &&
@@ -703,7 +704,7 @@ static void localScores(const Chart& chart)
     Game loaded(chart);
     loaded.loadScores(store);
     require(loaded.scores.size() == 1 && loaded.settings.best == game.score.points &&
-            loaded.scores[0].result.chipSuper() == 1 && loaded.scores[0].speed == 110 && loaded.scores[0].previousBest == 12000 && loaded.scores[0].result.miss == game.score.miss,"restore local scores and judgments");
+            loaded.scores[0].result.chipSuper() == 1 && loaded.scores[0].speed == 410 && loaded.scores[0].previousBest == 12000 && loaded.scores[0].result.miss == game.score.miss,"restore local scores and judgments");
     const auto& saved=loaded.scores[0].result.split;
     require(saved.longError>0 && saved.laserError>0 &&
             saved.longError==game.score.split.longError && saved.laserError==game.score.split.laserError,
@@ -857,7 +858,7 @@ static void centerTests(const Chart& chart, int hz)
     require(game.centered && notice(),"fresh left click works while right stick stays down");
     in.center = 0;
     game.update(in,0);
-    require(game.selected == 0 && game.settings.speed == 100 && game.settings.mode == Mode::Arc &&
+    require(game.selected == 0 && game.settings.speed == 400 && game.settings.mode == Mode::Arc &&
             game.menuLayout().distanceCm == 195 && game.menuLayout().scalePercent == 90,
             "click deflection and ray motion cannot change the selected row, speed, mode or layout");
     in.horizontal = 0;
@@ -2093,6 +2094,21 @@ static void opticalDeckTests(const Chart& chart)
     game.update(hands,2.08f);
     require(game.page == Page::Paused,"amber key pauses");
 
+    Game shifted(chart);
+    shifted.settings.deckCm=25;
+    shifted.settings.deckHeightCm=8;
+    startFull(shifted,Mode::Dial);
+    index=at(0,.03f);
+    index->z+=shifted.settings.deckOffset();
+    index->y+=shifted.settings.elevation();
+    shifted.update(hands,1.98f);
+    index->y=ArcadeDeck::Top+shifted.settings.elevation()+.009f;
+    shifted.update(hands,2);
+    require(shifted.buttons[0],"contact at the visible fingertip on a closer deck");
+    shifted.settings.fingerPresses=false;
+    shifted.update(hands,2.01f);
+    require(!shifted.buttons[0],"disabled fingers leave no held button");
+
     Input raised = rest(), chord = rest();
     raised.optical = chord.optical = {true,true};
     for (int lane=0; lane<6; ++lane)
@@ -2173,8 +2189,15 @@ static void cabinetTests(const Chart& chart)
     for (float v : chart.radar) require(v>=0 && v<=1,"six normalized radar axes");
     require(chart.radar[2]>0 && chart.radar[3]>0 && chart.radar[4]==0,"opposite-side BTs require no hand trip");
 
-    aim(game,5);
+    aim(game,5,-.3f);
+    require(game.settings.deckCm==35,"bring the buttons closer independently");
+    aim(game,6);
+    require(game.settings.deckHeightCm==2,"raise the deck");
+    aim(game,7);
     aim(game,8);
+    aim(game,5);
+    require(!game.settings.fingerPresses,"optical strikes can be disabled");
+    aim(game,5);
     require(game.page == Page::Controller,"input settings reachable");
     aim(game,2);
     aim(game,3);
@@ -2208,6 +2231,9 @@ static void cabinetTests(const Chart& chart)
     require(pad.active() && !pad.key(11,96,true),"ignore other input devices");
     game.update(rest(),0);
     require(game.padButtons() && game.padLasers(),"binding enables both sources");
+    aim(game,7);
+    require(pad.reversed(1) && !pad.reversed(0),"reverse VOL-R alone");
+    aim(game,7);
     aim(game,0);
     require(!game.padButtons() && game.padLasers(),"Touch buttons with USB encoders");
     aim(game,1);
@@ -2246,6 +2272,15 @@ static void cabinetTests(const Chart& chart)
     press(6);
     game.update({},0.1f);
     require(game.page == Page::Playing && game.trackingSettings().mode == Mode::Knob,"START launches once");
+    auto hands=rest();
+    hands.optical[1]=true;
+    auto key=ArcadeDeck::key(5);
+    auto& finger=hands.fingers[1][1].tip;
+    finger=Point{key.x,ArcadeDeck::Top+game.settings.elevation()+.04f,key.z+game.settings.deckOffset()};
+    game.update(hands,.2f);
+    finger->y-=.04f;
+    game.update(hands,.3f);
+    require(game.buttons[5],"USB binding leaves optical cabinet keys playable");
     sample[11]=-0.98f;
     pad.motion(12,sample);
     game.update({},1.8f);
@@ -2291,7 +2326,44 @@ static void cabinetTests(const Chart& chart)
             "cabinet key springs back through a 10 mm stroke");
     pad.key(12,102,true);
     game.update({},2.1f);
-    require(game.page == Page::Paused,"START pauses");
+    require(game.page==Page::Playing,"START waits for a possible speed turn");
+    sample[11]=-.89f;
+    pad.motion(12,sample);
+    pad.key(12,102,false);
+    game.update({},2.11f);
+    require(game.page==Page::Playing && game.noteSpeed()==410 && !game.movement[0] && game.speedFeedback>0,
+            "wrapped VOL-L turn with START changes chart speed without moving the laser");
+    pad.key(12,102,true);
+    pad.key(12,102,false);
+    game.update({},2.12f);
+    require(game.page==Page::Paused,"START tap pauses");
+    game.update({},2.12f);
+    sample[13]-=.19f;
+    pad.motion(12,sample);
+    game.update({},2.12f);
+    require(game.selected==1,"VOL-R scrolls down");
+    sample[11]=.91f;
+    pad.motion(12,sample);
+    game.update({},2.12f);
+    require(game.selected==0,"VOL-L scrolls up");
+
+    Gamepad keys;
+    keys.begin();
+    for (int k=0;k<7;++k) keys.key(2,k+28,true,true);
+    auto hybrid=keys;
+    keys.finishButtons();
+    require(keys.active() && !keys.hasKnobs() && keys.key(2,28,true,true) && keys.read().keys[0],
+            "keyboard buttons work independently of encoders");
+    sample={};
+    hybrid.motion(5,sample);
+    sample[0]=.3f;
+    hybrid.motion(5,sample);
+    sample[1]=-.3f;
+    hybrid.motion(5,sample);
+    hybrid.reverse(1);
+    sample[1]=-.1f;
+    hybrid.motion(5,sample);
+    require(hybrid.hasKnobs() && hybrid.read().turns[1]>0,"reverse a split HID knob without rebinding");
 }
 
 static void practiceTests(const Chart& chart,const std::vector<float>& pcm)
@@ -2425,7 +2497,8 @@ static void libraryCollections(const Chart& chart)
     aim(restored,SongBrowser::Result,restored.rowX(SongBrowser::Result));
     aim(restored,SongBrowser::FirstDifficulty+1,restored.rowX(SongBrowser::FirstDifficulty+1));
     step(restored);
-    require(restored.songArgument=="hard" && restored.songRequest=="load","Continue loads the chosen chart");
+    require(restored.songArgument=="hard" && restored.songRequest=="load" &&
+            restored.selected==restored.browser.resultKey(),"Continue loads the chosen chart and restores scrolling");
     click(SongBrowser::FavoriteFilter);
     click(SongBrowser::Search);
     for (char c:std::string("YOZORA"))
@@ -2544,6 +2617,14 @@ static void libraryTests(const Chart& elise)
         catch (const std::exception&) { rejected=true; }
         require(rejected,"invalid timing or note after recording");
     }
+    // The next red chain begins on the opposite edge, still within USC's
+    // lookahead for the preceding chain. No encoder turn is required to enter.
+    const auto restart=parseChart("t=120\n--\n0000|00|-o\n0000|00|-o\n0000|00|--\n0000|00|-0\n"
+                                  "0000|00|-:\n0000|00|-P\n0000|00|--\n0000|00|--\n--\n",id,6);
+    Game encoder(restart);
+    startFull(encoder,Mode::Knob);
+    for (int i=0;i<=275;++i) encoder.update(rest(),i*.01f);
+    require(encoder.lasers[1]<-.99f && encoder.onPath[1],"red encoder starts at the left edge of a new chain");
     Game game(elise);
     aim(game,Game::GetSongsRow,game.rowX(Game::GetSongsRow));
     require(game.page==Page::GetSongs,"Get Songs on Home");
@@ -2557,7 +2638,20 @@ static void libraryTests(const Chart& elise)
     step(game,-1);
     require(game.browser.index==1,"thumbstick scrolls the song list");
     step(game);
-    require(game.songRequest=="load" && game.songArgument==id,"selected local chart requests audio");
+    require(game.songRequest=="load" && game.songArgument==id && !game.waiting && game.loadingId==id,
+            "selected local chart requests audio without locking the list");
+    Scene covers;
+    covers.jackets[id]=5;
+    covers.draw(game);
+    require(std::count_if(covers.vertices.begin(),covers.vertices.end(),[](const Vertex& v){
+        return v.finish==Finish::Jacket && v.u>.25f && v.u<.5f && v.v>.25f && v.v<.5f;
+    })==12,"selected jacket and thumbnail share an inset atlas tile");
+    step(game,1);
+    require(game.browser.index==0 && game.loadingId.empty() && game.songRequest.empty(),
+            "scrolling cancels pending chart without waiting for the decoder");
+    step(game,-1);
+    step(game);
+    require(game.loadingId==id,"a cancelled chart can be selected again");
     game.chooseChart(shortSong);
     for (std::string name:{"Short","Switchyard","Undertow"})
     {
@@ -2710,7 +2804,7 @@ int main()
     manual.horizontal = 1;
     game.update(rest(),0);
     game.update(manual,0);
-    require(game.settings.speed == 110 && game.ahead() < 1.65f,"speed setting");
+    require(game.settings.speed == 410 && game.ahead() < 1.65f,"speed setting");
     require(game.settings.range == 35 && game.settings.deadZone == 3 && game.settings.offsetMs == 10,"settings");
     aim(game,9);
     aim(game,0);
@@ -2725,7 +2819,7 @@ int main()
     sideways.horizontal = -1;
     game.update(sideways,0);
     game.update(sideways,0);
-    require(game.selected == Game::BackRow && game.noteSpeed() == 110 && game.settings.speed == 110,
+    require(game.selected == Game::BackRow && game.noteSpeed() == 410 && game.settings.speed == 410,
             "left selects Back without editing speed");
     game.update(rest(),0);
     sideways.horizontal = 1;
@@ -2766,7 +2860,7 @@ int main()
     reset.update(rest(),0);
     click.horizontal = 1;
     reset.update(click,0);
-    require(reset.centered && reset.page == Page::Paused && reset.settings.speed == 100,
+    require(reset.centered && reset.page == Page::Paused && reset.settings.speed == 400,
             "click during pause does not change speed");
     // The stage stays fixed while the player leans forward and looks down.
     // Both dial rings must remain visible without moving the physical input.

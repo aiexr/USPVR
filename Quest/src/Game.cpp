@@ -56,7 +56,7 @@ void Settings::save(std::ostream& out) const
         << best << ' ' << speed << ' ' << int(mode) << ' '
         << menu.distanceCm << ' ' << menu.scalePercent << ' ' << assist << ' ' << bundledChartId
         << ' ' << tilt << ' ' << arcade << ' ' << screenCm
-        << ' ' << analogSensitivity << ' ' << analogDeadZone << ' ' << chainHeight << ' ' << refreshHz << '\n';
+        << ' ' << analogSensitivity << ' ' << analogDeadZone << ' ' << chainHeight << ' ' << refreshHz << ' ' << deckCm << ' ' << fingerPresses << ' ' << deckHeightCm << " hs" << '\n';
 }
 
 void Settings::load(std::istream& in)
@@ -64,7 +64,7 @@ void Settings::load(std::istream& in)
     Settings s;
     int legacyBest;
     if (in >> s.range >> s.deadZone >> s.offsetMs >> legacyBest >> s.best >> s.speed
-        && s.speed >= 50 && s.speed <= 250 && s.range >= 20 && s.range <= 60
+        && s.speed >= 50 && s.speed <= 1600 && s.range >= 20 && s.range <= 60
         && s.deadZone >= 0 && s.deadZone <= 8 && s.offsetMs >= -OffsetLimit && s.offsetMs <= OffsetLimit)
     {
         int value;
@@ -85,6 +85,11 @@ void Settings::load(std::istream& in)
         if (in >> value && value >= 0 && value <= 100) s.analogDeadZone = value;
         if (in >> value && value>=-2 && value<=2) s.chainHeight=value;
         if (in >> value && value>=72 && value<=120) s.refreshHz=value;
+        if (in >> value && value>=21 && value<=37) s.deckCm=value;
+        if (in >> value) s.fingerPresses=value!=0;
+        if (in >> value && value>=-12 && value<=14) s.deckHeightCm=value;
+        std::string unit;
+        if (!(in >> unit) || unit!="hs") s.speed = s.speed<=250 ? s.speed*4 : 400;
         *this = s;
     }
 }
@@ -117,6 +122,7 @@ void Game::loadSettings(std::istream& in)
     std::getline(in,line);
     std::istringstream defaults(line);
     settings.load(defaults);
+    const bool legacy=line.find(" hs")==std::string::npos;
     mapSpeeds.clear();
     favorites.clear();
     while (std::getline(in,line))
@@ -130,8 +136,13 @@ void Game::loadSettings(std::istream& in)
             if (row >> id) favorites.insert(id);
             continue;
         }
-        if (row >> speed && speed >= 50 && speed <= 250) mapSpeeds[id] = speed;
+        if (row >> speed && speed >= 50 && speed <= (legacy ? 250 : 1600)) mapSpeeds[id] = legacy ? speed*4 : speed;
     }
+}
+
+std::string Game::speedLabel(int speed)
+{
+    return std::to_string(speed/100)+"."+std::to_string(speed%100/10)+"x";
 }
 
 int Game::noteSpeed() const
@@ -143,7 +154,7 @@ int Game::noteSpeed() const
 // Append one complete play per line. A bad row must not hide later scores.
 void LocalScore::write(std::ostream& out) const
 {
-    out << chartId << ' ' << 1 << ' ' << result.points << ' ' << result.grade << ' '
+    out << chartId << ' ' << (legacySpeed ? 1 : 2) << ' ' << result.points << ' ' << result.grade << ' '
         << result.clear << ' ' << result.gauge << ' ' << result.maxCombo << ' '
         << result.perfect << ' ' << result.good << ' ' << result.miss << ' '
         << int(mode) << ' ' << speed << ' ' << assist << ' ' << previousBest << ' ' << result.super << ' ' << rate;
@@ -176,14 +187,14 @@ void Game::loadScores(std::istream& in)
         LocalScore entry{};
         auto& r = entry.result;
         int mode;
-        bool mix;
-        if (!(line >> song >> mix >> r.points >> r.grade >> r.clear >> r.gauge >> r.maxCombo
+        int version;
+        if (!(line >> song >> version >> r.points >> r.grade >> r.clear >> r.gauge >> r.maxCombo
                    >> r.perfect >> r.good >> r.miss >> mode >> entry.speed >> entry.assist >> entry.previousBest)) continue;
         const bool custom=song.size()==64 && song.find_first_not_of("0123456789abcdef")==std::string::npos;
-        if ((song != bundledChartId && song!="Switchyard" && song!="Undertow" && !custom) || !mix || entry.previousBest < 0 || entry.previousBest > 10000000 || mode < 0 || mode >= ModeCount ||
+        if ((song != bundledChartId && song!="Switchyard" && song!="Undertow" && !custom) || (version!=1 && version!=2) || entry.previousBest < 0 || entry.previousBest > 10000000 || mode < 0 || mode >= ModeCount ||
             r.points < 0 || r.points > 10000000 || r.grade.size() > 5 ||
             !(r.gauge >= 0 && r.gauge <= 1) || r.maxCombo < 0 || r.perfect < 0 ||
-            r.good < 0 || r.miss < 0 || entry.speed < 50 || entry.speed > 250 ||
+            r.good < 0 || r.miss < 0 || entry.speed < 50 || entry.speed > (version==1 ? 250 : 1600) ||
             entry.assist < 0 || entry.assist > 100) continue;
         line >> std::ws;
         if (line.eof()) r.super = -1;
@@ -200,6 +211,7 @@ void Game::loadScores(std::istream& in)
                  s.earlyCritical < 0 || s.earlyCritical > r.critical() ||
                  s.earlyNear < 0 || s.earlyNear > r.good ||
                  s.earlyError < 0 || s.earlyError > r.chipError()) continue;
+        entry.legacySpeed = version==1;
         entry.mode = Mode(mode);
         entry.chartId=song;
         if (song==chart.id) record(entry);
@@ -211,7 +223,15 @@ void Game::request(const std::string& op,const std::string& arg)
 {
     songRequest=op;
     songArgument=arg;
-    waiting=true;
+    waiting=op!="load";
+    loadingId=waiting ? "" : arg;
+    if (!waiting)
+    {
+        if (browser.typing) browser.keyboard(false);
+        browser.pinned=false;
+        if (browser.filtering) browser.toggleFilters();
+        selected=browser.resultKey();
+    }
     songStatus=op=="load" ? "Loading chart and audio..." : op=="pick" ? "Choose files on Quest" :
                "Scanning...";
 }
@@ -219,6 +239,7 @@ void Game::request(const std::string& op,const std::string& arg)
 void Game::songError(const std::string& description)
 {
     waiting=false;
+    loadingId.clear();
     songStatus=description;
 }
 
@@ -262,6 +283,7 @@ void Game::chooseChart(Chart next)
         }
     }
     waiting=false;
+    loadingId.clear();
     songStatus.clear();
     show(Page::Ready);
 }
@@ -299,7 +321,14 @@ void Game::openKeyboard()
 
 void Game::closeBrowser()
 {
-    if (browser.choosingFolder)
+    if (!loadingId.empty())
+    {
+        loadingId.clear();
+        songRequest.clear();
+        songStatus.clear();
+        selected=browser.resultKey();
+    }
+    else if (browser.choosingFolder)
     {
         browser.closeFolders(false);
         selected=SongBrowser::Folder;
@@ -578,17 +607,17 @@ void Input::setAim(int hand, Point origin, const MenuLayout& menu, float aimZ)
     }
 }
 
-void Fingertip::strike(const Fingertip& previous)
+void Fingertip::strike(const Fingertip& previous,float deckOffset,float elevation)
 {
-    // A joint is at the centre of the finger pad. Press a few mm into the
-    // stroke, then require a clear lift before another downstroke can count.
-    constexpr float press = ArcadeDeck::Top+.004f, lift = press+.011f;
+    // A joint is at the centre of the finger pad. Count contact at the pad surface,
+    // then require a clear lift before another downstroke can count.
+    const float press = ArcadeDeck::Top+elevation+.010f, lift = press+.010f;
     key = -1;
     armed = !inferred && tip && tip->y >= lift;
     if (!tip || inferred || armed || previous.inferred || !previous.tip) return;
     if (previous.key >= 0)
     {
-        if (ArcadeDeck::key(previous.key).contains(*tip,.011f)) key = previous.key;
+        if (ArcadeDeck::key(previous.key).contains({tip->x,tip->y,tip->z-deckOffset},.011f)) key = previous.key;
         return;
     }
     if (!previous.armed) return;
@@ -598,12 +627,12 @@ void Fingertip::strike(const Fingertip& previous)
     // can already be below the deck by the time the next pose arrives.
     const auto from = *previous.tip;
     const float t = (from.y-press)/(from.y-tip->y);
-    const Point hit{from.x+t*(tip->x-from.x),press,from.z+t*(tip->z-from.z)};
+    const Point hit{from.x+t*(tip->x-from.x),press,from.z+t*(tip->z-from.z)-deckOffset};
     for (int i=0; i<=ArcadeDeck::Pause; ++i)
-        if (ArcadeDeck::key(i).contains(hit,.003f)) { key = i; break; }
+        if (ArcadeDeck::key(i).contains(hit,.006f)) { key = i; break; }
 }
 
-void Input::pressDeck(const Input& previous)
+void Input::pressDeck(const Input& previous,float deckOffset,float elevation)
 {
     for (int h=0; h<2; ++h)
     {
@@ -611,7 +640,7 @@ void Input::pressDeck(const Input& previous)
         for (size_t i=0; i<fingers[h].size(); ++i)
         {
             auto& finger = fingers[h][i];
-            finger.strike(previous.fingers[h][i]);
+            finger.strike(previous.fingers[h][i],deckOffset,elevation);
             if (finger.key == ArcadeDeck::Pause) menu = true;
             else if (finger.key >= 0) down[finger.key] = true;
         }
@@ -645,7 +674,7 @@ std::vector<std::string> Game::choices() const
     case Page::Settings:
     {
         const bool point = !padLasers() && settings.mode == Mode::Point;
-        return {"Note speed     " + std::to_string(settings.speed) + "%",
+        return {"Note speed     " + speedLabel(settings.speed),
                 padLasers() ? sensitivity() : point ? "Laser Height     " + std::to_string(settings.laserHeightCm()) + " cm" :
                         std::string(trackingSettings().mode == Mode::Knob ? "Knob range     " : "Wrist range     ") +
                         std::to_string(settings.range) + " deg",
@@ -675,13 +704,24 @@ std::vector<std::string> Game::choices() const
                                 "Chain height    "+std::to_string(settings.chainHeight),
                                 "Refresh rate    "+(!enabled(4) ? "System" : settings.refreshHz ?
                                                     std::to_string(settings.refreshHz)+" Hz" : "Auto"),
-                                "Back"};
-    case Page::Controller: return {std::string("Buttons    ")+(padButtons() ? "Gamepad" : "Touch"),
+                                "Deck distance    "+std::to_string(settings.deckCm)+" cm",
+                                std::string("Deck height    ")+(settings.deckHeightCm>0 ? "+" : "")+
+                                    std::to_string(settings.deckHeightCm)+" cm", "Back"};
+    case Page::Controller:
+    {
+        std::vector<std::string> rows{std::string("Buttons    ")+(padButtons() ? "Gamepad" : "Touch"),
                                    std::string("Lasers    ")+(padLasers() ? "Gamepad" : "Touch"),
-                                   sensitivity(),deadZone(),gamepad.active() ? "Rebind gamepad" : "Bind gamepad","Back"};
+                                   sensitivity(),deadZone(),gamepad.active() ? "Rebind gamepad" : "Bind gamepad"};
+        rows.push_back(std::string("Finger presses    ")+(settings.fingerPresses ? "On" : "Off"));
+        if (gamepad.hasKnobs())
+            for (int h=0;h<2;++h)
+                rows.push_back(std::string(h ? "VOL-R" : "VOL-L")+"    "+(gamepad.reversed(h) ? "Reversed" : "Normal"));
+        rows.push_back("Back");
+        return rows;
+    }
     case Page::Paused: return {ready() ? "Resume" : "Resume unavailable", "Restart", tutorial ? "Home" : practice ? "Practice" : "Song select",
-                               "Note speed    "+std::to_string(noteSpeed())+"%"};
-    case Page::Speed: return {std::to_string(previewSpeed)+"%", "Set for this chart", "Set for all charts", "Cancel"};
+                               "Note speed    "+speedLabel(noteSpeed())};
+    case Page::Speed: return {speedLabel(previewSpeed), "Set for this chart", "Set for all charts", "Cancel"};
     case Page::Results: return {"Retry", "Song select", "Home"};
     default: return {};
     }
@@ -729,7 +769,8 @@ float Game::rowY(int index) const
     float top = 0.15f;
     if (page == Page::Practice) return index == 0 ? 0.172f : index == 1 ? -0.15f : -0.456f;
     if (page == Page::Settings) return 0.300f - index*0.102f;
-    if (page == Page::Controller || page == Page::Cabinet) return 0.335f - index*0.145f;
+    if (page == Page::Controller) return .372f-index*(gamepad.hasKnobs() ? .096f : .125f);
+    if (page == Page::Cabinet) return .365f-index*.110f;
     if (page == Page::Speed) return index == 0 ? 0.233f : 0.211f-index*0.194f;
     if (page == Page::Paused && index == 3) return -0.508f;
     if (page == Page::Scores) return -0.525f;
@@ -751,7 +792,8 @@ float Game::rowHalfHeight(int index) const
     if (page == Page::Home && index==0) return 0.107f;
     if (page == Page::Practice) return index == 0 ? 0.146f : 0.092f;
     if (page == Page::Speed && index == 0) return 0.101f;
-    if (page == Page::Controller || page == Page::Cabinet) return 0.064f;
+    if (page == Page::Controller && gamepad.hasKnobs()) return .043f;
+    if (page == Page::Controller || page == Page::Cabinet) return .050f;
     if (page == Page::Ready)
     {
         if (index == SearchRow) return 0.081f;
@@ -806,7 +848,7 @@ Game::Stick Game::stickStep()
     }
     // Analog settings and practice sliders repeat horizontally. Keep fractional
     // time across frames, but never queue a burst of steps after a stalled frame.
-    const bool repeats = page == Page::Browser || (page == Page::Practice && selected < 2) ||
+    const bool repeats = page == Page::Browser || (page==Page::Cabinet && (selected==5 || selected==6)) || (page == Page::Practice && selected < 2) ||
                          (page == Page::Controller && (selected == 2 || selected == 3));
     if (!vertical && !repeats) return Stick::Idle;
     constexpr float interval = 0.13f;
@@ -832,6 +874,8 @@ void Game::selectRow(int row)
 
 void Game::show(Page next)
 {
+    startPending = speedChanged = false;
+    speedTravel = speedFeedback = scrollTravel = 0;
     pageEntered = menuTime;
     scrubbing = false;
     if (next == Page::Home || next == Page::Ready) practice = false;
@@ -972,13 +1016,13 @@ void Game::adjust(int setting, int direction)
     }
     if (page == Page::Speed)
     {
-        previewSpeed = std::clamp(previewSpeed+10*direction,50,250);
+        previewSpeed = std::clamp(previewSpeed+10*direction,50,1600);
         cue = MenuCue::Change;
         return;
     }
     if (page == Page::Controller && setting < 2)
     {
-        if (!gamepad.active()) bindPad();
+        if (!gamepad.active() || (setting == 1 && !gamepad.hasKnobs())) bindPad();
         else
         {
             bool& source = setting ? useLasers : useButtons;
@@ -994,6 +1038,8 @@ void Game::adjust(int setting, int direction)
         const int row = page == Page::Controller ? setting : setting+1;
         if (row == 2) settings.analogSensitivity = std::clamp(settings.analogSensitivity+5*direction,5,2000);
         else if (row == 3) settings.analogDeadZone = std::clamp(settings.analogDeadZone+direction,0,100);
+        else if (row==5) settings.fingerPresses=!settings.fingerPresses;
+        else if (gamepad.hasKnobs() && (row==6 || row==7)) gamepad.reverse(row-6);
         else return;
         cue = MenuCue::Change;
         return;
@@ -1005,6 +1051,8 @@ void Game::adjust(int setting, int direction)
         else if (setting == 2) settings.screenCm = std::clamp(settings.screenCm+direction*4,
                                                             Settings::MinScreenCm,Settings::MaxScreenCm);
         else if (setting == 3) settings.chainHeight=std::clamp(settings.chainHeight+direction,-2,2);
+        else if (setting == 6) settings.deckHeightCm=std::clamp(settings.deckHeightCm+direction*2,-12,14);
+        else if (setting == 5) settings.deckCm=std::clamp(settings.deckCm+direction*2,21,37);
         else if (setting == 4 && enabled(setting))
         {
             const auto current = std::find(refreshRates.begin(),refreshRates.end(),settings.refreshHz);
@@ -1035,7 +1083,7 @@ void Game::adjust(int setting, int direction)
     };
     switch (setting)
     {
-    case 0: cycle(settings.speed,10,50,250); break;
+    case 0: cycle(settings.speed,10,50,1600); break;
     case 1:
         if (trackingSettings().mode == Mode::Point) settings.adjustLaserHeight(direction);
         else cycle(settings.range,5,20,60);
@@ -1083,11 +1131,11 @@ void Game::activate(bool pointer)
         else show(selected == 2 ? Page::Settings : Page::Quit);
         break;
     case Page::Cabinet:
-        if (selected == 5) show(Page::Settings);
+        if (selected == 7) show(Page::Settings);
         else adjust(selected,pointer && input.cursor.x < rowX() ? -1 : 1);
         break;
     case Page::Controller:
-        if (selected == 5) show(Page::Settings);
+        if (selected == (gamepad.hasKnobs() ? 8 : 6)) show(Page::Settings);
         else if (selected == 4) bindPad();
         else adjust(selected,pointer && input.cursor.x < rowX() ? -1 : 1);
         break;
@@ -1215,7 +1263,7 @@ void Game::activate(bool pointer)
             const auto& song=browser.matches[browser.index];
             if (song.id==chart.id) show(Page::Ready);
             else if (song.id==bundledChartId) chooseChart(bundled);
-            else request("load",song.id);
+            else if (song.id!=loadingId) request("load",song.id);
         }
         else
         {
@@ -1336,6 +1384,15 @@ void Game::suspend()
     armed = false;
 }
 
+// Accumulate signed travel instead of counting motion events or frames.
+static int knobSteps(float& remainder, float delta, float step)
+{
+    remainder += delta;
+    const int steps = int(remainder/step);
+    remainder -= steps*step;
+    return steps;
+}
+
 void Game::readGamepad()
 {
     const auto pad = gamepad.read();
@@ -1344,7 +1401,28 @@ void Game::readGamepad()
     if (page == Page::Playing)
     {
         if (padButtons()) std::copy_n(pad.keys.begin(),6,input.down.begin());
-        input.back |= pad.startPressed;
+        if (pad.startPressed)
+        {
+            startPending = true;
+            speedChanged = false;
+            speedTravel = 0;
+        }
+        if (startPending)
+        {
+            const int steps = knobSteps(speedTravel,pad.speedTurn,.10f);
+            if (steps)
+            {
+                const int speed = std::clamp(noteSpeed()+10*steps,50,1600);
+                if (speed != noteSpeed()) mapSpeeds[activeChart().id] = speed;
+                speedChanged = true;
+                speedFeedback = 1.f;
+            }
+            if (pad.startReleased)
+            {
+                input.back |= !speedChanged && std::abs(speedTravel)<.025f;
+                startPending = false;
+            }
+        }
         if (padLasers()) input.center = 0;
     }
     else
@@ -1360,6 +1438,18 @@ void Game::readGamepad()
 
 void Game::update(const Input& next, float audioSeconds)
 {
+    updateFrame(next,audioSeconds);
+    if (!loadingId.empty() && (page!=Page::Browser || !browser.localList() ||
+        browser.filtering || browser.matches.empty() || browser.matches[browser.index].id!=loadingId))
+    {
+        loadingId.clear();
+        songRequest.clear();
+        songStatus.clear();
+    }
+}
+
+void Game::updateFrame(const Input& next,float audioSeconds)
+{
     cue = MenuCue::None;
     roomTime = std::fmod(roomTime + std::clamp(next.frameSeconds,0.f,0.1f),1200.f);
     if (page != Page::Playing) menuTime += std::clamp(next.frameSeconds,0.f,0.1f);
@@ -1367,11 +1457,18 @@ void Game::update(const Input& next, float audioSeconds)
     const bool hadLeft = handReady(0), hadRight = handReady(1);
     Input previous = input;
     input = next;
+    speedFeedback = std::max(0.f,speedFeedback-std::max(0.f,input.frameSeconds));
     if (input.optical != previous.optical) calibrated = manualCenter = false;
-    if (page == Page::Playing && settings.arcade && !padButtons()) input.pressDeck(previous);
     if (gamepad.learning())
     {
         if (input.back && !previous.back) { gamepad = previousPad; binding = false; }
+        else if (gamepad.waitingForKnobs() && input.down[Input::A] && !previous.down[Input::A])
+        {
+            gamepad.finishButtons();
+            useButtons = true;
+            useLasers = binding = false;
+            armed = false;
+        }
         return;
     }
     if (gamepad.active())
@@ -1380,14 +1477,17 @@ void Game::update(const Input& next, float audioSeconds)
         {
             if (selected == 0 || selected == 1)
             {
-                useButtons = selected == 0;
+                useButtons = selected == 0 || (previousPad.active() && useButtons);
                 useLasers = selected == 1;
             }
-            else if (!previousPad.active()) useButtons = useLasers = true;
+            else if (!previousPad.hasKnobs()) useButtons = useLasers = true;
             binding = false;
         }
         readGamepad();
     }
+    // Merge optical contacts after reading USB so either can play the deck.
+    if (page==Page::Playing && settings.arcade && settings.fingerPresses)
+        input.pressDeck(previous,settings.deckOffset(),settings.elevation());
     if ((page == Page::Ready || page == Page::Scores || page == Page::Browser) && std::abs(input.rightScroll) > std::abs(input.scroll))
         input.scroll = input.rightScroll;
     if (tutorial && page == Page::Playing) updateTutorial(audioSeconds-settings.offsetMs*0.001f);
@@ -1596,8 +1696,12 @@ void Game::update(const Input& next, float audioSeconds)
         return;
     }
 
-    const Stick step = useLeft ? stickStep() : Stick::Idle;
-    if (useLeft && stick != Stick::Idle)
+    int knobScroll = 0;
+    if (page == Page::Paused && usingPad() && gamepad.hasKnobs())
+        knobScroll = knobSteps(scrollTravel,turns[0]+turns[1],.16f);
+    const Stick step = knobScroll ? (knobScroll>0 ? Stick::Down : Stick::Up) :
+                       useLeft ? stickStep() : Stick::Idle;
+    if (knobScroll || (useLeft && stick != Stick::Idle))
     {
         ray = false;
         lastStickCursor = input.cursor;
@@ -1617,6 +1721,7 @@ void Game::update(const Input& next, float audioSeconds)
             const int count = static_cast<int>(choices().size());
             const int direction = step == Stick::Up || step == Stick::Left ? -1 : 1;
             int row = selected;
+            int moves = knobScroll ? std::min(std::abs(knobScroll),count-1) : 1;
             do
             {
                 if (page==Page::Home)
@@ -1627,7 +1732,7 @@ void Game::update(const Input& next, float audioSeconds)
                 }
                 else row=(row+count+direction)%count;
             }
-            while (!enabled(row));
+            while (!enabled(row) || --moves>0);
             selectRow(row);
         }
         else if (step == Stick::Left || step == Stick::Right)

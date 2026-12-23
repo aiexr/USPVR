@@ -30,12 +30,14 @@ Restart USP VR or choose **Get Songs → Scan folder**, then **Play**. Each diff
 
 Use music and charts you have permission to play.
 
-- **Import files** opens the system picker if one is installed. Select one ZIP, or select the KSH and its matching audio together. Keep the original folder structure inside a ZIP. Multiple difficulties can share one audio file.
+- **Import files** opens the system picker if one is installed. Select one ZIP, or select the KSH, audio and optional jacket together. Keep the original folder structure inside a ZIP. Multiple difficulties can share one audio file.
 - **My songs** opens the same library as **Play**. Keep a backup outside the app before uninstalling.
 
 USP VR reads UTF-8 and Windows-31J `.ksh` files. Song titles and artist names can mix Japanese and Latin text. The search keyboard uses Latin letters and numbers.
 
-The first `m=` entry must point to the main audio file relative to the chart. Backslashes and shared audio paths like `..\Audio\song.ogg` work inside the songs folder. Absolute paths, links and paths outside the library are skipped. Unpack ZIPs before copying them over USB. USC’s score database, collections, challenges, jackets and separate FX recordings aren’t imported.
+The first `m=` entry must point to the main audio file relative to the chart. Backslashes and shared audio paths like `..\Audio\song.ogg` work inside the songs folder. Absolute paths, links and paths outside the library are skipped. Unpack ZIPs before copying them over USB. USC’s score database, collections, challenges and separate FX recordings aren’t imported.
+
+Keep the file named by `jacket=` with the chart. PNG, JPEG, WebP and BMP images up to 8 MiB are supported. If you used an older build’s file picker, import the ZIP or select all three files again to add missing art.
 
 Try Ogg Vorbis or 16-bit WAV. Other audio depends on the headset decoder. Each chart can be up to 2 MiB and its audio up to 96 MiB and ten minutes. ZIPs can expand to 192 MiB. Local scores and speed overrides follow the chart file’s contents, so editing a chart starts a new record.
 
@@ -43,7 +45,7 @@ BT, FX, holds, lasers, offsets, tempo changes and measure signatures are support
 
 ## Song search
 
-Choose **Play** and scroll with either thumbstick. Each song appears once. Select it with **A** or the right trigger. A song with one matching chart opens directly.
+Choose **Play** and scroll with either thumbstick. Pause on a song to hear its preview. The KSH fields `po=` and `pl=` set the start and duration in milliseconds. Without those fields, the first ten seconds loop. Moving to another song cancels the previous selection. Each song appears once. Select it with **A** or the right trigger. A song with one matching chart opens directly.
 
 For songs with multiple charts, point at a level on the right or move the stick sideways and press **A**. The best score and radar follow the selected chart. Choose **Continue** to open it. **More** cycles through additional levels when there are more than four. **B** returns to the list.
 
@@ -77,7 +79,7 @@ Press **Menu** on the left controller to pause, restart or return home. The tuto
 
 **Settings → Display → View** controls the same setting. Move the left stick sideways on **Track tilt** to adjust the slope from −8° to +8° in 2° steps. The strike line stays in place. **Chain height** moves the chain counter up or down in five steps in either view. Your display settings persist between sessions.
 
-In Arcade, adjust **Screen** from 68 to 100 cm with the left stick or the − and + controls. The monitor starts 76 cm from your initial eye position. The control deck stays put as you move the monitor.
+In Arcade, adjust **Screen** from 68 to 100 cm with the left stick or the − and + controls. The monitor starts 76 cm from your initial eye position. Look down in **Display** to see the deck. **Deck distance** moves the front edge between 21 and 37 cm from you. **Deck height** raises or lowers it in 2 cm steps. The buttons and their touch targets move together, independently of the monitor.
 
 **Settings → Display → Refresh rate** applies to both views. Leave it on **Auto** to let Quest choose, or use the left stick or − and + to request a supported rate from 72 to 120 Hz. Your choice is saved immediately. **Active display** shows the rate Quest is using. The game can render fewer frames per second than the display refreshes.
 
@@ -91,17 +93,21 @@ Experimental in **Arcade**. Enable hand tracking on your Quest, put both control
 
 Your left glove has cyan fingertips and your right glove has pink ones. A gray fingertip means the headset is estimating its position and the finger cannot press a key.
 
-Tap the four white BT keys and the two orange FX keys with your fingertips. Hold your finger down for a long note. Lift it clear of the key to tap again. Press the amber button above the BT row to pause. The deck is virtual, so keep the area in front of you clear.
+**Settings → Controller input → Finger presses** controls fingertip input. It starts on and can stay on with a USB controller connected. Turning it off leaves menu pinches available.
+
+Tap the four white BT keys and the two orange FX keys with your fingertips. BT lights blue and FX lights red. Hold your finger down for a long note. Lift it clear of the key to tap again. Press the amber button above the BT row to pause. The deck is virtual, so keep the area in front of you clear.
 
 The selected laser mode still applies. Try **Dial** for wrist rolls or **Arc** for side-to-side movement. The knobs don't need to be grabbed. Tracking loss can interrupt a hold or pause the chart. Pick up your Touch controllers for haptics or for Immersive play.
 
 ## USB gamepad
 
-Experimental. The headset must deliver Android gamepad buttons and two independent, wrapping joystick axes in the −1 to +1 range. The input code has been tested with simulated events. Compatibility with physical controllers on Quest is unverified.
+Experimental. Use HID joystick mode for analog knobs. Each knob needs its own wrapping axis in the −1 to +1 range.
 
 1. Connect the controller to the Quest in gamepad mode. Use Touch to open **Settings → Controller input → Bind gamepad**.
 2. Press BT-A through BT-D, FX-L, FX-R and START as prompted. Turn only the indicated knob clockwise until the prompt changes. Press **B** on Touch to cancel.
-3. Use BT-A and BT-D to move up and down, BT-B and BT-C to adjust values, START to select or pause, and FX-L to go back. Check that each knob moves its own marker on song select.
+3. Use BT-A and BT-D to move up and down, BT-B and BT-C to adjust values, START to select or pause, and FX-L to go back. If a knob turns backward, change **VOL-L** or **VOL-R** to **Reversed** in Controller input.
+
+Hold **START** and turn **VOL-L** during play to change note speed for that chart. Tap and release **START** to pause. Turn either knob to scroll the pause menu and press **START** to select.
 
 **Buttons** and **Lasers** each switch between Touch and Gamepad. For example, use Gamepad for BT and FX with Touch for Arc. Set both to Touch for the tutorial.
 
@@ -109,7 +115,7 @@ Experimental. The headset must deliver Android gamepad buttons and two independe
 
 <img src="images/controller.png" width="680" alt="Controller input menu with independent button and laser sources, sensitivity and dead zone">
 
-Switching to Touch keeps the bindings for this session. Bind again after reconnecting or restarting the app. If the prompts never advance, Quest may not be passing through the inputs. Keyboard and mouse modes are unsupported.
+Switching to Touch keeps the bindings for this session. Bind again after reconnecting or restarting the app. If the prompts never advance, Quest may not be passing through the inputs. If Quest detects a keyboard, the binding screen accepts D, F, J, K, C, M and Enter. Press **A** on Touch at the knob prompt to keep those buttons and use Touch for lasers. Mouse movement and keyboard directions cannot bind as analog knobs.
 
 ## Local scores
 
@@ -131,7 +137,7 @@ The timeline starts at the first beat after the count-in. Practice runs leave yo
 
 ## Note speed
 
-During play, press **Menu** on the left Touch controller and choose **Note speed**. The song stops while the preview scrolls. Move the left stick sideways or select the arrows to adjust scroll speed from 50% to 250% in 10% steps. The music and judgment windows stay fixed.
+During play, press **Menu** on the left Touch controller and choose **Note speed**. The song stops while the preview scrolls. Move the left stick sideways or select the arrows to adjust scroll speed from 0.5× to 16.0× in 0.1× steps. The default is 4.0×, which shows two beats at the current BPM. The music and judgment windows stay fixed.
 
 - **Set for this chart** saves an override for this chart.
 - **Set for all charts** changes the default and clears all chart overrides.
@@ -139,7 +145,7 @@ During play, press **Menu** on the left Touch controller and choose **Note speed
 
 To change the default while keeping overrides, use **Settings → Note speed**.
 
-<img src="images/speed.png" width="680" alt="Note speed preview with a pending change to 120%">
+<img src="images/speed.png" width="680" alt="Note speed preview with a pending change to 4.2×">
 
 ## Song select
 

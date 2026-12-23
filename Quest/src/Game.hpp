@@ -124,7 +124,7 @@ struct Fingertip
     bool inferred = false; // Display only while occluded.
     bool armed = false;
     int key = -1;
-    void strike(const Fingertip& previous);
+    void strike(const Fingertip& previous,float deckOffset,float elevation);
 };
 
 struct Input
@@ -137,7 +137,7 @@ struct Input
     std::array<bool,2> optical{};
     std::array<std::optional<Point>,2> wrists{};
     std::array<std::array<Fingertip,5>,2> fingers{};
-    void pressDeck(const Input& previous);
+    void pressDeck(const Input& previous,float deckOffset=0,float elevation=0);
     std::array<bool,2> positioned{}, aimPositioned{};
     // Track each edge separately: a held stick must not mask the other one.
     enum CenterButton : unsigned { LeftStick = 1, RightStick = 2, Y = 4 };
@@ -194,7 +194,7 @@ constexpr float reach = 0.155f;
 inline float heightAt(float x) { return 0.12f*x*x; }
 struct Settings
 {
-    int range = 30, deadZone = 2, offsetMs = 0, speed = 100, assist = 100;
+    int range = 30, deadZone = 2, offsetMs = 0, speed = 400, assist = 100;
     Mode mode = Mode::Dial;
     MenuLayout menu;
     const char* modeName() const { return ModeNames[int(mode)]; }
@@ -204,7 +204,10 @@ struct Settings
     bool arcade = true;
     int chainHeight = 0;
     static constexpr int MinScreenCm = 68, MaxScreenCm = 100;
-    int screenCm = 76;
+    int screenCm = 76, deckCm = 37, deckHeightCm = 0;
+    float elevation() const { return deckHeightCm*.01f; }
+    float deckOffset() const { return (37-deckCm)*.01f; }
+    bool fingerPresses = true;
     int refreshHz = 0; // Auto leaves the choice to OpenXR.
     int analogSensitivity = 100; // Hundredths of a normalized turn multiplier.
     int analogDeadZone = 0; // Thousandths of the signed axis range.
@@ -270,6 +273,7 @@ struct LocalScore
     int speed, assist, previousBest;
     int rate = 100;
     std::string chartId = bundledChartId;
+    bool legacySpeed = false;
     void write(std::ostream& out) const;
 };
 
@@ -304,7 +308,7 @@ public:
     Input input;
     Gamepad gamepad;
     bool padButtons() const { return gamepad.active() && useButtons && !tutorial; }
-    bool padLasers() const { return gamepad.active() && useLasers && !tutorial; }
+    bool padLasers() const { return gamepad.hasKnobs() && useLasers && !tutorial; }
     bool usingPad() const { return padButtons() || padLasers(); }
     // Gameplay lanes exclude presses carried over from menu actions.
     std::array<bool, 6> buttons{};
@@ -358,10 +362,12 @@ public:
     void saveSettings(std::ostream& out) const;
     bool customSpeed() const { return mapSpeeds.count(activeChart().id); }
     int noteSpeed() const;
-    float ahead() const { return 1.65f * 100 / (page == Page::Speed ? previewSpeed : noteSpeed()); }
+    // USC hi-speed is stored in hundredths. At 1x the highway spans eight beats.
+    float ahead() const { return 800.f*activeChart().beatAt(time)/(page == Page::Speed ? previewSpeed : noteSpeed()); }
+    static std::string speedLabel(int speed);
     static constexpr int ArcadeRow = 4, GetSongsRow = 5;
     std::vector<SongInfo> installed, included;
-    std::string songRequest, songArgument, songStatus;
+    std::string songRequest, songArgument, songStatus, loadingId;
     bool waiting = false;
     void chooseChart(Chart next);
     void scanComplete(std::vector<SongInfo> songs,int skipped);
@@ -382,7 +388,8 @@ public:
     static constexpr float ModeWidth = 1.60f / ModeCount, TileWidth = ModeWidth-0.012f;
     static constexpr float modeX(int i) { return (i-(ModeCount-1)*0.5f)*ModeWidth; }
     int pointedMode() const;
-    int previewSpeed = 100;
+    int previewSpeed = 400;
+    float speedFeedback = 0;
     bool paused() const { return page == Page::Paused || page == Page::Speed; }
     float rowX(int index = 0) const;
     float rowWidth(int index = 0) const;
@@ -416,12 +423,15 @@ private:
     void openLibrary();
     void openKeyboard();
     void closeBrowser();
+    void updateFrame(const Input& next,float audioSeconds);
     Page speedReturn = Page::Playing;
     bool useButtons = false, useLasers = false, binding = false;
     Gamepad previousPad;
     void bindPad();
     void readGamepad();
     std::array<float,2> turns{};
+    float speedTravel = 0, scrollTravel = 0;
+    bool startPending = false, speedChanged = false;
     Settings demo;
     Chart tutorialMap;
     void startTutorial();

@@ -398,6 +398,21 @@ void Scene::vents(float x, float y, int count, unsigned color)
 void Scene::cover(float x, float y, float width, const SongInfo& song)
 {
     auto p = [&](float u,float v) -> Point { return {x+u*width,y+v*width,PanelZ}; };
+    auto jacket=jackets.find(song.id);
+    if (jacket!=jackets.end() && jacket->second>=0)
+    {
+        const int slot=jacket->second;
+        quad(p(-.5f,.5f),p(.5f,.5f),p(.5f,-.5f),p(-.5f,-.5f),ice);
+        // Inset by half a texel so the smaller list thumbnails never bleed.
+        auto* tile=vertices.data()+vertices.size()-6;
+        for (int i=0;i<6;++i)
+        {
+            tile[i].finish=Finish::Jacket;
+            tile[i].u=((slot%Columns)*Tile+.5f+(i==1 || i==2 || i==4 ? Tile-1 : 0))/(Columns*Tile);
+            tile[i].v=((slot/Columns)*Tile+.5f+(i==2 || i>=4 ? Tile-1 : 0))/(Columns*Tile);
+        }
+        return;
+    }
     if (song.id!=bundledChartId)
     {
         unsigned seed=0;
@@ -1181,7 +1196,7 @@ void Scene::speedMenu(const Game& game)
     menuText(x+0.31f,y,0.060f,">",color);
     for (int i=1;i<int(labels.size());++i) action(game,i,labels[i],false,i==3);
     menuText(0.435f,-0.518f,0.034f,
-             std::string(game.customSpeed() ? "This chart   " : "All charts   ")+std::to_string(game.noteSpeed())+"%",muted);
+             std::string(game.customSpeed() ? "This chart   " : "All charts   ")+Game::speedLabel(game.noteSpeed()),muted);
 }
 
 void Scene::menu(const Game& game)
@@ -1189,10 +1204,15 @@ void Scene::menu(const Game& game)
     const auto page = game.page;
     if (game.gamepad.learning())
     {
-        bezel(0,0,1.58f,0.67f,0.075f,ink,cyan);
-        marquee(0,0.25f,0.94f,"GAMEPAD");
-        menuText(0,0,0.073f,game.gamepad.prompt(),ice,1.39f);
-        menuText(0,-0.207f,0.042f,"B   Cancel",muted);
+        const auto& pad = game.gamepad;
+        bezel(0,0,1.58f,0.78f,0.075f,ink,cyan);
+        marquee(0,0.277f,0.94f,"GAMEPAD");
+        menuText(0,0.075f,0.073f,pad.prompt(),ice,1.39f);
+        if (pad.keyboardButtons())
+            menuText(0,-0.063f,0.038f,"Keyboard buttons detected. Use HID joystick mode for knobs.",gold,1.41f);
+        else if (pad.waitingForKnobs())
+            menuText(0,-0.063f,0.038f,"Turn one knob at a time in HID joystick mode.",cyan,1.41f);
+        menuText(0,-0.225f,0.042f,pad.waitingForKnobs() ? "A   Use Touch for lasers       B   Cancel" : "B   Cancel",muted);
         return;
     }
     if (page == Page::GetSongs)
@@ -1297,12 +1317,12 @@ void Scene::menu(const Game& game)
         const int delta=r.points-run.previousBest;
         menuText(0.001f,0.221f,0.046f,ModeNames[int(run.mode)],ice,0.38f,0);
         menuText(0.793f,0.221f,0.041f,difference(delta),delta<0 ? pink : gold,0.39f,1);
-        auto stat=[&](float y,const char* name,int value) {
+        auto stat=[&](float y,const char* name,int value,bool speed=false) {
             menuText(0.005f,y,0.038f,name,muted,0.52f,0);
-            menuText(0.793f,y,0.045f,std::to_string(value)+"%",ice,0.235f,1);
+            menuText(0.793f,y,0.045f,speed ? Game::speedLabel(value) : std::to_string(value)+"%",ice,0.235f,1);
         };
         stat(0.133f,"Laser assist",run.assist);
-        stat(0.059f,"Note speed",run.speed);
+        stat(0.059f,"Note speed",run.speed,!run.legacySpeed);
         stat(-0.015f,"Playback rate",run.rate);
         stat(-0.089f,"Gauge",int(r.gauge*100));
         rect(0.399f,-0.145f,0.81f,0.003f,muted);
@@ -1317,7 +1337,8 @@ void Scene::menu(const Game& game)
         break;
     }
     case Page::Paused:
-        if (game.usingPad() && game.ready()) menuText(0,-0.36f,0.034f,"START   Select",gold);
+        if (game.usingPad() && game.ready()) menuText(0,-0.36f,0.034f,
+            game.gamepad.hasKnobs() ? "Either knob   Scroll      START   Select" : "START   Select",gold);
         else if (!game.ready())
         {
             menuText(0,0.412f,0.036f,"Tracking lost. Bring both controllers into view.",gold);
@@ -1439,7 +1460,7 @@ void Scene::menu(const Game& game)
         const auto value = row.find_first_not_of(" /",split);
         if (value == std::string_view::npos)
             menuText(x,y,size,row,foreground,2*(w-inset));
-        else if (page == Page::Comfort || (page == Page::Cabinet && i > 0 && enabled) || (page == Page::Controller && i >= 2))
+        else if (page == Page::Comfort || (page == Page::Cabinet && i > 0 && enabled) || (page == Page::Controller && (i==2 || i==3)))
         {
             const unsigned accent = focus ? ink : cyan;
             menuText(x-w+0.13f,y,size,"-",accent);
@@ -1572,7 +1593,9 @@ void Scene::hud(const Game& game, bool counting)
     vents(-0.685f,0.666f,6,cyan);
     cover(-1.093f,0.547f,0.182f,game.activeChart().song);
     menuText(-0.965f,0.592f,0.052f,game.practice ? "Practice "+std::to_string(game.practiceRate)+"%" : game.activeChart().song.title,ice,0.425f,0);
-    menuText(-0.965f,0.507f,0.032f,std::to_string(game.activeChart().bpmAt(game.time)*game.playbackRate()/100)+" BPM    /    "+std::to_string(game.noteSpeed())+"%",cyan,0.45f,0);
+    menuText(-0.965f,0.507f,0.032f,std::to_string(game.activeChart().bpmAt(game.time)*game.playbackRate()/100)+" BPM    /    "+Game::speedLabel(game.noteSpeed()),cyan,0.45f,0);
+    if (game.speedFeedback>0)
+        menuText(-.836f,.355f,.063f,"SPEED   "+Game::speedLabel(game.noteSpeed()),gold,.65f);
     const float progress = std::clamp(game.time/game.activeChart().duration,0.f,1.f);
     rect(-0.74f,0.45f,0.45f,0.009f,panel);
     if (progress > 0) rect(-0.965f+progress*0.225f,0.45f,0.45f*progress,0.009f,cyan);
@@ -1845,34 +1868,34 @@ void Scene::highway(const Game& game)
         strip(edge,edge,0.085f,0,ahead,panel);
         strip(edge,edge,0.012f,0,ahead,handColor[h]);
     }
+    // Physical input lights the lane even between notes. Lay it beneath
+    // the ribbons and chips so only actual judgments burst over the track.
+    if (!preview) for (int lane=5; lane>=0; --lane)
+    {
+        const float press=game.keyTravel[lane];
+        if (press<=0) continue;
+        const bool fx=lane>=4;
+        const float x=laneX(lane), w=fx ? .165f : .081f;
+        const unsigned tint=fx ? 0xff8c25 : 0x9dddff;
+        auto wash=[&](float l,float r,float end,unsigned color,int strength) {
+            fadeQuad(track(l,0),track(r,0),track(r,end*ahead),track(l,end*ahead),
+                     color,int(strength*press),0);
+        };
+        wash(x-w,x+w,.23f,tint,fx ? 116 : 88);
+        wash(x-w,x+w,.046f,fx ? 0xffbd55 : ice,190);
+        for (int side : {-1,1})
+        {
+            const float edge=x+side*(w-.004f);
+            wash(edge-.004f,edge+.004f,.15f,tint,230);
+        }
+    }
     // Direction badges can cross the end caps and lane marks.
     strikeFrame(layout,unit);
-    if (!arc) trails(game,layout,now);
-    if (!preview && !counting && !game.settings.arcade) chain(game,layout);
-    if (arc) trails(game,layout,now);
-    // Center the white core on the judgment plane, with translucent spill
-    // so the laser direction marks stay readable on either side.
-    trackFace(layout,0,.96f,-.046f*unit,.046f*unit,0xff7918,Finish::Beam);
-    strip(0,0,.96f,-.004f*unit,.004f*unit,ice);
-    // A single luminous contact sits across the line, under approaching chips.
-    for (int h = 0; h < 2; ++h)
-    {
-        if (preview || !game.onPath[h]) continue;
-        const float x = game.lasers[h];
-        Point p = arc ? layout.arc(game.centers[h],x,0) : track(LaneRadius*x,0);
-        const float w = arc ? 0.027f : 0.047f;
-        const float pulse = 1.f + 0.085f*std::sin(25*now);
-        halo(p,w*3.1f,w*2.45f,handColor[h],165);
-        halo(p,w*1.65f,w*1.45f,handColor[h],245);
-        halo(p,w*2.45f,w*0.14f,ice,235);
-        halo(p,w*0.19f,w*1.48f*pulse,ice,190);
-        halo(p,w*0.82f*pulse,w*0.71f*pulse,ice,255);
-    }
     for (int lane = 5; lane >= 0; --lane)
     {
         bool fx = lane >= 4;
         float x = laneX(lane);
-        float width = fx ? 0.316f : 0.148f;
+        float width = fx ? .332f : .162f;
         const auto hit = preview ? LaneHit{} : game.hits[lane];
         for (auto& note : game.activeChart().notes)
         {
@@ -1891,8 +1914,29 @@ void Scene::highway(const Game& game)
             if (counting && note.start == CountInDuration)
                 strip(x,x,width+0.018f,t,t+0.070f*unit,cyan);
             // The white leading edge stays pinned to the note timestamp.
-            trackFace(layout,x,width,t,t+.065f*unit,fx ? 0xff8910 : ice,fx ? Finish::FxChip : Finish::Chip);
+            trackFace(layout,x,width,t,t+.049f*unit,fx ? 0xff8910 : ice,fx ? Finish::FxChip : Finish::Chip);
         }
+    }
+    // Draw both laser colors over the note faces in either view.
+    trails(game,layout,now);
+    if (!preview && !counting && !game.settings.arcade) chain(game,layout);
+    // Center the white core on the judgment plane, with translucent spill
+    // so the laser direction marks stay readable on either side.
+    trackFace(layout,0,.96f,-.032f*unit,.032f*unit,0xff7918,Finish::Beam);
+    strip(0,0,.96f,-.003f*unit,.003f*unit,ice);
+    // A single luminous contact sits across the line, above approaching chips.
+    for (int h = 0; h < 2; ++h)
+    {
+        if (preview || !game.onPath[h]) continue;
+        const float x = game.lasers[h];
+        Point p = arc ? layout.arc(game.centers[h],x,0) : track(LaneRadius*x,0);
+        const float w = arc ? 0.027f : 0.047f;
+        const float pulse = 1.f + 0.085f*std::sin(25*now);
+        halo(p,w*3.1f,w*2.45f,handColor[h],165);
+        halo(p,w*1.65f,w*1.45f,handColor[h],245);
+        halo(p,w*2.45f,w*0.14f,ice,235);
+        halo(p,w*0.19f,w*1.48f*pulse,ice,190);
+        halo(p,w*0.82f*pulse,w*0.71f*pulse,ice,255);
     }
     if (preview) return;
     for (int lane = 0; lane < 6; ++lane)
@@ -1963,7 +2007,7 @@ void Scene::captureMark(Point target, float width, const Sweep& sweep, bool righ
     }
 }
 
-// Both eyes see the same faceted ribbon in world space.
+// Both eyes see the same ribbon in world space.
 void Scene::trails(const Game& game, const TrackLayout& layout, float now)
 {
     const bool preview = game.page == Page::Speed;
@@ -1971,68 +2015,81 @@ void Scene::trails(const Game& game, const TrackLayout& layout, float now)
     const float width = arc ? 0.027f : 0.047f;
     const Sweep* captured[2]{};
     Point targets[2];
-    for (auto it = game.activeChart().sweeps.rbegin(); it != game.activeChart().sweeps.rend(); ++it)
+    // Keep one consistent layer per color. Across coincident runs each
+    // ribbon owns half the lane, even when their segment lengths differ.
+    const auto& sweeps=game.activeChart().sweeps;
+    const float ahead=game.ahead();
+    for (int hand=0;hand<2;++hand)
     {
-        const auto& sweep = *it;
-        if (sweep.start < game.firstObjectTime()) continue;
-        int h = sweep.hand;
-        float begin = std::max(0.f,sweep.start-now);
-        float end = std::min(game.ahead(),sweep.end-now);
-        if (end <= begin) continue;
-        auto path = [&](float t) -> Point {
-            float x = sweep.at(now+t), d = t/game.ahead();
-            if (arc) return layout.arc(game.centers[h],x,t);
-            Point p = layout.deck(LaneRadius*x,t);
-            p.y += 0.12f*std::sin(d*3.14159f);
-            return p;
-        };
-        auto offset = [](Point p, float x, float y) -> Point { return {p.x+x,p.y+y,p.z}; };
-        int count = 1+int((end-begin)*48);
-        Point far = path(end);
-        Point foot = layout.deck(far.x,end);
-        for (int i = count-1; i >= 0; --i)
+        auto other=sweeps.rbegin();
+        for (auto it = sweeps.rbegin(); it != sweeps.rend(); ++it)
         {
-            float t = begin+(end-begin)*i/count;
-            Point near = path(t);
-            float w = width;
-            if (arc)
+            const auto& sweep = *it;
+            if (sweep.hand!=hand || sweep.start < game.firstObjectTime()) continue;
+            int h = sweep.hand;
+            float begin = std::max(0.f,sweep.start-now);
+            float end = std::min(ahead,sweep.end-now);
+            if (end <= begin) continue;
+            auto path = [&](float t) -> Point {
+                float x = sweep.at(now+t);
+                if (arc) return layout.arc(game.centers[h],x,t);
+                return layout.deck(LaneRadius*x,t);
+            };
+            auto offset = [](Point p, float x, float y) -> Point { return {p.x+x,p.y+y,p.z}; };
+            int count = 1+int((end-begin)/ahead*72);
+            Point far = path(end);
+            Point foot = layout.deck(far.x,end);
+            for (int i = count-1; i >= 0; --i)
             {
-                // Project the timing of a lifted ribbon onto the button lanes.
-                Point base = layout.deck(near.x,t);
-                quad(offset(base,-w,0),offset(base,w,0),offset(foot,w,0),
-                     offset(foot,-w,0),handColor[h],90);
-                foot = base;
+                float t = begin+(end-begin)*i/count;
+                Point near = path(t);
+                float w = width;
+                if (arc)
+                {
+                    // Project the timing of a lifted ribbon onto the button lanes.
+                    Point base = layout.deck(near.x,t);
+                    quad(offset(base,-w,0),offset(base,w,0),offset(foot,w,0),
+                         offset(foot,-w,0),handColor[h],90);
+                    foot = base;
+                }
+                const float mid=now+t+(end-begin)/count*.5f;
+                while (other!=sweeps.rend() && (other->hand==h || other->start>mid)) ++other;
+                bool shared=false;
+                if (other!=sweeps.rend() && other->end>mid && other->start>=game.firstObjectTime())
+                {
+                    const float x=other->at(mid);
+                    const Point peer=arc ? layout.arc(game.centers[1-h],x,mid-now) : layout.deck(LaneRadius*x,mid-now);
+                    shared=std::abs(peer.x-(near.x+far.x)*.5f)<.012f && std::abs(peer.y-(near.y+far.y)*.5f)<.012f;
+                }
+                const float glow = preview ? 0.f : (game.onPath[h] ? 1.f : .65f*game.proximity[h]) *
+                                   std::max(0.f,1-t/(ahead*.38f));
+                const unsigned hue=h ? 0xff0651 : 0x0085ff;
+                const float l=shared && h ? 0 : -w, r=shared && !h ? 0 : w;
+                auto band=[&](float a,float b,unsigned color,int alpha) {
+                    quad(offset(near,a,0),offset(near,b,0),offset(far,b,0),offset(far,a,0),color,alpha);
+                };
+                band(l,r,hue,int(145+48*glow));
+                band(l,l+w*.13f,handColor[h],238);
+                band(r-w*.13f,r,handColor[h],238);
+                if (glow>0) band(l+w*.13f,r-w*.13f,ice,int(75*glow));
+                for (float sign : {-1.f,1.f})
+                {
+                    if (shared && (sign>0)!=bool(h)) continue;
+                    const float edge=sign*w, outer=edge*(1.32f+.6f*glow);
+                    fadeQuad(offset(near,edge,0),offset(far,edge,0),offset(far,outer,0),
+                             offset(near,outer,0),hue,int(58+85*glow),0);
+                }
+                far = near;
             }
-            float glow = preview ? 0.f : (game.onPath[h] ? 1.f : 0.65f*game.proximity[h]) *
-                         std::max(0.f,1-t/(game.ahead()*0.38f));
-            // Glass rails around a translucent, scrolling inner filament.
-            const unsigned light = handColor[h], hue = h ? 0xff1076 : 0x007aff;
-            const float wave = 0.5f+0.5f*std::cos((now+2.6f*t)*13.f);
-            for (float sign : {-1.f,1.f})
+            if (!preview && begin == 0)
             {
-                const float edge = sign*w;
-                fadeQuad(offset(near,edge,0),offset(far,edge,0),offset(far,edge*(1.75f+glow),0),
-                         offset(near,edge*(1.75f+glow),0),hue,int(98+95*glow),0);
-                fadeQuad(offset(near,edge,0),offset(far,edge,0),offset(far,0,w*0.44f),
-                         offset(near,0,w*0.44f),hue,233,int(80+74*wave+55*glow));
-                quad(offset(near,edge,0),offset(far,edge,0),offset(far,edge*0.86f,w*0.09f),
-                     offset(near,edge*0.86f,w*0.09f),light);
-                quad(offset(near,edge*0.90f,w*0.08f),offset(far,edge*0.90f,w*0.08f),
-                     offset(far,edge*0.84f,w*0.1f),offset(near,edge*0.84f,w*0.1f),ice,uint8_t(155+100*wave));
+                if (!game.onPath[h]) continue;
+                captured[h] = &sweep;
+                targets[h] = far;
             }
-            const float core = w*(0.08f+0.12f*wave+0.24f*glow);
-            quad(offset(near,-core,w*0.44f),offset(near,core,w*0.44f),offset(far,core,w*0.44f),
-                 offset(far,-core,w*0.44f),ice,uint8_t(78+84*wave+92*glow));
-            far = near;
-        }
-        if (!preview && begin == 0)
-        {
-            if (!game.onPath[h]) continue;
-            captured[h] = &sweep;
-            targets[h] = far;
         }
     }
-    // Composite after both ribbons, but before the strike line and notes.
+    // Composite after both ribbons, but before the strike line.
     // When the hands cross, keep the badges outside the pair of targets.
     const bool crossed = captured[0] && captured[1] && targets[0].x > targets[1].x;
     for (int h = 0; h < 2; ++h)
@@ -2163,7 +2220,12 @@ void Scene::draw(const Game& game, Point head, Rotation facing)
                 if (p.z == PanelZ || vertices[i].finish == Finish::MenuDepth)
                     p = {p.x*scale,p.y*scale,z+(p.z-PanelZ)*scale};
             }
-        if (game.arcadeVisible()) gloves(game,head);
+        if (game.arcadeVisible())
+        {
+            if (game.page==Page::Cabinet) controlDeck(game,0);
+            gloves(game,head);
+        }
+        controllers(game,head);
         if (const auto alpha = game.blackout())
         {
             quad({-1,1,0},{1,1,0},{1,-1,0},{-1,-1,0},0,alpha);

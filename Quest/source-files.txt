@@ -150,6 +150,10 @@ Shared/src/UTF8.cpp
 THIRD_PARTY_NOTICES.md
 docs/controls.md
 bin/fonts/NotoSansCJKjp-Regular.otf
+docs/images/arc.png
+docs/images/arcade-hud.png
+docs/images/arcade.png
+docs/images/controller.png
 docs/images/launcher.svg
 docs/images/library.png
 docs/images/practice.png
@@ -158,5 +162,6 @@ docs/images/results.png
 docs/images/scores.png
 docs/images/search.png
 docs/images/songs.png
+docs/images/speed.png
 docs/vr-port.md
 third_party/nlohmann_json/json.hpp

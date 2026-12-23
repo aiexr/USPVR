@@ -180,7 +180,7 @@ void Scene::cabinetPanel(Point center,float w,float h,float cut,float rise,
 
 void Scene::cabinet(const Game& game)
 {
-    // Metres relative to the calibrated eye. The screen slides above a fixed deck.
+    // Metres relative to the calibrated eye. Screen and control deck have independent reach.
     const float z=game.settings.monitorZ();
     const auto& grid=game.activeChart().grid;
     const auto next=std::upper_bound(grid.begin(),grid.end(),game.time);
@@ -240,10 +240,12 @@ void Scene::cabinet(const Game& game)
 void Scene::controlDeck(const Game& game,float beat)
 {
     const float z=game.settings.monitorZ();
+    const float lift=game.settings.elevation();
     constexpr float front=ArcadeDeck::Front, back=ArcadeDeck::Back, y=ArcadeDeck::Height;
+    const float shift=game.settings.deckOffset();
     // Keep this inset flush with the slope at every screen distance.
     auto fascia=[&](float x,float t) -> Point {
-        return {x,-.514f+(y+.514f)*t,z+.012f+(back-z-.012f)*t};
+        return {x,-.514f+(y+lift+.514f)*t,z+.012f+(back+shift-z-.012f)*t};
     };
     auto band=[&](float halfWidth,float from,float to,unsigned color,Finish finish=Finish::Casing) {
         quad(fascia(-halfWidth,from),fascia(halfWidth,from),fascia(halfWidth,to),fascia(-halfWidth,to),color);
@@ -253,7 +255,7 @@ void Scene::controlDeck(const Game& game,float beat)
     band(.318f,.03f,1,shell);
     band(.294f,.13f,.89f,gasket);
     // Match the vertical hole pitch to the horizontal pitch as the screen moves.
-    const float slopeLength=std::hypot(y+.514f,back-z-.012f);
+    const float slopeLength=std::hypot(y+lift+.514f,back+shift-z-.012f);
     band(.288f,.16f,.86f,0x31383c,Finish::Grille);
     for(size_t i=vertices.size()-6;i<vertices.size();++i)
         vertices[i].v*=.70f*slopeLength/.576f;
@@ -284,6 +286,7 @@ void Scene::controlDeck(const Game& game,float beat)
     halfRing(24);
 
     // Raised deck, wrist rail and replaceable control plate.
+    const auto first=vertices.size();
     const float mid=(front+back)/2;
     cabinetPanel({0,y-.065f,front-.018f},.642f,.111f,.014f,.012f,graphite,Finish::Casing,false);
     cabinetPanel({0,y-.037f,front-.008f},.635f,.057f,.012f,.006f,shell,Finish::Casing,false);
@@ -329,8 +332,8 @@ void Scene::controlDeck(const Game& game,float beat)
         const bool fx=i>=4;
         const auto key=ArcadeDeck::key(i);
         const unsigned idle=fx ? 0xff8526 : 0xd4e4ed;
-        const float travel=game.keyTravel[i];
-        const unsigned lit=key.x<0 ? blue : rose;
+        const float travel=game.page==Page::Playing ? game.keyTravel[i] : 0;
+        const unsigned lit=fx ? 0xff2818 : 0x146aff;
         auto channel=[&](int shift) {
             return unsigned(((idle>>shift)&255)*(1-travel)+((lit>>shift)&255)*travel);
         };
@@ -383,6 +386,11 @@ void Scene::controlDeck(const Game& game,float beat)
                     depth-d*std::cos(angle)+w*std::sin(angle)};
         };
         quad(tick(.010f,-.003f),tick(.036f,-.003f),tick(.036f,.003f),tick(.010f,.003f),white);
+    }
+    for (size_t i=first;i<vertices.size();++i)
+    {
+        vertices[i].position.z+=shift;
+        vertices[i].position.y+=lift;
     }
 }
 
@@ -452,7 +460,9 @@ void Scene::monitor(const Game& game)
         menuText(-0.679f,0.989f,0.041f,"BPM",white,0.156f,0);
         menuText(-0.315f,0.989f,0.046f,std::to_string(game.activeChart().bpmAt(game.time)*game.playbackRate()/100),blue,0.17f,1);
         menuText(-0.688f,0.913f,0.039f,"SPEED",white,0.169f,0);
-        menuText(-0.304f,0.913f,0.043f,std::to_string(game.noteSpeed())+"%",blue,0.174f,1);
+        menuText(-0.304f,0.913f,0.043f,Game::speedLabel(game.noteSpeed()),blue,0.174f,1);
+        if (game.speedFeedback>0)
+            menuText(-.5f,.754f,.069f,"SPEED   "+Game::speedLabel(game.noteSpeed()),warm,.47f);
         bezel(0.385f,0.935f,0.697f,0.171f,0.042f,0x2b3033,white);
         plate(0.208f,1.038f,0.268f,0.063f,0.022f,white);
         text(0.208f,1.038f,0.038f,"SCORE",dark);

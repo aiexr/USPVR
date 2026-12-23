@@ -15,7 +15,7 @@ constexpr unsigned ink=0x10191e, muted=0xbfcace, panel=0x25333a, activeFace=0x10
 // Matches the single-pass materials in Renderer.cpp.
 enum class Finish : uint32_t { Flat, Alloy, Halo, Foil, Enamel, Sky, Deck, Moon, Hull, Blackout, MenuDepth, Spectrum,
                                Chip, FxChip, Hold, Beam, Speaker, DialSide, DialCap, Casing, LightGuide, KeyLens,
-                               Grille, Socket, Fastener, ControlPlate, KeySkirt };
+                               Grille, Socket, Fastener, ControlPlate, KeySkirt, Jacket };
 
 struct Vertex
 {
@@ -39,6 +39,8 @@ class Scene
 {
 public:
     std::vector<Vertex> vertices;
+    static constexpr int Tile=256, Columns=4;
+    std::unordered_map<std::string,int> jackets;
     static constexpr int AtlasSize=4096, AtlasCells=128*128;
     static constexpr int FontHeader=192+4*AtlasCells;
     struct ExtraGlyph { uint16_t slot; uint8_t advance; };
@@ -59,6 +61,7 @@ private:
     void cabinet(const Game& game);
     void controlDeck(const Game& game,float beat);
     void gloves(const Game& game, Point head);
+    void controllers(const Game& game, Point head);
     void monitor(const Game& game);
     void fadeQuad(Point a, Point b, Point c, Point d, unsigned color, int start, int end);
     void halo(Point center, float rx, float ry, unsigned color, int opacity);
