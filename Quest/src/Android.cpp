@@ -287,13 +287,14 @@ class App
     std::string lastSettings,lastPad;
     std::string jacketId,previewId,activeLoad;
     bool previewPending=false,cancelledLoad=false;
-    float dwell=0;
+    float dwell=0,warmIn=0;
+    std::chrono::steady_clock::time_point loadStart;
     std::future<SkillRadar> analyzing;
     std::string radarId;
     using Loaded = std::pair<Chart,std::vector<float>>;
     std::future<Loaded> loading;
     struct SongReply {
-        std::string error,loaded,cache;
+        std::string error,loaded,cache,pcm;
         std::vector<SongInfo> songs;
         int skipped=0;
     };
@@ -308,6 +309,7 @@ class App
         {
             result.loaded=json.at("loaded").get<std::string>();
             result.cache=json.at("cache").get<std::string>();
+            result.pcm=json.at("pcm").get<std::string>();
         }
         else
         {
@@ -401,10 +403,11 @@ class App
         if (previewId!=id)
         {
             audio.stopPreview();
-            if (previewPending) sendSongRequest("preview","");
+            sendSongRequest("focus",id);
             previewId=id;
             previewPending=false;
             dwell=0;
+            warmIn=.65f;
         }
         if (!id.empty() && dwell>=0)
         {
@@ -416,6 +419,10 @@ class App
                 dwell=-1;
             }
         }
+        // Give a settled selection a head start. Never queue whole songs
+        // during a quick scroll, or decode the current playable chart again.
+        if (browsing && id.size()==64 && id!=game.chart.id && game.loadingId.empty() &&
+            warmIn>0 && (warmIn-=dt)<=0) sendSongRequest("warm",id);
         if (previewPending)
             if (auto bytes=pollBytes(pollPreview))
             {
@@ -447,7 +454,7 @@ class App
         if (!game.waiting && game.loadingId.empty() && activeLoad.empty()) return;
         try
         {
-            // Drain the previous request before reusing selected.pcm. A new
+            // Drain the previous request before reusing selected.ksh. A new
             // choice can replace the queued request at any point meanwhile.
             if (!activeLoad.empty() && activeLoad!=game.loadingId && !cancelledLoad)
             {
@@ -462,6 +469,8 @@ class App
                 if (cancelledLoad) return;
                 audio.replaceTrack(std::move(result.second));
                 game.chooseChart(std::move(result.first));
+                LOG("Chart ready in %lld ms",static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(
+                    std::chrono::steady_clock::now()-loadStart).count()));
                 return;
             }
             if (activeLoad.empty() && !game.songRequest.empty())
@@ -469,7 +478,11 @@ class App
                 auto op=std::exchange(game.songRequest,{});
                 const auto& arg=game.songArgument;
                 cancelledLoad=false;
-                if (op=="load") activeLoad=arg;
+                if (op=="load")
+                {
+                    activeLoad=arg;
+                    loadStart=std::chrono::steady_clock::now();
+                }
                 if (op=="load" && (arg=="Switchyard" || arg=="Undertow"))
                 {
                     loading=std::async(std::launch::async,[assets=activity->assetManager,id=arg]{
@@ -495,9 +508,9 @@ class App
             else if (!reply.loaded.empty())
             {
                 if (reply.loaded!=activeLoad) throw std::runtime_error("Unexpected chart");
-                const auto path=reply.cache+"/selected.";
+                const auto path=reply.cache+"/selected.ksh";
                 const auto& id=reply.loaded;
-                loading=std::async(std::launch::async,[id,path] {
+                loading=std::async(std::launch::async,[id,path,pcm=reply.pcm] {
                     auto read=[](const std::string& file) {
                         std::ifstream input(file,std::ios::binary|std::ios::ate);
                         const auto size=input.tellg();
@@ -505,10 +518,9 @@ class App
                         std::string data(size_t(size),'\0');
                         input.seekg(0);
                         if (!input.read(data.data(),data.size())) throw std::runtime_error("Incomplete audio cache");
-                        std::remove(file.c_str());
                         return data;
                     };
-                    return prepareSong(id,read(path+"ksh"),read(path+"pcm"));
+                    return prepareSong(id,read(path),read(pcm));
                 });
             }
             else { renderer->clearJackets(); game.scanComplete(std::move(reply.songs),reply.skipped); }

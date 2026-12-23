@@ -1754,7 +1754,9 @@ void Game::updateFrame(const Input& next,float audioSeconds)
         for (int i = 0; i < count; ++i)
         {
             if (page==Page::Browser && (!browser.enabled(i) ||
-                (browser.pinned && !trigger && browser.resultIndex(i)>=0))) continue;
+                // A drifting pointer must not replace a confirmed song. A
+                // trigger click or deliberate stick movement can still switch.
+                ((browser.pinned || !loadingId.empty()) && !trigger && browser.resultIndex(i)>=0))) continue;
             if (std::abs(input.cursor.y-rowY(i)) > rowHalfHeight(i)) continue;
             if (modeRow(i) ? pointedMode() < 0 : std::abs(input.cursor.x-rowX(i)) > rowWidth(i)/2) continue;
             selectRow(i);

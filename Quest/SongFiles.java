@@ -319,11 +319,49 @@ final class SongFiles {
         stage.delete();
     }
 
+    // The library worker is the only writer. A chart and its sibling
+    // difficulties can reuse the same recording without sharing chart data.
+    interface Decode { void write(OutputStream output) throws IOException; }
+
+    static File audioCache(File root,File music,Decode decode) throws IOException {
+        File dir=new File(root,"pcm-v1");
+        if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Audio cache unavailable");
+        long size=music.length(), modified=music.lastModified();
+        if (size<=0 || size>MAX_AUDIO) throw new IOException("Invalid audio file");
+        String key=music.getPath()+"\n"+size+"\n"+modified;
+        File entry=new File(dir,digest(key.getBytes(StandardCharsets.UTF_8))+".pcm");
+        if (modified>0 && validPcm(entry)) {
+            entry.setLastModified(System.currentTimeMillis());
+            return entry;
+        }
+        File temp=new File(dir,"decoding.tmp");
+        try {
+            try (OutputStream out=new BufferedOutputStream(new FileOutputStream(temp),65536)) {
+                decode.write(out);
+            }
+            if (!validPcm(temp) || music.length()!=size || music.lastModified()!=modified)
+                throw new IOException("Incomplete or changed audio");
+            Files.move(temp.toPath(),entry.toPath(),StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE);
+        } finally { temp.delete(); }
+        File[] others=dir.listFiles(f->f.getName().endsWith(".pcm") && !entry.equals(f));
+        if (others!=null) {
+            Arrays.sort(others,Comparator.comparingLong(File::lastModified).reversed());
+            long used=entry.length();
+            for (File old:others) if ((used+=old.length())>128*MB) old.delete();
+        }
+        return entry;
+    }
+
+    private static boolean validPcm(File file) {
+        long bytes=file.length();
+        return bytes>=96000 && bytes<=MAX_SECONDS*96000L && bytes%2==0;
+    }
+
     // Convert interleaved 16-bit PCM blocks to 48 kHz mono. Keep an integer
     // clock across decoder buffers so a long chart cannot drift by a sample per block.
     static final class Mixer {
         final OutputStream out;
-        final byte[] buffer=new byte[16384];
+        final byte[] buffer=new byte[16384], input=new byte[16384];
         long frames, samples;
         int previous,rate,channels;
         Mixer(OutputStream out) { this.out=out; }
@@ -332,24 +370,30 @@ final class SongFiles {
                 (frames>0 && (rate!=hz || channels!=count))) throw new IOException("Unsupported audio format");
             rate=hz;
             channels=count;
-            pcm.order(java.nio.ByteOrder.LITTLE_ENDIAN);
             int used=0;
-            while (pcm.remaining()>=2*count) {
-                int value=pcm.getShort();
-                if (count==2) value=(value+pcm.getShort())/2;
-                while (samples*hz<=frames*48000L) {
-                    if (samples>=MAX_SECONDS*48000L) throw new IOException("Song exceeds ten minutes");
-                    int sample=value+(int)((previous-value)*(frames*48000L-samples*hz)/48000);
-                    buffer[used++]=(byte)sample;
-                    buffer[used++]=(byte)(sample>>8);
-                    if (used==buffer.length) {
-                        out.write(buffer);
-                        used=0;
+            // Bulk-copy direct codec buffers instead of crossing the buffer
+            // boundary for every channel of every frame.
+            int stride=count*2;
+            while (pcm.remaining()>=stride) {
+                int n=Math.min(input.length,pcm.remaining()/stride*stride);
+                pcm.get(input,0,n);
+                for (int i=0;i<n;i+=stride) {
+                    int value=(input[i]&255)+(input[i+1]<<8);
+                    if (count==2) value=(value+(input[i+2]&255)+(input[i+3]<<8))/2;
+                    while (samples*hz<=frames*48000L) {
+                        if (samples>=MAX_SECONDS*48000L) throw new IOException("Song exceeds ten minutes");
+                        int sample=hz==48000 ? value : value+(int)((previous-value)*(frames*48000L-samples*hz)/48000);
+                        buffer[used++]=(byte)sample;
+                        buffer[used++]=(byte)(sample>>8);
+                        if (used==buffer.length) {
+                            out.write(buffer);
+                            used=0;
+                        }
+                        samples++;
                     }
-                    samples++;
+                    previous=value;
+                    frames++;
                 }
-                previous=value;
-                frames++;
             }
             out.write(buffer,0,used);
         }

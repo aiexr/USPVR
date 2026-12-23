@@ -102,6 +102,21 @@ public final class SongFilesTest {
         check(songs.values().iterator().next().folder.endsWith("m / n"));
     }
 
+    static void audioCache(File root,File music) throws IOException {
+        File first=SongFiles.audioCache(root,music,out->out.write(new byte[96000]));
+        check(first.equals(SongFiles.audioCache(root,music,out->{ throw new AssertionError("decoded twice"); })));
+        Files.write(music.toPath(),new byte[]{1,2});
+        try {
+            SongFiles.audioCache(root,music,out->{
+                out.write(new byte[96000]);
+                throw new InterruptedIOException();
+            });
+            throw new AssertionError("cancelled decode published");
+        } catch (InterruptedIOException expected) {}
+        File replaced=SongFiles.audioCache(root,music,out->out.write(new byte[192000]));
+        check(!first.equals(replaced) && replaced.length()==192000);
+    }
+
     public static void main(String[] args) throws Exception {
         File root=Files.createTempDirectory("song-test").toFile().getCanonicalFile();
         try {
@@ -121,6 +136,7 @@ public final class SongFilesTest {
             }
             try { SongFiles.read(archive("too-big.ksh"),4); throw new AssertionError(); }
             catch (IOException expected) {}
+            audioCache(root,entry.music);
             ByteArrayOutputStream mono=new ByteArrayOutputStream();
             SongFiles.Mixer mixer=new SongFiles.Mixer(mono);
             for (int i=0;i<100;i++) {
@@ -131,6 +147,12 @@ public final class SongFilesTest {
             check(mixer.samples==47999 && mono.size()==95998);
             ByteBuffer out=ByteBuffer.wrap(mono.toByteArray()).order(ByteOrder.LITTLE_ENDIAN);
             while (out.hasRemaining()) check(out.getShort()==100);
+            mono.reset();
+            ByteBuffer direct=ByteBuffer.allocateDirect(40004).order(ByteOrder.LITTLE_ENDIAN);
+            for (int i=0;i<10001;i++) direct.putShort((short)-32768).putShort((short)32766);
+            new SongFiles.Mixer(mono).append(direct.flip(),48000,2);
+            check(mono.size()==20002);
+            for (byte b:mono.toByteArray()) check(b==-1);
         } finally { SongFiles.discard(root); }
         System.out.println("Song import tests passed");
     }

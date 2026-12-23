@@ -2729,6 +2729,19 @@ static void libraryTests(const Chart& elise)
     step(game);
     require(game.songRequest=="load" && game.songArgument==id && !game.waiting && game.loadingId==id,
             "selected local chart requests audio without locking the list");
+    auto drift=rest();
+    drift.pointing=true;
+    drift.cursor={game.rowX(SongBrowser::Result),game.rowY(SongBrowser::Result),PanelZ};
+    game.update(drift,0);
+    require(game.browser.index==1 && game.loadingId==id && game.songRequest=="load",
+            "hovering another song does not cancel a confirmed load");
+    drift.down[Input::RightTrigger]=true;
+    game.update(drift,0);
+    require(game.page==Page::Ready && game.loadingId.empty(),"explicit click replaces pending song");
+    step(game,0,true);
+    step(game,-1);
+    step(game);
+    require(game.loadingId==id,"request again from song select");
     Scene covers;
     covers.jackets[id]=5;
     covers.draw(game);

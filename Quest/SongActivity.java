@@ -89,6 +89,7 @@ public final class SongActivity extends NativeActivity {
     private volatile Map<String,SongFiles.Entry> local=Collections.emptyMap();
     private volatile byte[] jacketData;
     private volatile boolean cancelLoad;
+    private volatile File wantedMusic;
     private volatile int previewGeneration;
     private byte[] previewData;
 
@@ -150,7 +151,7 @@ public final class SongActivity extends NativeActivity {
                     if (song==null) throw new IOException();
                     song.source();
                     ByteArrayOutputStream out=new ByteArrayOutputStream(song.lengthMs()*96);
-                    decode(song,out,generation);
+                    decode(song,out,true,()->generation!=previewGeneration);
                     result=out.toByteArray();
                 }
             } catch (Exception failed) { result=new byte[0]; }
@@ -182,10 +183,27 @@ public final class SongActivity extends NativeActivity {
     }
 
     public void requestSongs(String op,String arg) {
+        if (op.equals("focus")) {
+            SongFiles.Entry song=local.get(arg);
+            wantedMusic=song==null ? null : song.music;
+            preview("");
+            return;
+        }
         if (op.equals("load")) cancelLoad=false;
         if (op.equals("cancelLoad")) cancelLoad=true;
         else if (op.equals("preview")) preview(arg);
-        else if (op.equals("jacket")) {
+        else if (op.equals("warm")) {
+            // Share the single worker with load so a click joins work already
+            // in progress. A speculative failure never replaces a user reply.
+            worker.execute(() -> {
+                SongFiles.Entry song=local.get(arg);
+                if (song==null || !song.music.equals(wantedMusic)) return;
+                try {
+                    song.source();
+                    SongFiles.audioCache(getCacheDir(),song.music,out->decode(song,out,false,()->!song.music.equals(wantedMusic)));
+                } catch (Exception ignored) { /* Retry on explicit selection. */ }
+            });
+        } else if (op.equals("jacket")) {
             artwork.execute(() -> {
                 try { jacketData=jacket(local.get(arg)); }
                 catch (Exception invalid) { jacketData=new byte[0]; }
@@ -238,6 +256,7 @@ public final class SongActivity extends NativeActivity {
         SongFiles.Index index=useCache ? new SongFiles.Index(cache) : new SongFiles.Index();
         Map<String,SongFiles.Entry> found=new LinkedHashMap<>();
         File usb=getExternalFilesDir("songs");
+        if (!useCache) SongFiles.discard(new File(getCacheDir(),"pcm-v1"));
         int skipped=index.scan(new File(getFilesDir(),"songs"),found);
         if (usb!=null) skipped+=index.scan(usb,found);
         Romaji romaji=new Romaji(()->getAssets().open("readings.tsv"));
@@ -305,19 +324,16 @@ public final class SongActivity extends NativeActivity {
     private void load(SongFiles.Entry song) throws Exception {
         if (song==null) throw new IOException();
         String ksh=java.text.Normalizer.normalize(song.source(),java.text.Normalizer.Form.NFC);
-        File pcm=new File(getCacheDir(),"selected.pcm");
-        try (OutputStream out=new BufferedOutputStream(new FileOutputStream(pcm),65536)) {
-            decode(song,out,0);
-        }
+        File pcm=SongFiles.audioCache(getCacheDir(),song.music,out->decode(song,out,false,()->cancelLoad));
         try (FileOutputStream file=new FileOutputStream(new File(getCacheDir(),"selected.ksh"))) {
             file.write(ksh.getBytes(StandardCharsets.UTF_8));
         }
-        reply(new JSONObject().put("loaded",song.id).put("cache",getCacheDir().getAbsolutePath()));
+        reply(new JSONObject().put("loaded",song.id).put("cache",getCacheDir().getAbsolutePath()).put("pcm",pcm.getAbsolutePath()));
     }
 
     // Full loads and short, cancellable auditions share format handling.
-    private void decode(SongFiles.Entry song,OutputStream out,int generation) throws Exception {
-        final boolean preview=generation!=0;
+    private static void decode(SongFiles.Entry song,OutputStream out,boolean preview,
+                               java.util.function.BooleanSupplier cancelled) throws IOException {
         final long targetUs=preview ? song.offsetMs()*1000L : 0;
         MediaExtractor extractor=new MediaExtractor();
         MediaCodec decoder=null;
@@ -347,7 +363,7 @@ public final class SongActivity extends NativeActivity {
             long start=System.nanoTime();
             while (true) {
                 if (Thread.interrupted() || System.nanoTime()-start>90000000000L) throw new IOException();
-                if (preview ? generation!=previewGeneration : cancelLoad) throw new InterruptedIOException();
+                if (cancelled.getAsBoolean()) throw new InterruptedIOException();
                 if (preview && mix.samples>=song.lengthMs()*48L) break;
                 long timestamp;
                 ByteBuffer block;
