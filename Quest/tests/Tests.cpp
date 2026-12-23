@@ -2750,6 +2750,7 @@ static void libraryTests(const Chart& elise)
     Game game(elise);
     aim(game,Game::GetSongsRow,game.rowX(Game::GetSongsRow));
     require(game.page==Page::GetSongs,"Get Songs on Home");
+    require(game.choices().size()==4 && game.choices()[0]=="Import files","local import is the first action");
     aim(game,0);
     require(game.waiting && game.songRequest=="pick","open the document picker");
     game.scanComplete({shortSong.song},0);

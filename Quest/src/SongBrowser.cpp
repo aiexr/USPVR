@@ -117,45 +117,43 @@ void SongBrowser::sortLibrary()
 
 void SongBrowser::refresh()
 {
+    matches.clear();
+    charts.clear();
+    pinned=false;
+    index = 0;
+    std::unordered_map<std::string_view,size_t> rows;
+    std::istringstream words(query);
+    std::vector<std::string> terms;
+    for (std::string word; words>>word;) terms.push_back(upper(word));
+    for (size_t i=0;i<library.size();++i)
     {
-        matches.clear();
-        charts.clear();
-        pinned=false;
-        index = 0;
-        std::unordered_map<std::string_view,size_t> rows;
-        std::istringstream words(query);
-        std::vector<std::string> terms;
-        for (std::string word; words>>word;) terms.push_back(upper(word));
-        for (size_t i=0;i<library.size();++i)
+        const auto& song=library[i];
+        if (favoritesOnly && !song.favorite) continue;
+        if (!folder.empty() && song.folder!=folder) continue;
+        if ((status==1 && song.plays) || (status==2 && !song.plays) || (status==3 && !song.clears) ||
+            (status==4 && (!song.plays || song.clears))) continue;
+        if (level && (song.level <= (level-1)*5 || (level<4 && song.level>level*5))) continue;
+        if (!terms.empty())
         {
-            const auto& song=library[i];
-            if (favoritesOnly && !song.favorite) continue;
-            if (!folder.empty() && song.folder!=folder) continue;
-            if ((status==1 && song.plays) || (status==2 && !song.plays) || (status==3 && !song.clears) ||
-                (status==4 && (!song.plays || song.clears))) continue;
-            if (level && (song.level <= (level-1)*5 || (level<4 && song.level>level*5))) continue;
-            if (!terms.empty())
-            {
-                const auto text = upper(song.title+" "+song.artist+" "+song.difficulty+" "+song.aliases);
-                if (!std::all_of(terms.begin(),terms.end(),[&](const auto& term){return text.find(term)!=std::string::npos;})) continue;
-            }
-            // Group after filtering so a search for a difficulty opens that chart.
-            size_t row=matches.size();
-            if (!song.favoriteId.empty()) row=rows.emplace(song.favoriteId,row).first->second;
-            if (row==matches.size())
-            {
-                matches.push_back(song);
-                charts.emplace_back();
-            }
-            else if (auto it=selections.find(song.favoriteId); it!=selections.end() && it->second==song.id)
-                matches[row]=song;
-            charts[row].push_back(i);
+            const auto text = upper(song.title+" "+song.artist+" "+song.difficulty+" "+song.aliases);
+            if (!std::all_of(terms.begin(),terms.end(),[&](const auto& term){return text.find(term)!=std::string::npos;})) continue;
         }
-        for (auto& group:charts)
-            if (group.size()>1) std::stable_sort(group.begin(),group.end(),[&](size_t a,size_t b){
-                return library[a].level<library[b].level;
-            });
+        // Group after filtering so a search for a difficulty opens that chart.
+        size_t row=matches.size();
+        if (!song.favoriteId.empty()) row=rows.emplace(song.favoriteId,row).first->second;
+        if (row==matches.size())
+        {
+            matches.push_back(song);
+            charts.emplace_back();
+        }
+        else if (auto it=selections.find(song.favoriteId); it!=selections.end() && it->second==song.id)
+            matches[row]=song;
+        charts[row].push_back(i);
     }
+    for (auto& group:charts)
+        if (group.size()>1) std::stable_sort(group.begin(),group.end(),[&](size_t a,size_t b){
+            return library[a].level<library[b].level;
+        });
     top=index/Rows*Rows;
     layout();
 }

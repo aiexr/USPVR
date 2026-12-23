@@ -1,6 +1,7 @@
 .gitattributes
 .github/ISSUE_TEMPLATE/bug_report.md
 .github/ISSUE_TEMPLATE/feature_request.md
+.github/workflows/build.yml
 .gitignore
 Audio/include/Audio/AudioBase.hpp
 Audio/include/Audio/DSP.hpp
@@ -152,6 +153,9 @@ Shared/src/TextStream.cpp
 Shared/src/UTF8.cpp
 THIRD_PARTY_NOTICES.md
 docs/controls.md
+docs/gameplay/dial.mp4
+docs/gameplay/fx.mp4
+docs/gameplay/slams.mp4
 docs/gameplay/dial.webp
 docs/gameplay/fx.webp
 docs/gameplay/slams.webp

@@ -324,7 +324,6 @@ class App
                 song.artist=item.at("artist").get<std::string>();
                 song.level=item.value("level",0);
                 song.bpm=item.value("bpm",0);
-                song.levels=item.value("levels",std::string{});
                 song.difficulty=item.value("difficulty",std::string{});
                 song.folder=item.value("folder",std::string("Imports"));
                 song.aliases=item.value("aliases",std::string{});

@@ -18,7 +18,7 @@ import java.util.concurrent.*;
 import org.json.*;
 
 // Only explicitly requested files leave the system picker. Archive handling,
-// indexing and audio decoding all run off the XR and audio threads.
+// indexing and audio decoding run off the XR and audio threads.
 public final class SongActivity extends NativeActivity {
     private static final int PICK=41;
     private AudioFocusRequest focus;

@@ -911,7 +911,7 @@ void Scene::browserMenu(const Game& game)
     menuText(-.558f,.594f,.042f,query.empty() ? "Search title or artist" : visible+(std::fmod(game.menuTime,1.f)<.6f ? " |" : ""),
              query.empty() ? muted : ice,1.11f,0);
     rect(0,.537f,1.168f,.005f,cyan);
-    if (!game.songStatus.empty()) menuText(0,.129f,.032f,game.songStatus,gold,1.46f);
+if (!game.songStatus.empty()) menuText(0,.129f,.032f,game.songStatus,gold,1.46f);
     for (int i=0;i<int(browser.keys.size());++i)
     {
         const auto& k=browser.keys[i];
@@ -1222,7 +1222,7 @@ void Scene::menu(const Game& game)
         const auto items=game.choices();
         for (int i=0;i<int(items.size());++i) action(game,i,items[i],false,i+1==int(items.size()));
         const char* hints[]={"Choose a ZIP or a KSH and its audio together",
-                             "Android/data/dev.uscvr.rhythm/files/songs","",""};
+                             "Android/data/io.github.aiexr.uspvr/files/songs","",""};
         menuText(0,-.54f,.038f,game.songStatus.empty() ? hints[game.selected] : game.songStatus,cyan,1.58f);
         pointer(game.input);
         return;

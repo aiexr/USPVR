@@ -37,8 +37,6 @@ USP VR includes *Elise*, *Undertow* and *Switchyard*. After the first launch, co
 
 For a single song, choose **Get Songs → Import files** and select a ZIP or the `.ksh` file and its audio together.
 
-Test builds from this fork use `Android/data/dev.uscvr.rhythm/files/`.
-
 [Player guide](docs/controls.md) · [Build from source](docs/vr-port.md#standalone-quest-build) · [MIT license](LICENSE.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
 ## LLM disclosure

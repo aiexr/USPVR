@@ -103,7 +103,7 @@ If Quest sees a keyboard, bind D, F, J, K, C, M and Enter. Press **A** on Touch 
 Follow [Add songs](../README.md#add-songs) for SideQuest or the file picker. To copy a library with ADB, launch the app once, then run this from your USC folder.
 
 ```sh
-adb push songs /sdcard/Android/data/dev.uscvr.rhythm/files/
+adb push songs /sdcard/Android/data/io.github.aiexr.uspvr/files/
 ```
 
 Choose **Get Songs → Scan folder**. The scanner reads subfolders and skips duplicate charts.

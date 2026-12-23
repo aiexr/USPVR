@@ -1,6 +1,6 @@
 # USP VR · Quest notices
 
-These credits cover the standalone Quest app and its source archive. The APK contains the texts under `assets/licenses/`. In the source tree see [Quest/licenses](Quest/licenses/), [LICENSE.md](LICENSE.md) and [Noto-OFL.txt](Quest/Noto-OFL.txt).
+These credits cover the standalone Quest app and its source archive. The APK contains the texts under `assets/licenses/`. In the source tree see [Quest/licenses](Quest/licenses/), [LICENSE.md](LICENSE.md) and [Noto Sans CJK JP license](Quest/licenses/NotoSansCJKjp-OFL.txt).
 
 ## Game and text
 
@@ -30,5 +30,6 @@ The edit in `Quest/Elise.pcm` excerpts and retimes the piano, rearranges phrases
 
 *Switchyard* and *Undertow* are original USP VR tracks. [The composition script](Quest/compose.py) synthesizes their audio and writes the KSH charts. They use no external recordings, samples or charts. The APK includes the rendered PCM and KSH files. NumPy is only used to regenerate them during development.
 
+The Quest release works offline. Imported charts, audio and jackets remain on the headset.
 
 Project and product names belong to their respective owners. This is an independent project.

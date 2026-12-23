@@ -20,7 +20,7 @@ adb install -r Quest/build/USP-VR.apk
 adb logcat -s USP-VR
 ```
 
-This fork uses `dev.uscvr.rhythm`. The offline release uses `io.github.aiexr.uspvr`. They can coexist and keep separate libraries.
+Local builds share the release package name, `io.github.aiexr.uspvr`. A debug key cannot update a release installation. Use a separate headset for development if you already have release saves.
 
 For updates, reuse the same signing key. The script uses `~/.android/debug.keystore` if present. Otherwise it creates `Quest/build/test.keystore`. If Android reports a signature mismatch, check which key signed the installed app. Uninstalling deletes its local data.
 
@@ -39,6 +39,18 @@ java -cp Quest/build/host dev.uscvr.rhythm.SongFilesTest
 ## Source archive
 
 Run `python3 Quest/package-source.py` to create `Quest/build/USP-VR-source.zip`. CI extracts that ZIP before testing and building. If a file is missing in CI, check [source-files.txt](../Quest/source-files.txt).
+
+## Sign a release
+
+Increase `versionCode` and update `versionName` in [AndroidManifest.xml](../Quest/AndroidManifest.xml). Set `USCVR_KEYSTORE` to the absolute path of the release keystore outside Git and `USCVR_KEY_ALIAS` to its alias. Enter the password when prompted.
+
+```sh
+./Quest/build-apk.sh --release
+python3 Quest/verify-apk.py Quest/build/USP-VR-release.apk
+"$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs Quest/build/USP-VR-release.apk
+```
+
+Compare the certificate SHA-256 with the previous release. Test an in-place update on Quest before uploading the signed file as **USP-VR.apk**. The build packages the [licenses and credits](../THIRD_PARTY_NOTICES.md) under `assets/licenses/`.
 
 ## Where to change things
 

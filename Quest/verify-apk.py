@@ -40,6 +40,9 @@ with zipfile.ZipFile(sys.argv[1]) as apk:
         if apk.read(name) != data:
             sys.exit(f'APK differs from source: {name}')
     dex = apk.read('classes.dex')
+    manifest = apk.read('AndroidManifest.xml')
+    if b'ksm.dev' in dex or any('android.permission.INTERNET'.encode(enc) in manifest for enc in ('utf-8', 'utf-16-le')):
+        sys.exit('Unexpected network access in offline build')
     if not dex.startswith(b'dex\n') or b'Ldev/uscvr/rhythm/SongActivity;' not in dex:
         sys.exit('Missing song service')
     font = apk.read('assets/type.bin')

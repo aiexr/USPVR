@@ -1,0 +1,39 @@
+name: Quest
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  quest:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Extract the standalone source
+        run: |
+          python3 Quest/package-source.py
+          unzip -q Quest/build/USP-VR-source.zip -d "$RUNNER_TEMP"
+      - name: Test the game
+        working-directory: ${{ runner.temp }}/USP-VR
+        run: |
+          cmake -S Quest -B host -DCMAKE_CXX_COMPILER=clang++
+          cmake --build host --parallel 3
+          ctest --test-dir host --output-on-failure
+          javac --release 11 -d host Quest/Romaji.java Quest/SongFiles.java Quest/tests/SongFilesTest.java
+          java -cp host dev.uscvr.rhythm.SongFilesTest
+      - name: Build a test-signed APK
+        working-directory: ${{ runner.temp }}/USP-VR
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          unset ANDROID_NDK_HOME ANDROID_NDK_ROOT
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;35.0.0' 'ndk;28.2.13676358' 'cmake;3.22.1'
+          ./Quest/build-apk.sh
+          python3 Quest/verify-apk.py Quest/build/USP-VR.apk
