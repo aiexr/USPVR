@@ -83,7 +83,7 @@ In Arcade, adjust **Screen** from 68 to 100 cm with the left stick or the − an
 
 **Settings → Display → Refresh rate** applies to both views. Leave it on **Auto** to let Quest choose, or use the left stick or − and + to request a supported rate from 72 to 120 Hz. Your choice is saved immediately. **Active display** shows the rate Quest is using. The game can render fewer frames per second than the display refreshes.
 
-The score sits at the upper right, with a vertical gauge alongside the lanes. BPM and note speed appear at the upper left. A rainbow flash marks SUPER, gold marks CRITICAL, blue marks NEAR and red marks ERROR on the affected button lane. Use Touch, hand tracking or a bound gamepad to play.
+The score sits at the upper right, with a vertical gauge alongside the lanes. BPM and note speed appear at the upper left. A white flash with cyan and pink edges marks SUPER, gold marks CRITICAL, blue marks NEAR and red marks ERROR on the affected button lane. Use Touch, hand tracking or a bound gamepad to play.
 
 <img src="images/arcade-hud.png" width="680" alt="Arcade view showing the side gauge, score, BPM and speed">
 
@@ -172,7 +172,7 @@ Touch controllers give a short click on selection. During play, taps, the start 
 
 Hold long notes through the end. In Immersive, track progress and note speed appear at the upper left. Your score is at the upper right, with the vertical gauge below. The chain count and judgment appear on the track. The white gauge marker shows the 70% clear threshold.
 
-**SUPER** flashes in rainbow colors for BT and FX taps within ±20.8 ms. Other precise taps earn **CRITICAL** for the same points. **NEAR** earns partial credit. **ERROR** is a miss.
+**SUPER** appears for BT and FX taps within ±20.8 ms. Other precise taps earn **CRITICAL** for the same points. **NEAR** earns partial credit. **ERROR** is a miss.
 
 Results count taps under **CHIP**, hold ticks under **LONG** and laser ticks under **TSUMAMI**. Successful hold and laser ticks count as SUPER. The timing bars split CRITICAL, NEAR and ERROR by early and late taps. A tap that times out counts as late. Missed hold and laser ticks have no timing direction. Older scores keep their original totals.
 

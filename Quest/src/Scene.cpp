@@ -1719,7 +1719,7 @@ void Scene::judgments(const Game& game, Point strike, float scale)
             auto& v = vertices[i];
             v.a = uint8_t(255*fade);
             if (i >= face && rating == Rating::Super)
-                v.finish = Finish::Spectrum;
+                v.finish = Finish::SplitGlyph;
             else if (i >= face && v.position.y < y)
             {
                 v.r = uint8_t(edge>>16);
@@ -1746,9 +1746,6 @@ void Scene::judgments(const Game& game, Point strike, float scale)
 }
 
 // All fragments originate on the actual lane at the calibrated judgment plane.
-// One hue per corner of a SUPER burst, shared by both eyes and the cabinet.
-constexpr unsigned spectrum[] = {0xff4999,0xff993f,0xffed47,0x52ffae,0x25dfff,0x8b83ff};
-
 void Scene::impact(Point center, float radius, unsigned color, float phase, bool sustained, bool chromatic)
 {
     const float tail = sustained ? 0.8f : 1-phase;
@@ -1756,8 +1753,8 @@ void Scene::impact(Point center, float radius, unsigned color, float phase, bool
     auto p = [&](float x, float y) -> Point { return {center.x+radius*x,center.y+radius*y,center.z}; };
     if (chromatic)
     {
-        halo(p(-0.51f,0),radius*1.35f,radius*1.36f,cyan,int(205*tail));
-        halo(p(0.51f,0),radius*1.35f,radius*1.36f,pink,int(205*tail));
+        halo(p(-0.34f,0),radius*1.17f,radius*1.24f,cyan,int(106*tail));
+        halo(p(0.34f,0),radius*1.17f,radius*1.24f,pink,int(106*tail));
     }
     else halo(center,radius*1.83f,radius*1.47f,color,int(245*tail));
     halo(center,radius*0.52f,radius*1.92f,ice,int(218*flash));
@@ -1774,12 +1771,23 @@ void Scene::impact(Point center, float radius, unsigned color, float phase, bool
         for (int i=0;i<6;++i)
         {
             const float a=0.5f*u-0.8660254f*v, b=0.8660254f*u+0.5f*v;
-            const float inner=r-(chromatic ? 0.065f : 0.044f)+0.024f*t;
-            const auto tint=chromatic ? spectrum[(i+layer*2)%6] : layer ? ice : color;
+            const float inner=r-0.044f+0.024f*t;
+            if (chromatic && !layer)
+            {
+                // Two faint displaced outlines behind the white impact.
+                for (float shift : {-.045f,.045f})
+                {
+                    auto fringe=[&](float k,float x,float y) {
+                        Point q=corner(k,x,y);
+                        q.x+=shift*radius;
+                        return q;
+                    };
+                    quad(fringe(r,u,v),fringe(r,a,b),fringe(inner,a,b),fringe(inner,u,v),
+                         shift<0 ? cyan : pink,uint8_t(128*(1-t)));
+                }
+            }
             quad(corner(r,u,v),corner(r,a,b),corner(inner,a,b),corner(inner,u,v),
-                 tint,uint8_t(250*(1-t)));
-            if (chromatic)
-                halo(corner(r,u,v),radius*0.48f,radius*0.45f,tint,int(175*(1-t)));
+                 layer ? ice : color,uint8_t(250*(1-t)));
             if ((i+layer)%2==0)
                 halo(corner(r,u,v),radius*0.19f,radius*0.17f,ice,int(245*(1-t)));
             u=a;
@@ -1796,7 +1804,7 @@ void Scene::impact(Point center, float radius, unsigned color, float phase, bool
         const float length = w*(i%3 ? 1.45f : 5.f);
         quad(p(x*r-y*w,y*r+x*w),p(x*(r+length),y*(r+length)),
              p(x*r+y*w,y*r-x*w),p(x*(r-length),y*(r-length)),
-             chromatic && i%4 ? spectrum[i%6] : i%3 ? ice : color,uint8_t(255*(1-t)));
+             i%3 ? ice : color,uint8_t(255*(1-t)));
     }
     halo(center,radius*1.68f,radius*0.155f,ice,int(255*tail));
     halo(center,radius*0.95f,radius*0.84f,ice,int(255*tail));
@@ -1977,7 +1985,7 @@ void Scene::highway(const Game& game)
                 const float reach = w*(0.5f+phase*1.12f);
                 Point star{center.x+std::cos(a)*reach,center.y+std::sin(a)*reach,center.z};
                 halo(star,w*0.31f,w*0.055f,ice,int(250*(1-phase)));
-                halo(star,w*0.056f,w*0.34f,spectrum[i%6],int(250*(1-phase)));
+                halo(star,w*0.056f,w*0.34f,ice,int(175*(1-phase)));
             }
         }
     }

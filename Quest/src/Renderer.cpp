@@ -134,12 +134,11 @@ void Renderer::init(XrInstance instance, XrSystemId system, AAssetManager* asset
                 float rim = 1.0-smoothstep(.0,.17,abs(fract(st.y*1.6)-.04));
                 float sky = smoothstep(-.7,.8,world.y);
                 rgb = rgb*(.64+.32*grainSize+.34*sky)+vec3(.033,.049,.056)*rim;
-            } else if (material == 28u) { // Soft spectrum across a SUPER lane
-                // A narrow diffraction band fades into the dark track.
-                float phase=.44*p.x+.06*p.y;
-                vec3 hue=cos(6.283185*(phase+vec3(.42,.09,-.24)));
-                rgb=.59+.41*hue;
-                a*=1.+.65*(1.-smoothstep(.0,.17,abs(p.y+.15)));
+            } else if (material == 28u) { // SUPER: silver wash, split only at the edges
+                vec3 fringe=p.x<0. ? vec3(.32,.84,1.) : vec3(1.,.53,.66);
+                float edge=smoothstep(.70,.98,abs(p.x));
+                rgb=mix(vec3(.87,.91,1.),fringe,edge);
+                a*=.73+.25*edge;
             } else if (material == 12u || material == 13u) { // BT and FX chips
                 // A single timing edge, with the same thickness on both widths.
                 float side=(1.-abs(p.x))*(material==13u ? 2. : 1.);
@@ -300,14 +299,17 @@ void Renderer::init(XrInstance instance, XrSystemId system, AAssetManager* asset
                 }
             } else {
                 if (material == 27u) rgb=texture(jackets,atlas).rgb;
-                else if (atlas.x >= 0.0) a *= texture(glyphs,atlas).r;
-                if (material == 11u) {
-                    // Use the glyph's own height in its 96px cell. The
-                    // spectrum stays registered in both eyes and on the monitor.
-                    float y = fract(atlas.y*float(textureSize(glyphs,0).y)/96.0);
-                    vec3 hue = 0.5 + 0.5*cos(6.283185*(y*1.64 + vec3(-0.32,0.35,0.01)));
-                    rgb = 0.32 + 0.67*hue + 0.36*(1.0-smoothstep(0.0,0.064,abs(y-0.47)));
-                }
+                else if (material == 11u) {
+                    // Offset the glyph mask in atlas space so the white face
+                    // stays sharp and both eyes see the same tiny color fringe.
+                    highp vec2 dx=vec2(2.5/float(textureSize(glyphs,0).x),0.);
+                    float face=texture(glyphs,atlas).r;
+                    float left=texture(glyphs,atlas+dx).r;
+                    float right=texture(glyphs,atlas-dx).r;
+                    rgb=mix(vec3(.23,.84,1.),vec3(1.,.36,.54),step(left,right));
+                    rgb=mix(rgb,vec3(1.),face);
+                    a*=max(face,.68*max(left,right));
+                } else if (atlas.x >= 0.0) a *= texture(glyphs,atlas).r;
                 if (material == 3u) { // Foil on the face of a glyph or a facet
                     float stripe = abs(fract(stage.x*0.52 - stage.y*0.31 - shimmer) - 0.5);
                     float glint = 1.0 - smoothstep(0.0,0.10,stripe);
