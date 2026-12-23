@@ -6,31 +6,38 @@ Play K-Shoot MANIA charts on Meta Quest with two Touch controllers. USP VR start
 <a href="https://github.com/aiexr/uspvr/raw/refs/heads/main/docs/gameplay/fx.mp4"><img src="docs/gameplay/fx.webp" width="32%" alt="Hitting BT notes and holding the orange FX notes"></a>
 <a href="https://github.com/aiexr/uspvr/raw/refs/heads/main/docs/gameplay/slams.mp4"><img src="docs/gameplay/slams.webp" width="32%" alt="Playing blue laser slams and a pink sweep to reach a 357 chain"></a>
 
-The clips show gameplay in [Arcade mode](docs/images/arcade.png). Turn off **Arcade** on the title screen to [play without the cabinet](docs/images/arc.png).
+*Recorded on Quest. Click a clip to watch at 60 fps without sound.*
+
+## Features
+
+- [Arcade cabinet](docs/images/arcade.png) or [immersive lanes](docs/images/arc.png)
+- Adjustable note speed for one chart or your whole library
+- [Five laser modes](docs/controls.md#laser-controls) with adjustable aim assist
+- Practice from any point at 50–150% playback speed
+- Local scores, personal bests and a timing breakdown by note type
+- Favorites, difficulty filters and romaji search for Japanese songs
+- Display refresh rates up to **120 Hz** on supported headsets
+- Experimental [hand tracking](docs/controls.md#hand-tracking) and [USB controller support](docs/controls.md#usb-gamepad)
 
 ## Install on Quest
 
-1. Sign in to GitHub and open the [latest successful Quest build](https://github.com/aiexr/uspvr/actions/workflows/build.yml?query=branch%3Amain+is%3Asuccess). Under **Artifacts**, download **USP-VR-Quest-test** and unzip it.
+1. Download **USP-VR.apk** from [GitHub Releases](https://github.com/aiexr/uspvr/releases).
 2. [Set up SideQuest Desktop](https://sidequestvr.com/setup-howto), connect your Quest over USB and allow USB debugging.
-3. Install `USP-VR.apk` in SideQuest. Open **Library → Unknown Sources → USP VR** on your headset.
+3. Install the APK in SideQuest. Open **Library → Unknown Sources → USP VR** on the headset.
 
 ### Update on Quest
 
-**Keep USP VR installed** to preserve your songs, scores and settings. Install the new APK over the old one in SideQuest. Updates require the [same signing key](docs/vr-port.md#packaging-and-signing). Skip builds marked as using a temporary key.
+Download the new APK from [Releases](https://github.com/aiexr/uspvr/releases) and install it over the previous release in SideQuest. **Keep the app installed** to preserve your songs, scores and settings.
 
-## Play a song
-
-Open **Play** and pick *Elise*, *Undertow* or *Switchyard*. Use either thumbstick to scroll. Choose a difficulty on the right, then select **Continue → Play**.
-
-Use the grips for the outer BT lanes and the triggers for the inner lanes. Press **X** for FX-L and **A** for FX-R. In [Dial mode](docs/controls.md#laser-controls), roll your left wrist for the blue laser and your right for pink.
-
-Press **Menu** on the left controller to pause and change **Note speed**. To slow down the song or start partway through, choose **Practice** before you play.
+The first release installs alongside older test builds. Those saves stay with the test build. Copy your songs into the release folder below.
 
 ## Add songs
 
-After the first launch, copy your USC `songs` folder into `Android/data/dev.uscvr.rhythm/files/` on the headset. Choose **Get Songs → Scan folder**.
+USP VR includes *Elise*, *Undertow* and *Switchyard*. After the first launch, copy your USC `songs` folder into `Android/data/io.github.aiexr.uspvr/files/` on the headset. Choose **Get Songs → Scan folder**.
 
 For a single song, choose **Get Songs → Import files** and select a ZIP or the `.ksh` file and its audio together.
+
+Test builds from this fork use `Android/data/dev.uscvr.rhythm/files/`.
 
 [Player guide](docs/controls.md) · [Build from source](docs/vr-port.md#standalone-quest-build) · [MIT license](LICENSE.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
