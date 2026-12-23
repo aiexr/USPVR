@@ -6,11 +6,9 @@ Play K-Shoot MANIA charts on Meta Quest with two Touch controllers. USP VR start
 <a href="https://github.com/aiexr/uspvr/raw/refs/heads/main/docs/gameplay/fx.mp4"><img src="docs/gameplay/fx.webp" width="32%" alt="Hitting BT notes and holding the orange FX notes"></a>
 <a href="https://github.com/aiexr/uspvr/raw/refs/heads/main/docs/gameplay/slams.mp4"><img src="docs/gameplay/slams.webp" width="32%" alt="Playing blue laser slams and a pink sweep to reach a 357 chain"></a>
 
-*Recorded on Quest. Click a clip to watch at 60 fps without sound.*
-
 ## Features
 
-- [Arcade cabinet](docs/images/arcade.png) or [immersive lanes](docs/images/arc.png)
+- Arcade cabinet or immersive lanes
 - Adjustable note speed for one chart or your whole library
 - [Five laser modes](docs/controls.md#laser-controls) with adjustable aim assist
 - Practice from any point at 50–150% playback speed
@@ -18,6 +16,9 @@ Play K-Shoot MANIA charts on Meta Quest with two Touch controllers. USP VR start
 - Favorites, difficulty filters and romaji search for Japanese songs
 - Display refresh rates up to **120 Hz** on supported headsets
 - Experimental [hand tracking](docs/controls.md#hand-tracking) and [USB controller support](docs/controls.md#usb-gamepad)
+
+<a href="docs/images/arcade.png"><img src="docs/images/arcade.png" width="49%" alt="Arcade mode with the track on the cabinet screen"></a>
+<a href="docs/images/arc.png"><img src="docs/images/arc.png" width="49%" alt="Immersive mode with the lanes extending into the room"></a>
 
 ## Install on Quest
 
