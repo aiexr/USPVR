@@ -287,7 +287,7 @@ class App
     std::string lastSettings,lastPad;
     std::string jacketId,previewId,activeLoad;
     bool previewPending=false,cancelledLoad=false;
-    float dwell=0,warmIn=0;
+    float dwell=0,warmIn=0,saveLibraryIn=0;
     std::chrono::steady_clock::time_point loadStart;
     std::future<SkillRadar> analyzing;
     std::string radarId;
@@ -709,6 +709,13 @@ class App
             if (game.pulse[h] > 0 && next.tracked[h] && !next.optical[h]) controls.vibrate(session,h,game.pulse[h]);
         if (page == game.page)
         {
+            // Android can kill the process without pausing. Checkpoint once
+            // scrolling settles rather than writing on every pointer move.
+            if (page==Page::Browser && !game.waiting)
+            {
+                if (game.cue!=MenuCue::None) saveLibraryIn=.6f;
+                else if (saveLibraryIn>0 && (saveLibraryIn-=next.frameSeconds)<=0) save();
+            }
             // Persist edits without requiring Back. Coalesce live knob turns.
             if (mode!=game.settings.mode || arcade!=game.settings.arcade || favoriteCount!=game.favorites.size() ||
                 (speedFeedback>.75f && game.speedFeedback<=.75f) ||
@@ -716,6 +723,7 @@ class App
                 (page==Page::Controller && game.gamepad.active() && lastPad.empty())) save();
             return;
         }
+        saveLibraryIn=0;
         if (game.page == Page::Playing)
             LOG("USC %d judgments, speed %d, mode %s",game.score.total,game.noteSpeed(),game.trackingSettings().modeName());
         if (game.page == Page::Results)
@@ -730,7 +738,7 @@ class App
         LOG("Page %d -> %d, song %.3f, combo %d",int(page),int(game.page),game.time,game.score.combo);
         if (game.usesAudio()) audio.play(game,game.page == Page::Metronome || run != game.runId);
         if (game.page == Page::Results || page == Page::Playing || page == Page::Controller || page == Page::Cabinet ||
-            page == Page::Settings || page == Page::Ready || page == Page::Paused || page == Page::Speed ||
+            page == Page::Settings || page == Page::Browser || page == Page::Ready || page == Page::Paused || page == Page::Speed ||
             page == Page::Timing || page == Page::Comfort) save();
         if (game.page == Page::Quit) exit = true;
     }

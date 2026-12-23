@@ -2570,6 +2570,8 @@ static void libraryCollections(const Chart& chart)
     restored.loadSettings(settings);
     restored.scanComplete(entries,0);
     step(restored);
+    require(restored.browser.folder=="Pack A" && restored.browser.matches[0].id=="hard" &&
+            !restored.browser.pinned,"restart restores the pack and difficulty without locking the pointer");
     aim(restored,SongBrowser::FavoriteFilter,restored.rowX(SongBrowser::FavoriteFilter));
     require(restored.browser.count()==1 && restored.browser.chartCount()==2 && restored.browser.matches[0].favorite,"favorites survive restart");
     aim(restored,SongBrowser::Result,restored.rowX(SongBrowser::Result));
@@ -2585,6 +2587,19 @@ static void libraryCollections(const Chart& chart)
     require(b.query=="YOZORA" && b.count()==1 && b.chartCount()==2 && b.matches[0].title=="夜空のかけら","hidden Japanese readings");
     step(game,0,true);
     require(b.matches[0].id=="hard","keep selected difficulty while searching");
+    std::stringstream filtered;
+    game.saveSettings(filtered);
+    Game reopened(chart);
+    reopened.loadSettings(filtered);
+    reopened.scanComplete(entries,0);
+    step(reopened);
+    require(reopened.browser.query=="YOZORA" && reopened.browser.favoritesOnly &&
+            !reopened.browser.typing && reopened.browser.matches.at(0).id=="hard",
+            "restore the filtered list without reopening the keyboard");
+    SongBrowser changed;
+    changed.open({entries.back()},reopened.browser.position());
+    require(changed.count()==1 && changed.index==0 && changed.matches.front().id=="other",
+            "a removed pack and stale filters never strand the player in an empty list");
     click(SongBrowser::Star);
     require(!b.count() && game.favorites.empty() && game.selected==SongBrowser::FavoriteFilter,
             "removing the last favorite leaves focus on a valid key");
@@ -2609,7 +2624,7 @@ static void libraryCollections(const Chart& chart)
         entries.push_back(extra);
     }
     SongBrowser many;
-    many.open(entries,"3");
+    many.open(entries,{"3"});
     many.select(1);
     require(many.chartCount()==6 && many.difficulty(many.difficultyKey())->id=="3","restore a chart past the first page");
     many.chooseDifficulty(SongBrowser::FirstDifficulty+SongBrowser::Slots-1);
@@ -2638,6 +2653,17 @@ static void scrollLibrary(const Chart& chart)
     require(list.typing,"Search opens the keyboard");
     aim(game,SongBrowser::Back,game.rowX(SongBrowser::Back));
     require(!list.typing && list.index==7 && list.resultIndex(game.selected)==7,"Done preserves selection");
+    std::stringstream prefs;
+    game.saveSettings(prefs);
+    Game restarted(chart);
+    restarted.loadSettings(prefs);
+    restarted.included=game.included;
+    restarted.waiting=true;
+    step(restarted);
+    restarted.scanComplete({{"Earlier","Test",4,120,0,0,0,"new"}},0);
+    const auto& resumed=restarted.browser;
+    require(resumed.index==8 && resumed.top==5 && resumed.resultIndex(restarted.selected)==8 &&
+            resumed.matches[8].id==list.matches[7].id,"startup scan restores the chart across an insertion");
     for (int i=0;i<7;++i) step(game,1);
     step(game);
     require(game.page==Page::Ready,"selected song opens setup");

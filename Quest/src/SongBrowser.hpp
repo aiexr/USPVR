@@ -1,5 +1,6 @@
 #pragma once
 
+#include <iosfwd>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -16,6 +17,15 @@ struct SongInfo
     std::string aliases{}, folder="Included", favoriteId{};
     bool favorite=false;
     const std::string& favoriteKey() const { return favoriteId.empty() ? id : favoriteId; }
+};
+
+struct LibraryPosition
+{
+    std::string chartId, folder, query;
+    int row=0, status=0, level=0, sort=0;
+    bool descending=false, favoritesOnly=false;
+    void save(std::ostream& out) const;
+    void load(std::istream& in);
 };
 
 // The keyboard and pointer use the same key bounds. Rebuild only on input,
@@ -68,7 +78,8 @@ public:
     int resultIndex(int key) const;
     int resultKey() const;
     int move(int key,int dx,int dy);
-    void open(std::vector<SongInfo> songs,const std::string& current={});
+    LibraryPosition position() const;
+    void open(std::vector<SongInfo> songs,const LibraryPosition& resume={});
     void press(int key);
     bool enabled(int key) const;
     int neighbor(int key, int dx, int dy) const;

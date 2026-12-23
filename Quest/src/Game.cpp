@@ -134,6 +134,9 @@ void Game::saveSettings(std::ostream& out) const
     auto saved=settings;
     if (chart.id!=bundledChartId) saved.best=bundledBest;
     saved.save(out);
+    // A startup scan may still be showing only the bundled charts.
+    if (page==Page::Browser && !waiting) browser.position().save(out);
+    else lastLibrary.save(out);
     for (const auto& id:favorites) out << "favorite " << id << '\n';
     for (const auto& [id,speed] : mapSpeeds) out << id << ' ' << speed << '\n';
 }
@@ -148,12 +151,18 @@ void Game::loadSettings(std::istream& in)
     const bool legacy=line.find(" hs")==std::string::npos;
     mapSpeeds.clear();
     favorites.clear();
+    lastLibrary={};
     while (std::getline(in,line))
     {
         std::istringstream row(line);
         std::string id;
         int speed;
         if (!(row >> id)) continue;
+        if (id=="library")
+        {
+            lastLibrary.load(row);
+            continue;
+        }
         if (id=="favorite")
         {
             if (row >> id) favorites.insert(id);
@@ -418,14 +427,9 @@ void Game::openLibrary()
             }
         }
     }
-    browser.open(std::move(songs),chart.id);
-    // Keep the current chart in view when returning from setup or a run.
-    for (int i=0;i<int(browser.matches.size());++i)
-        if (browser.matches[i].id==chart.id)
-        {
-            browser.select(i);
-            break;
-        }
+    auto resume=lastLibrary;
+    if (resume.chartId.empty() || page==Page::Ready || page==Page::Results) resume.chartId=chart.id;
+    browser.open(std::move(songs),resume);
     selected=browser.resultKey();
 }
 
@@ -950,6 +954,7 @@ void Game::selectRow(int row)
 
 void Game::show(Page next)
 {
+    if (page==Page::Browser && !waiting) lastLibrary=browser.position();
     startPending = speedChanged = false;
     speedTravel = speedFeedback = scrollTravel = 0;
     pageEntered = menuTime;

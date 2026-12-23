@@ -1,6 +1,7 @@
 #include "SongBrowser.hpp"
 #include <algorithm>
 #include <cmath>
+#include <iomanip>
 #include <iterator>
 #include <map>
 #include <sstream>
@@ -21,9 +22,45 @@ void SongBrowser::Pack::add(const SongInfo& song)
         titles.push_back(song.title);
 }
 
-void SongBrowser::open(std::vector<SongInfo> songs,const std::string& current)
+static constexpr const char* statuses[] = {"All songs","Unplayed","Played","Cleared","Uncleared"};
+static constexpr const char* levels[] = {"All levels","Lv 1-5","Lv 6-10","Lv 11-15","Lv 16+"};
+static constexpr const char* sorts[] = {"Title","Artist","Level","BPM","Best score","Play count"};
+
+void LibraryPosition::save(std::ostream& out) const
+{
+    if (chartId.empty()) return;
+    out<<"library "<<std::quoted(chartId)<<' '<<row<<' '<<status<<' '<<level<<' '<<sort<<' '
+       <<descending<<' '<<favoritesOnly<<' '<<std::quoted(folder)<<' '<<std::quoted(query)<<'\n';
+}
+
+void LibraryPosition::load(std::istream& in)
+{
+    LibraryPosition p;
+    if (in>>std::quoted(p.chartId)>>p.row>>p.status>>p.level>>p.sort>>p.descending>>p.favoritesOnly
+          >>std::quoted(p.folder)>>std::quoted(p.query) &&
+        !p.chartId.empty() && p.row>=0 && p.status>=0 && p.status<int(std::size(statuses)) &&
+        p.level>=0 && p.level<int(std::size(levels)) && p.sort>=0 && p.sort<int(std::size(sorts)) &&
+        p.query.size()<=48 && p.folder.size()<=512)
+        *this=std::move(p);
+}
+
+LibraryPosition SongBrowser::position() const
+{
+    if (matches.empty()) return {};
+    const int row=choosingFolder ? savedIndex : index;
+    return {matches[row].id,folder,query,row,status,level,sort,descending,favoritesOnly};
+}
+
+void SongBrowser::open(std::vector<SongInfo> songs,const LibraryPosition& resume)
 {
     typing=choosingFolder=filtering=pinned=false;
+    folder=resume.folder;
+    query=resume.query;
+    status=resume.status;
+    level=resume.level;
+    sort=resume.sort;
+    descending=resume.descending;
+    favoritesOnly=resume.favoritesOnly;
     library = std::move(songs);
     sortLibrary();
     folders.clear();
@@ -31,7 +68,7 @@ void SongBrowser::open(std::vector<SongInfo> songs,const std::string& current)
     std::map<std::string,Pack> packs;
     for (const auto& song:library)
     {
-        if (!current.empty() && song.id==current) selections[song.favoriteKey()]=current;
+        if (!resume.chartId.empty() && song.id==resume.chartId) selections[song.favoriteKey()]=song.id;
         folders.front().add(song);
         packs[song.folder].add(song);
     }
@@ -42,11 +79,14 @@ void SongBrowser::open(std::vector<SongInfo> songs,const std::string& current)
         folders.push_back(std::move(pack));
     }
     refresh();
+    // A removed pack or a newly cleared song can empty the saved view.
+    if (matches.empty() && !library.empty()) press(Clear);
+    if (matches.empty() || resume.chartId.empty()) return;
+    const auto it=std::find_if(matches.begin(),matches.end(),[&](const SongInfo& song){
+        return song.id==resume.chartId;
+    });
+    select(it==matches.end() ? std::min(resume.row,count()-1) : int(it-matches.begin()));
 }
-
-static constexpr const char* statuses[] = {"All songs","Unplayed","Played","Cleared","Uncleared"};
-static constexpr const char* levels[] = {"All levels","Lv 1-5","Lv 6-10","Lv 11-15","Lv 16+"};
-static constexpr const char* sorts[] = {"Title","Artist","Level","BPM","Best score","Play count"};
 
 // Sort once per library or order change. Filtering then stays linear even
 // when a player has several thousand charts and types on the VR keyboard.

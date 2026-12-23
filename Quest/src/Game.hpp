@@ -432,6 +432,7 @@ private:
     std::map<std::string,std::vector<LocalScore>> history;
     int bundledBest = 0;
     Page libraryReturn=Page::Home;
+    LibraryPosition lastLibrary;
     Chart bundled;
     std::map<std::string,std::optional<SkillRadar>> radars;
     void request(const std::string& op,const std::string& arg={});
