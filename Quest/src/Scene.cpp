@@ -1814,10 +1814,10 @@ void Scene::impact(Point center, float radius, unsigned color, float phase, bool
 // Attach the finish before projection onto the cabinet or speed preview.
 // Screen-space highlights drift in stereo.
 void Scene::trackFace(const TrackLayout& layout, float x, float width, float from, float to,
-                      unsigned color, Finish finish)
+                      unsigned color, Finish finish, uint8_t opacity)
 {
     const float left=x-width*.5f, right=x+width*.5f;
-    quad(layout.deck(left,from),layout.deck(right,from),layout.deck(right,to),layout.deck(left,to),color);
+    quad(layout.deck(left,from),layout.deck(right,from),layout.deck(right,to),layout.deck(left,to),color,opacity);
     finishQuad(finish);
 }
 
@@ -1917,30 +1917,40 @@ void Scene::highway(const Game& game)
     }
     // Direction badges can cross the end caps and lane marks.
     strikeFrame(layout,unit);
-    for (int lane = 5; lane >= 0; --lane)
+    // FX holds, BT holds, FX chips, BT chips. Keep both chips at the
+    // same timestamp and expose the underlying FX at the sides of each BT.
+    const auto& notes=game.activeChart().notes;
+    for (int pass=0;pass<4;++pass)
     {
-        bool fx = lane >= 4;
-        float x = laneX(lane);
-        float width = fx ? .332f : .162f;
-        const auto hit = preview ? LaneHit{} : game.hits[lane];
-        for (auto& note : game.activeChart().notes)
+        const bool fx=pass%2==0, hold=pass<2;
+        for (const auto& note:notes)
         {
-            if (note.start < game.firstObjectTime() || note.lane != lane || note.end < now || note.start > now+ahead) continue;
-            if (note.end == note.start && note.start == hit.noteTime) continue;
-            float t = std::max(0.f, note.start-now);
-            if (note.end > note.start)
+            if (note.start>now+ahead) break;
+            if (note.end<now || note.start<game.firstObjectTime() ||
+                (note.lane>=4)!=fx || (note.end>note.start)!=hold) continue;
+            const auto hit=preview ? LaneHit{} : game.hits[note.lane];
+            const float x=laneX(note.lane), t=std::max(0.f,note.start-now);
+            if (hold)
             {
-                const float end = std::min(ahead,note.end-now);
+                const float end=std::min(ahead,note.end-now);
                 const bool held=hit.held && !t;
-                trackFace(layout,x,width*.86f,t,end,held ? 0xffdc52 : fx ? 0xff7010 : 0x65baff,Finish::Hold);
+                const float width=fx ? .322f : .121f;
+                const unsigned tint=fx ? 0xff8319 : 0xffffff;
+                // Linear-light blending makes even low alpha quite bright.
+                // Leave room for a second hold to brighten independently.
+                const uint8_t opacity=fx ? (held ? 122 : 54) : (held ? 104 : 28);
+                trackFace(layout,x,width,t,end,tint,Finish::Hold,opacity);
+                if (note.start>=now)
+                    strip(x,x,width,t,std::min(end,t+.006f*unit),tint);
                 if (note.end-now<=ahead)
-                    strip(x,x,width*.86f,std::max(t,end-.009f*unit),end,held || fx ? 0xffec92 : ice);
+                    strip(x,x,width,std::max(t,end-.005f*unit),end,tint);
+                continue;
             }
-            // Accent the first playable beat behind the normal note face.
-            if (counting && note.start == CountInDuration)
-                strip(x,x,width+0.018f,t,t+0.070f*unit,cyan);
-            // The white leading edge stays pinned to the note timestamp.
-            trackFace(layout,x,width,t,t+.049f*unit,fx ? 0xff8910 : ice,fx ? Finish::FxChip : Finish::Chip);
+            if (note.start==hit.noteTime) continue;
+            const float width=fx ? .334f : note.overFx ? .131f : .164f;
+            const float depth=(.026f+.012f*t/ahead)*unit;
+            trackFace(layout,x,width,t,t+depth,fx ? 0xff9124 : 0xffffff,
+                      fx ? Finish::FxChip : Finish::Chip,fx ? 201 : 250);
         }
     }
     // Draw both laser colors over the note faces in either view.
@@ -2107,7 +2117,7 @@ void Scene::trails(const Game& game, const TrackLayout& layout, float now)
                 auto band=[&](float a,float b,unsigned color,int alpha) {
                     quad(offset(near,a,0),offset(near,b,0),offset(far,b,0),offset(far,a,0),color,alpha);
                 };
-                band(l,r,hue,int(145+48*glow));
+                band(l,r,hue,int(110+32*glow));
                 band(l,l+w*.13f,handColor[h],238);
                 band(r-w*.13f,r,handColor[h],238);
                 if (glow>0) band(l+w*.13f,r-w*.13f,ice,int(75*glow));

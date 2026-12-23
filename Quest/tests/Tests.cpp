@@ -1159,7 +1159,7 @@ static void countInTests(const Chart& chart, int hz)
     {
         const auto& a = scene.vertices[i];
         const auto& b = scene.vertices[i+1];
-        if (a.r == 238 && a.g == 253 && a.b == 255 && std::abs(a.position.z-edge.z) < 0.00001f &&
+        if (a.finish == Finish::Chip && a.r == 255 && a.g == 255 && a.b == 255 && std::abs(a.position.z-edge.z) < 0.00001f &&
             std::abs((a.position.x+b.position.x)/2-edge.x) < 0.00001f) visible = true;
     }
     require(visible,"count-in keeps the opening note visible");
@@ -2682,6 +2682,13 @@ static void japaneseTitles(const Chart& elise)
 static void libraryTests(const Chart& elise)
 {
     const std::string id(64,'a');
+    const auto chord=parseChart("t=120\n--\n1111|20|--\n1111|02|--\n--\n",id,6);
+    require(chord.notes.size()==10,"both FX chips and all eight BT chips survive");
+    for (const auto& note:chord.notes)
+    {
+        const int side=note.start==CountInDuration ? 0 : 1;
+        require(note.overFx==(note.lane/2==side),"only BT chips over the simultaneous FX narrow");
+    }
     const auto shortSong=parseChart("title=Short\nt=180.5\no=125\n--\n1000|00|--\n0100|00|--\n--\n",id,5.5f);
     require(shortSong.notes.size()==2 && std::abs(shortSong.notes[0].start-2.125f)<.001f &&
             std::abs(shortSong.notes[1].start-2.79f)<.002f,"fractional BPM and audio offset");

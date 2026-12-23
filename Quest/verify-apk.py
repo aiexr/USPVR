@@ -20,7 +20,7 @@ for song in ('Switchyard', 'Undertow'):
 for name in ('Apache-2.0.txt', 'ChakraPetch-OFL.txt', 'RussoOne-OFL.txt', 'NotoSansCJKjp-OFL.txt',
              'JSON.txt', 'JsonCpp.txt', 'WashingVR.txt', 'KSH.txt', 'UTF8.txt', 'UniDic.txt',
              'android-jni-wrappers.txt', 'jlib.txt', 'jnipp.txt', 'native_app_glue.txt',
-             'NOTICE.gz', 'NOTICE.toolchain.gz'):
+             'libogg.txt', 'libvorbis.txt', 'NOTICE.gz', 'NOTICE.toolchain.gz'):
     expected['assets/licenses/' + name.removesuffix('.gz')] = quest / 'licenses' / name
 
 with zipfile.ZipFile(sys.argv[1]) as apk:

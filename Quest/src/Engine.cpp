@@ -212,6 +212,23 @@ static Chart readChart(const std::string& source, const std::string& id, float i
             if (laser.hand<0 || laser.hand>1 || laser.start<0 || laser.end<laser.start || laser.end>limit+.001f)
                 throw std::runtime_error("Laser outside audio");
     }
+    // USC narrows a BT chip only when the same side has a simultaneous
+    // FX chip. Resolve each timestamp once, independent of note ordering.
+    for (size_t i=0;i<chart.notes.size();)
+    {
+        size_t end=i;
+        bool fx[2]={};
+        while (end<chart.notes.size() && chart.notes[end].start==chart.notes[i].start)
+        {
+            const auto& n=chart.notes[end++];
+            if (n.lane>=4 && n.lane<=5 && n.end==n.start) fx[n.lane-4]=true;
+        }
+        for (;i<end;++i)
+        {
+            auto& n=chart.notes[i];
+            n.overFx=n.lane>=0 && n.lane<4 && n.end==n.start && fx[n.lane/2];
+        }
+    }
     // Compute once, in chart time. Chords count each BT/FX start in the group.
     // Use the charted time, excluding trailing audio. The same KSH then gives
     // identical values on hover and at setup without decoding a recording.

@@ -15,11 +15,18 @@ if(ANDROID)
     set_target_properties(openxr_loader PROPERTIES
         IMPORTED_LOCATION "${XR_DIR}/jni/${ANDROID_ABI}/libopenxr_loader.so"
         INTERFACE_INCLUDE_DIRECTORIES "${XR_DIR}/prefab/modules/headers/include")
-    add_library(uscvr SHARED src/Android.cpp src/Renderer.cpp src/Audio.cpp
+    # Use the bundled targets for the NDK, never the host's libogg.
+    set(OGG_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/build/xiph/libogg-1.3.6")
+    add_subdirectory("${OGG_ROOT}" ogg EXCLUDE_FROM_ALL)
+    set(OGG_LIBRARY ogg)
+    set(OGG_INCLUDE_DIR "${OGG_ROOT}/include")
+    add_subdirectory(build/xiph/libvorbis-1.3.7 vorbis EXCLUDE_FROM_ALL)
+    set_target_properties(ogg vorbis vorbisfile PROPERTIES C_VISIBILITY_PRESET hidden)
+    add_library(uscvr SHARED src/Vorbis.cpp src/Android.cpp src/Renderer.cpp src/Audio.cpp
         "${glue}/android_native_app_glue.c")
     target_include_directories(uscvr PRIVATE "${glue}" ../third_party/nlohmann_json)
     target_compile_options(uscvr PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
-    target_link_libraries(uscvr PRIVATE rhythm openxr_loader android log EGL GLESv3 aaudio)
+    target_link_libraries(uscvr PRIVATE rhythm vorbisfile openxr_loader android log EGL GLESv3 aaudio)
 else()
     enable_testing()
     add_executable(quest-tests tests/Tests.cpp)

@@ -331,10 +331,24 @@ public final class SongActivity extends NativeActivity {
         reply(new JSONObject().put("loaded",song.id).put("cache",getCacheDir().getAbsolutePath()).put("pcm",pcm.getAbsolutePath()));
     }
 
+    private static native boolean decodeVorbis(int fd,SongFiles.Mixer mixer,
+                                                java.util.function.BooleanSupplier cancelled);
+
     // Full loads and short, cancellable auditions share format handling.
     private static void decode(SongFiles.Entry song,OutputStream out,boolean preview,
                                java.util.function.BooleanSupplier cancelled) throws IOException {
         final long targetUs=preview ? song.offsetMs()*1000L : 0;
+        SongFiles.Mixer mix=new SongFiles.Mixer(out);
+        if (!preview && song.music.getName().toLowerCase(Locale.ROOT).endsWith(".ogg")) {
+            System.loadLibrary("uscvr");
+            try (android.os.ParcelFileDescriptor file=android.os.ParcelFileDescriptor.open(
+                    song.music,android.os.ParcelFileDescriptor.MODE_READ_ONLY)) {
+                if (decodeVorbis(file.getFd(),mix,cancelled)) {
+                    if (mix.samples<48000) throw new IOException("Short audio");
+                    return;
+                }
+            }
+        }
         MediaExtractor extractor=new MediaExtractor();
         MediaCodec decoder=null;
         try {
@@ -350,7 +364,6 @@ public final class SongActivity extends NativeActivity {
                 extractor.seekTo(targetUs,MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
             else if (targetUs>0) throw new IOException();
             String mime=format.getString(MediaFormat.KEY_MIME);
-            SongFiles.Mixer mix=new SongFiles.Mixer(out);
             boolean raw=mime.equals("audio/raw");
             if (!raw) {
                 decoder=MediaCodec.createDecoderByType(mime);

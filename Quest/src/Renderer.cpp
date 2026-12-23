@@ -140,14 +140,17 @@ void Renderer::init(XrInstance instance, XrSystemId system, AAssetManager* asset
                 rgb=mix(vec3(.87,.91,1.),fringe,edge);
                 a*=.73+.25*edge;
             } else if (material == 12u || material == 13u) { // BT and FX chips
-                // A single timing edge, with the same thickness on both widths.
                 float side=(1.-abs(p.x))*(material==13u ? 2. : 1.);
-                float edge=1.-smoothstep(-.81,-.62,p.y);
-                rgb=mix(rgb,vec3(1.),.66*edge);
-                rgb*=.55+.45*smoothstep(.0,.045,side);
-                rgb*=1.-.58*smoothstep(.68,.96,p.y);
-            } else if (material == 14u) { // Matte hold body with narrow edge rails
-                rgb*=.58+.42*smoothstep(.84,.91,abs(p.x));
+                float edge=1.-smoothstep(-.96,-.67,p.y);
+                rgb=mix(rgb,vec3(1.),.34*edge);
+                rgb*=1.-.38*smoothstep(.65,1.,p.y);
+                a*=smoothstep(.0,.048,side);
+            } else if (material == 14u) {
+                // Transparent center keeps the lane dividers and underlying
+                // FX readable. Thin rails remain visible at a distance.
+                float side=abs(p.x);
+                float rim=smoothstep(.82,.97,side);
+                a=mix(a,.93,rim)+.10*side*side*(1.-rim);
             } else if (material == 15u) { // Amber falloff on the judgment plane
                 float d = abs(p.y);
                 float glow = max(0.,1.-d);

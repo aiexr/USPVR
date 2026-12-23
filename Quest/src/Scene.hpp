@@ -79,7 +79,7 @@ private:
     void tutorialCaption(const Game& game);
     void hud(const Game& game, bool counting);
     void finishQuad(Finish finish, float left=-1.f, float right=1.f);
-    void trackFace(const TrackLayout& layout, float x, float width, float from, float to, unsigned color, Finish finish);
+    void trackFace(const TrackLayout& layout, float x, float width, float from, float to, unsigned color, Finish finish, uint8_t opacity=255);
     void strikeFrame(const TrackLayout& layout, float unit);
     void highway(const Game& game);
     void housing(float x, float y, float width, float height, float radius);

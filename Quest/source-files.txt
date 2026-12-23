@@ -68,6 +68,8 @@ Quest/licenses/WashingVR.txt
 Quest/licenses/android-jni-wrappers.txt
 Quest/licenses/jlib.txt
 Quest/licenses/jnipp.txt
+Quest/licenses/libogg.txt
+Quest/licenses/libvorbis.txt
 Quest/licenses/native_app_glue.txt
 Quest/package-source.py
 Quest/readings.tsv.gz
@@ -90,6 +92,7 @@ Quest/src/Renderer.cpp
 Quest/src/Renderer.hpp
 Quest/src/Scene.cpp
 Quest/src/Scene.hpp
+Quest/src/Vorbis.cpp
 Quest/src/SongBrowser.cpp
 Quest/src/SongBrowser.hpp
 Quest/tests/SongFilesTest.java

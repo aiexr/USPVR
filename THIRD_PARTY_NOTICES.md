@@ -18,6 +18,7 @@ The source archive includes the unmodified fonts. The APK includes a generated g
 
 ## Android runtime
 
+- [Xiph.Org](https://xiph.org/downloads/) libogg 1.3.6 and libvorbis 1.3.7 (including libvorbisfile), BSD 3-Clause. See [libogg.txt](Quest/licenses/libogg.txt) and [libvorbis.txt](Quest/licenses/libvorbis.txt).
 - [OpenXR SDK 1.1.49](https://github.com/KhronosGroup/OpenXR-SDK/tree/release-1.1.49), Khronos Group, Apache-2.0.txt. Copyright (c) 2017-2025 The Khronos Group Inc., 2017-2019 Valve Corporation and LunarG, Inc., 2019-2021 Collabora, Ltd., and 2016 Oculus VR, LLC. The unmodified Android loader includes JsonCpp (public domain or MIT, JsonCpp.txt), jnipp (MIT, jnipp.txt) and Android JNI wrappers (Boost Software License 1.0, android-jni-wrappers.txt).
 - Android NDK 28.2.13676358. Native app glue is covered by native_app_glue.txt and Apache-2.0.txt. NOTICE and NOTICE.toolchain include runtime and toolchain notices, including LLVM and libc++. Both are stored as gzip files in source and plain text in the APK. The complete NDK notices also cover tools outside the app.
 

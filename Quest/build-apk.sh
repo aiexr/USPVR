@@ -29,6 +29,21 @@ fi
 echo "9a731db8a21bfc5c4be47c8862a508a2e4db3d7167062dc65683cedf7563f0cd  $aar" | shasum -a 256 -c -
 unzip -qo "$aar" 'jni/arm64-v8a/*' 'prefab/modules/headers/*' 'META-INF/LICENSE' -d "$stage/xr"
 
+# Build the decoder from the Xiph releases, checking both source and notices.
+mkdir -p build/xiph
+fetch_codec() {
+    local name=$1 version=$2 checksum=$3 archive="build/xiph/lib$1-$2.tar.gz"
+    if [[ ! -f "$archive" ]]; then
+        /usr/bin/curl -fLsS --retry 2 "https://downloads.xiph.org/releases/$name/lib$name-$version.tar.gz" -o "$archive.tmp"
+        mv "$archive.tmp" "$archive"
+    fi
+    echo "$checksum  $archive" | shasum -a 256 -c -
+    tar xzf "$archive" -C build/xiph
+    cmp "build/xiph/lib$name-$version/COPYING" "licenses/lib$name.txt"
+}
+fetch_codec ogg 1.3.6 83e6704730683d004d20e21b8f7f55dcb3383cdf84c0daedf30bde175f774638
+fetch_codec vorbis 1.3.7 0e982409a9c3fc82ee06e08205b1355e5c6aa4c36bca58146ef399621b0ce5ab
+
 cmake -S . -B build/android -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
     -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-32 -DANDROID_STL=c++_static \

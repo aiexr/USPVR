@@ -45,6 +45,7 @@ struct Note
 {
     int lane;
     float start, end;
+    bool overFx = false;
 };
 struct Sweep
 {
