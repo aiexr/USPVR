@@ -98,6 +98,10 @@ Use **BT-A/D** to move up or down, **BT-B/C** to adjust, **START** to select and
 
 If Quest sees a keyboard, bind D, F, J, K, C, M and Enter. Press **A** on Touch at the knob prompt to keep those buttons and use Touch for lasers. Mouse movement and keys can’t supply analog rotation.
 
+### GAMO2 FAUCETWO
+
+On the [FAUCETWO](https://www.gamo2.com/en/product/faucetwo/) or [FAUCETWO+](https://www.gamo2.com/en/product/faucetwo%2B/), press **START + FX-L + FX-R + BT-B** together to switch to **HID Joystick** mode. Then follow the binding steps above. Quest compatibility is unverified for both models.
+
 ## Song imports
 
 Follow [Add songs](../README.md#add-songs) for SideQuest or the file picker. To copy a library with ADB, launch the app once, then run this from your USC folder.

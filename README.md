@@ -16,6 +16,7 @@ Play K-Shoot MANIA charts on Meta Quest with two Touch controllers. USP VR start
 - Favorites, difficulty filters and romaji search for Japanese songs
 - Display refresh rates up to **120 Hz** on supported headsets
 - Experimental [hand tracking](docs/controls.md#hand-tracking) and [USB controller support](docs/controls.md#usb-gamepad)
+  - [GAMO2 FAUCETWO and FAUCETWO+ setup](docs/controls.md#gamo2-faucetwo)
 
 <a href="docs/images/arcade.png"><img src="docs/images/arcade.png" width="49%" alt="Arcade mode with the track on the cabinet screen"></a>
 <a href="docs/images/arc.png"><img src="docs/images/arc.png" width="49%" alt="Immersive mode with the lanes extending into the room"></a>
