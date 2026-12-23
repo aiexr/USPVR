@@ -2,11 +2,17 @@
 
 USP VR started as a fork of [Unnamed SDVX Clone (USC)](https://github.com/Drewol/unnamed-sdvx-clone) by Guus Waals, Emil Draws and [the USC contributors](https://github.com/Drewol/unnamed-sdvx-clone/graphs/contributors).
 
-USP VR is an open-source rhythm game for standalone Meta Quest, inspired by K-Shoot MANIA. You start at an arcade cabinet with a portrait screen, six buttons and two knobs. Uncheck **Arcade** under the logo to bring the lanes right up to your hands in **Immersive**.
+USP VR is an open-source rhythm game for standalone Meta Quest, inspired by K-Shoot MANIA. Play KSH charts with two Touch controllers. Use the grips and triggers for BT, press X and A for FX, and roll your wrists to follow the lasers.
 
-<img src="docs/images/arcade.png" width="49%" alt="Arcade view with Elise running on the cabinet monitor"> <img src="docs/images/arc.png" width="49%" alt="Immersive view with both Arc lasers active">
+<a href="https://github.com/aiexr/uspvr/raw/refs/heads/main/docs/gameplay/dial.mp4"><img src="docs/gameplay/dial.webp" width="32%" alt="Turning the right controller to follow the pink laser in Dial mode"></a>
+<a href="https://github.com/aiexr/uspvr/raw/refs/heads/main/docs/gameplay/fx.mp4"><img src="docs/gameplay/fx.webp" width="32%" alt="Hitting BT notes and holding the orange FX notes"></a>
+<a href="https://github.com/aiexr/uspvr/raw/refs/heads/main/docs/gameplay/slams.mp4"><img src="docs/gameplay/slams.webp" width="32%" alt="Playing blue laser slams and a pink sweep to reach a 357 chain"></a>
 
-Play your own KSH charts or try the three included tracks. *Elise* starts at 120 BPM, *Undertow* shifts between 96 and 144, and *Switchyard* runs at 174. USC handles chart playback, judgments, the gauge and effects.
+*Click a clip to watch at 60 fps without sound.*
+
+You start at an [arcade cabinet](docs/images/arcade.png) with six buttons and two knobs. Uncheck **Arcade** under the logo to bring the lanes right up to your hands in [Immersive](docs/images/arc.png).
+
+Three tracks are included. *Elise* starts at 120 BPM, *Undertow* shifts between 96 and 144, and *Switchyard* runs at 174. USC handles chart playback, judgments, the gauge and effects.
 
 ## Install on Quest
 
