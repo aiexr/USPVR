@@ -1,122 +1,141 @@
-# USP VR controls
+# Controls
 
-Point with the right controller and pull the trigger, or move the left stick and press **A**. **B** goes back. During a song, press **Menu** on the left controller to pause.
+| Lane | BT-A | BT-B | BT-C | BT-D |
+| --- | --- | --- | --- | --- |
+| Quest Touch | Left grip | Left trigger | Right trigger | Right grip |
 
-| Notes | Left hand | Right hand |
-| --- | --- | --- |
-| Outer BT lanes | Grip | Grip |
-| Inner BT lanes | Trigger | Trigger |
-| FX | X | A |
-| Lasers | Cyan | Pink |
+**FX-L** on X · **FX-R** on A · **Pause / resume** on the left Menu button
 
-Hold long notes to the end. **Tutorial** walks through the buttons and all five laser modes in one chart.
-
-[Song select](#song-select) · [Laser controls](#laser-controls) · [Practice](#practice) · [Note speed](#note-speed) · [Scores](#scores) · [Display](#display) · [Hand tracking](#hand-tracking) · [USB gamepad](#usb-gamepad) · [Song imports](#song-imports)
-
-## Song select
-
-Open **Play** and scroll with either stick. Stop on a song to hear a preview. The arrows below the list skip five songs at a time.
-
-Select a song to see its difficulties. Move the stick sideways to compare levels, then choose **Continue**. **More** shows additional levels. If only one chart matches, it opens directly.
-
-- **Folders** lists your packs. Choose **All folders** to see the whole library.
-- Star a song to save all its difficulties under **Favorites**.
-- **Search** matches title, artist and difficulty. Type Japanese names in romaji. Both `tokyo` and `toukyou` find `東京`. Some names have uncommon readings the dictionary may miss.
-- **Sort & filter** lets you narrow the list by level or clear status and sort by title, artist, level, BPM, best score or play count. **Clear filters** also clears the search and folder selection. Your stars stay put.
-
-The radar estimates each chart’s demands. **Notes** and **Peak** show average and peak button density. **Tsumami** measures time on lasers. **One-hand** counts button presses during a single laser. **Hand-trip** counts presses on the laser hand’s side. **Tricky** picks up fast repeats and timing changes.
+In menus, point and pull the right trigger, or use the left stick and **A**. **B** goes back.
 
 ## Laser controls
 
-Choose a mode on the chart screen or press **X** to cycle through them.
+Left hand for cyan, right hand for pink. Press **X** before starting a chart to cycle modes.
 
-| Mode | Movement |
+| Mode | Gesture |
 | --- | --- |
-| Dial (default) | Roll your wrist like a dial. Stop turning to leave the cursor in place. |
-| Wrist | Roll to a position and hold it. Return your wrist to neutral to center the cursor. |
-| Knob | Twist as if turning a knob on a desk. Clockwise moves right. |
-| Arc | In Arcade, move your hands left and right. In Immersive, follow the ribbon’s height too. Swipe through sharp turns. |
-| Point | Aim each controller where its ribbon crosses the judgment line. Keep the triggers free for notes. |
+| Dial (default) | Roll your wrist. Stop turning to hold the cursor in place. |
+| Wrist | Hold the angle. Returning your wrist to neutral centers the cursor. |
+| Knob | Twist like a tabletop knob. Clockwise moves right. |
+| Arc | Move sideways in Arcade. In Immersive, follow the height too. Swipe through sharp turns. |
+| Point | Aim where the laser crosses the judgment line. |
 
-For **Wrist**, **Arc** or **Point**, rest your hands where you want them and click either stick or press **Y** to recenter. Dial and Knob only measure changes in rotation.
+Click either stick or press **Y** to recenter Wrist, Arc or Point.
 
-In Arc and Point, a glow means you’re close. A diamond means you’re holding the laser. Adjust **Settings → Laser assist** to change how strongly the cursor snaps to it. Set it to 0% for direct control. In Point, **Laser Height** moves the line you aim at.
+In Arc and Point, a glow means you’re close. A diamond means you’re on target. Adjust the snap under **Settings → Laser assist**.
 
-## Practice
+## Song select
 
-Choose **Practice** on the chart screen. Hold the right trigger and drag along the timeline to listen, or move the left stick sideways in one-second steps. The bars show where BT and FX notes start.
+Scroll with either stick. The arrows skip five songs. Select a song, move sideways to choose a difficulty, then press **Continue**.
 
-Set **Playback speed** from 50% to 150% and choose **Start practice**. Pitch follows playback speed. **Menu → Restart** repeats from your chosen position. **Menu → Practice** lets you change it. Practice runs don’t count toward your best score.
+**Search** accepts romaji. Both `tokyo` and `toukyou` find `東京`. A star saves every difficulty to **Favorites**.
+
+<details>
+<summary>Reading the radar</summary>
+
+**Notes** and **Peak** measure average and peak button density. **Tsumami** measures time on lasers. **One-hand** counts button presses during a single laser. **Hand-trip** counts those on the same side as the laser. **Tricky** measures fast repeats and timing changes.
+
+</details>
 
 ## Note speed
 
-Press **Menu → Note speed** during a song. Move the left stick sideways to preview the scroll speed while the music is paused. The default is 4.0×. Changing it leaves the tempo and timing windows alone.
+Pause and select **Note speed**. Move the left stick sideways to preview the scroll speed (default 4.0×).
 
-- **Set for this chart** saves the speed for this difficulty.
-- **Set for all charts** replaces the default and **clears all individual speeds**.
-- To keep individual speeds, change the default from **Settings → Note speed** instead.
+- **Set for this chart** saves the speed for one difficulty.
+- **Set for all charts** replaces all saved speeds with this one.
+
+To change the default and keep individual chart speeds, use **Settings → Note speed** from the main menu.
+
+## Practice
+
+Select **Practice** before starting a chart. Drag the timeline with the right trigger to listen, or move the left stick sideways to seek in one-second steps.
+
+Choose **Playback speed** (50–150%) and **Start practice**. **Menu → Restart** returns to the same spot. Practice scores aren’t saved.
 
 ## Scores
 
-Open **Scores** on the chart screen. Point at a run to see its laser mode, assist, note speed, playback rate and judgments. Pull the trigger to keep it selected. Results compare your score with your previous best.
+On the chart screen, open **Scores** and point at a run to see its judgments, laser mode, assist, note speed and playback rate.
 
-The white mark on the gauge is the 70% clear line. **SUPER** means a tap landed within ±20.8 ms. **CRITICAL** gives the same points. **NEAR** earns partial credit and **ERROR** breaks the chain.
+<details>
+<summary>Judgments and timing</summary>
 
-**CHIP** counts taps. **LONG** and **TSUMAMI** count hold and laser ticks. Successful ticks count as SUPER. Only taps get an early or late breakdown. A tap you miss entirely counts as late.
+The clear line is 70%. **SUPER** (within ±20.8 ms on taps) and **CRITICAL** award full points. **NEAR** gives partial credit. **ERROR** breaks the chain.
 
-If you consistently hit early or late, open **Settings → Calibrate timing → Start metronome**. Listen for four clicks, then tap **A** on the next eight. Choose **Apply offset** to save the correction.
+**CHIP** counts taps. **LONG** and **TSUMAMI** count hold and laser ticks. Successful ticks count as SUPER. Only taps get an early or late breakdown. Missed taps count as late.
 
-## Display
+</details>
 
-Uncheck **Arcade** on the main menu to play in Immersive. Under **Settings → Display**, adjust **Track tilt** and **Chain height** in either view. Turn off **Track roll** to keep the lanes steady.
+## Timing and display
 
-In Arcade, **Screen** moves the monitor. Look down while adjusting **Deck height** and **Deck distance** to put the keys within reach. To move or resize the menus separately, use **Settings → Menu comfort** and choose **Save**.
-
-Leave **Refresh rate** on **Auto** or choose a rate your headset supports, up to 120 Hz. **Active display** shows the current refresh rate. Frame rate can be lower.
+- **Settings → Calibrate timing → Start metronome**. Wait four clicks, tap **A** on the next eight, then choose **Apply offset**.
+- Uncheck **Arcade** on the main menu for Immersive.
+- **Settings → Display** adjusts screen distance, deck position, tilt, roll, chain height and refresh rate.
+- **Settings → Menu comfort** moves and resizes the menus separately.
 
 ## Hand tracking
 
-Experimental in Arcade. Enable hand tracking on Quest, put the controllers down and keep your hands in view. Point and pinch with your right hand to select. Pinch with your left to go back.
+Experimental, Arcade only. Enable hand tracking on Quest and put down both controllers.
 
-- Tap a key and lift your finger clear before tapping again. Gray fingertips can’t press keys. The amber button pauses the song.
-- In Dial or Knob, pinch the rim of a knob or drag a fingertip around it. Lift to regrip.
-- If you’re using a physical controller, turn off **Settings → Controller input → Finger presses** to prevent accidental hits. Menu pinches still work.
+- Pinch with your right hand to select or your left to go back.
+- Tap a key and lift your finger between hits. Gray fingertips can’t press keys.
+- In Dial or Knob, pinch the rim or drag a fingertip around it.
+- Press the amber button to pause.
 
-If tracking drops, bring both hands back into view before resuming. With Touch, keep any held notes pressed and press **B** to resume.
+To use menu pinches without hitting keys, turn off **Settings → Controller input → Finger presses**.
 
 ## USB gamepad
 
-Experimental. Connect the controller in HID gamepad mode before launching USP VR. Each analog knob needs its own axis that wraps around as you turn.
+Experimental. Connect in HID joystick mode before launch. Each knob needs a separate analog axis that wraps around as you turn.
 
-1. With Touch, open **Settings → Controller input → Bind gamepad**.
-2. Press the buttons as prompted. Turn only the requested knob clockwise. If a knob moves backward, set its **VOL-L** or **VOL-R** direction to **Reversed**.
-3. Choose **Buttons** and **Lasers** separately. You can play BT and FX on the gamepad while using Touch for lasers. Use Touch for both during the tutorial.
+Open **Settings → Controller input → Bind gamepad** with Touch. Press each button when prompted, then turn each knob clockwise, one at a time. You can pair USB **Buttons** with Touch **Lasers**.
 
-Use **BT-A/D** to move up or down, **BT-B/C** to adjust, **START** to select and **FX-L** to go back. During play, hold **START** and turn **VOL-L** to change note speed for this chart. Tap **START** to pause, then turn either knob to scroll.
+| Action | Controller |
+| --- | --- |
+| Move up / down | BT-A / BT-D |
+| Decrease / increase | BT-B / BT-C |
+| Select / back | START / FX-L |
+| Pause | Tap START |
+| Scroll while paused | Turn either knob |
+| Change note speed mid-song | Hold START and turn VOL-L |
 
-**Analog sens.** changes how far each turn moves the cursor. Increase **Analog dead zone** if the cursor drifts.
-
-If Quest sees a keyboard, bind D, F, J, K, C, M and Enter. Press **A** on Touch at the knob prompt to keep those buttons and use Touch for lasers. Mouse movement and keys can’t supply analog rotation.
+If a knob moves backward, set **VOL-L** or **VOL-R** to **Reversed**. Increase **Analog sens.** for faster turns or **Analog dead zone** to reduce drift.
 
 ### GAMO2 FAUCETWO
 
-On the [FAUCETWO](https://www.gamo2.com/en/product/faucetwo/) or [FAUCETWO+](https://www.gamo2.com/en/product/faucetwo%2B/), press **START + FX-L + FX-R + BT-B** together to switch to **HID Joystick** mode. Then follow the binding steps above. Quest compatibility is unverified for both models.
+On the [FAUCETWO](https://www.gamo2.com/en/product/faucetwo/) or [FAUCETWO+](https://www.gamo2.com/en/product/faucetwo%2B/), press **START + FX-L + FX-R + BT-B** for HID Joystick mode before binding. Neither model has been verified on Quest.
+
+<details>
+<summary>Quest detects a keyboard</summary>
+
+Bind D, F, J, K, C, M and Enter. If the knobs send mouse movement or keystrokes, press **A** on Touch at the knob prompt to keep the buttons and use Touch for lasers.
+
+</details>
 
 ## Song imports
 
-Follow [Add songs](../README.md#add-songs) for SideQuest or the file picker. To copy a library with ADB, launch the app once, then run this from your USC folder.
+[USB and file picker instructions](../README.md#add-songs)
+
+<details>
+<summary>Copy a USC library with ADB</summary>
+
+Launch USP VR once, then run this from your USC folder.
 
 ```sh
 adb push songs /sdcard/Android/data/io.github.aiexr.uspvr/files/
 ```
 
-Choose **Get Songs → Scan folder**. The scanner reads subfolders and skips duplicate charts.
+Choose **Get Songs → Scan folder**. The scanner includes subfolders and skips duplicate charts.
 
-### If a song is missing
+</details>
 
-- Unzip packs before copying them over USB. For **Import files**, pick a ZIP or select the chart, audio and jacket together.
-- Check the first filename in `m=` and the image in `jacket=`. Both paths start at the chart’s folder and must stay inside the library. Try Ogg Vorbis or 16-bit WAV if audio won’t play.
-- Save the KSH as UTF-8 or Windows-31J. Limits are 2 MiB per chart, 96 MiB and ten minutes per recording, 8 MiB per jacket and 192 MiB per extracted ZIP.
-- Run **Scan folder** again to reread the files and check the skipped count.
+<details>
+<summary>A chart, jacket or audio file is missing</summary>
 
-Scores and note speeds follow the chart’s contents. Editing the file starts a new record. USC scores, collections, challenges and separate FX recordings stay on your computer. Custom effects, stops and camera commands other than tilt are ignored.
+- Unzip packs before copying them over USB. **Import files** accepts a ZIP or the KSH, audio and jacket selected together.
+- Check the first filename in `m=` and the image in `jacket=`. Paths are relative to the chart and must stay inside the library.
+- Use UTF-8 or Windows-31J for KSH. Try Ogg Vorbis or 16-bit WAV for audio.
+- Limits are 2 MiB per chart, 96 MiB and ten minutes per recording, 8 MiB per jacket and 192 MiB per extracted ZIP.
+
+After edits, choose **Get Songs → Scan folder**. Changing a chart’s contents starts a new score record and resets its note speed.
+
+</details>
