@@ -152,6 +152,9 @@ Shared/src/TextStream.cpp
 Shared/src/UTF8.cpp
 THIRD_PARTY_NOTICES.md
 docs/controls.md
+docs/gameplay/dial.webp
+docs/gameplay/fx.webp
+docs/gameplay/slams.webp
 bin/fonts/NotoSansCJKjp-Regular.otf
 docs/images/arc.png
 docs/images/arcade-hud.png
