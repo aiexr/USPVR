@@ -35,7 +35,7 @@ The first release installs alongside older test builds. Those saves stay with th
 
 ## Add songs
 
-USP VR includes *Elise*, *Undertow* and *Switchyard*. After the first launch, copy your USC `songs` folder into `Android/data/io.github.aiexr.uspvr/files/` on the headset. Choose **Get Songs → Scan folder**.
+After the first launch, copy your USC `songs` folder into `Android/data/io.github.aiexr.uspvr/files/` on the headset. Choose **Get Songs → Scan folder**.
 
 For a single song, choose **Get Songs → Import files** and select a ZIP or the `.ksh` file and its audio together.
 
